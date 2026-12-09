@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay (created the key)
+decision-makers: maintainer (created the key)
 ---
 
 # Backup operator key, secret part only with the operator

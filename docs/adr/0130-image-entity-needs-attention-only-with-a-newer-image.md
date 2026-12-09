@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-07
-decision-makers: kay (2026-11-07, "alles", after the entity stood on for images that had nothing to install); proposed by Claude
+decision-makers: maintainer (2026-11-07, "alles", after the entity stood on for images that had nothing to install); proposed by Claude
 ---
 
 # The image entity needs attention only when a newer image exists

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay; proposed by Claude in design draft v0.1
+decision-makers: maintainer; proposed by Claude in design draft v0.1
 ---
 
 # Windows agent as a service under LocalSystem

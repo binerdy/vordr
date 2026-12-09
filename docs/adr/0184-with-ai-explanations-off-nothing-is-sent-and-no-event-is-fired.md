@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided after the merge of ADR-0166); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided after the merge of ADR-0166); proposed by Claude
 ---
 
 # With AI explanations off, nothing is sent and no event is fired

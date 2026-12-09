@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-11-17
-decision-makers: kay (2026-11-17, rejected for now after asking whether the hub can be installed from the Home Assistant UI); proposed by Claude
+decision-makers: maintainer (2026-11-17, rejected for now after asking whether the hub can be installed from the Home Assistant UI); proposed by Claude
 ---
 
 # The hub stays a standalone service and does not run as a Home Assistant app

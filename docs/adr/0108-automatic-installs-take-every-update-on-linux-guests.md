@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-04
-decision-makers: kay (2026-11-04, chose this among the variants against notification fatigue, after ADR-0106 and ADR-0107); proposed by Claude
+decision-makers: maintainer (2026-11-04, chose this among the variants against notification fatigue, after ADR-0106 and ADR-0107); proposed by Claude
 ---
 
 # Automatic installs take every pending update on Linux guests, not only security updates

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, took the recommendation on all three open questions); proposed by Claude, the second half of ADR-0081's report-only source
+decision-makers: maintainer (2026-11-05, took the recommendation on all three open questions); proposed by Claude, the second half of ADR-0081's report-only source
 ---
 
 # Known vulnerabilities inside container images

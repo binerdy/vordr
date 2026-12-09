@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-19
-decision-makers: kay (2026-11-19, chose that the agent reads the processes itself instead of relying on needrestart or only correcting the design document; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-19, chose that the agent reads the processes itself instead of relying on needrestart or only correcting the design document; accepted with the merge); proposed by Claude
 ---
 
 # The agent itself finds processes running replaced libraries

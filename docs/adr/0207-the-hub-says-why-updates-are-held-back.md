@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-21
-decision-makers: kay (2026-11-21, "Ja, PR bauen" on the proposal to give the firewall its own repair text); proposed by Claude
+decision-makers: maintainer (2026-11-21, "Ja, PR bauen" on the proposal to give the firewall its own repair text); proposed by Claude
 ---
 
 # The hub says why updates are held back

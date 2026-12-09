@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, asked to build it); proposed by Claude after turning on ADR-0113
+decision-makers: maintainer (2026-11-05, asked to build it); proposed by Claude after turning on ADR-0113
 ---
 
 # Compare pinned images under their tag

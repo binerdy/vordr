@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Yes, raise it", after images failed their comparison in every run); proposed by Claude, who also chose the value
+decision-makers: maintainer (2026-11-06, "Yes, raise it", after images failed their comparison in every run); proposed by Claude, who also chose the value
 ---
 
 # Read tag lists of up to 60000 tags

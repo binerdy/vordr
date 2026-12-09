@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for Home Assistant's own updates to follow Vördr's rules, first as a plan that installs nothing; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for Home Assistant's own updates to follow Vördr's rules, first as a plan that installs nothing; accepted with the merge); proposed by Claude
 ---
 
 # The minimum age of a Home Assistant update counts from its first sight

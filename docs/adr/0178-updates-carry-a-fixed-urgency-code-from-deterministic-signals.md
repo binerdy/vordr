@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-11-17
-decision-makers: kay (2026-11-17, accepted in principle with `unknown` ranked directly below `high`, implementation later; asked on 2026-11-17 how fast an update ideally should be installed); proposed by Claude; status becomes accepted with the merge that implements it
+decision-makers: maintainer (2026-11-17, accepted in principle with `unknown` ranked directly below `high`, implementation later; asked on 2026-11-17 how fast an update ideally should be installed); proposed by Claude; status becomes accepted with the merge that implements it
 ---
 
 # Updates carry a fixed urgency code from deterministic signals

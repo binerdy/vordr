@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for an easy setup from Home Assistant); proposed by Claude; kay (2026-11-17, merged)
+decision-makers: maintainer (2026-11-17, asked for an easy setup from Home Assistant); proposed by Claude; maintainer (2026-11-17, merged)
 ---
 
 # Home Assistant gets one-time downloads of the signed agent release

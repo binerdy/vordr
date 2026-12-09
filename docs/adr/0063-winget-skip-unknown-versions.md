@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # winget: leave out packages with an unknown installed version

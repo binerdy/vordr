@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0192
 date: 2026-10-28
-decision-makers: kay; proposed by Claude in design draft v0.1
+decision-makers: maintainer; proposed by Claude in design draft v0.1
 ---
 
 # Administration and approval only locally at the hub

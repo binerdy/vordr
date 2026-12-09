@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked to make the backup before an install wait for a busy hypervisor; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked to make the backup before an install wait for a busy hypervisor; accepted with the merge); proposed by Claude
 ---
 
 # A backup waits for a hypervisor busy with a check of its own

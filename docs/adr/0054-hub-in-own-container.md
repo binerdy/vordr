@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (approval of the expansion on 2026-10-30)
+decision-makers: maintainer (approval of the expansion on 2026-10-30)
 ---
 
 # The hub in a container of its own

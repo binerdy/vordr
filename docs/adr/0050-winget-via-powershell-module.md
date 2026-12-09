@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # winget through Microsoft's PowerShell module, not the CLI table

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, accepted the recommendation to bound the surfaces ADR-0191 left open and to make check-config refuse what the hub drops; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-18, accepted the recommendation to bound the surfaces ADR-0191 left open and to make check-config refuse what the hub drops; accepted with the merge); proposed by Claude
 ---
 
 # The hub bounds reports, inventories and the Home Assistant hello

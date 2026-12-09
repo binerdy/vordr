@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay (like the earlier agent: canary, then all)
+decision-makers: maintainer (like the earlier agent: canary, then all)
 ---
 
 # Self-update: signed by the operator, distributed by the hub, in rings

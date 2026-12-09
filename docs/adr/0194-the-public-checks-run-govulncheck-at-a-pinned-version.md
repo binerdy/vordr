@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, chose a step in the public checks over a run on the operator's machine); proposed by Claude
+decision-makers: maintainer (2026-11-18, chose a step in the public checks over a run on the operator's machine); proposed by Claude
 ---
 
 # The public checks run govulncheck at a pinned version

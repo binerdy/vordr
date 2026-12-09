@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for an event log bounded by size and read across its files, with defaults under which an existing configuration keeps working without edits); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for an event log bounded by size and read across its files, with defaults under which an existing configuration keeps working without edits); proposed by Claude
 ---
 
 # The event log is rotated by size and keeps a fixed number of files

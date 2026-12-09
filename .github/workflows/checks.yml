@@ -13,12 +13,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the commits of the push or pull request, for their authors (ADR-0222)
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+      - name: Commits of the push or pull request (author, committer, message; ADR-0222)
+        # A branch's first push has no earlier commit to start from; its commits are checked in the pull request.
+        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          VORDR_SITE_TERMS: "none: public CI; the site term list stays with the operator (ADR-0137)"
+          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TO: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/check_neutral.py --commits "$FROM..$TO"
       - name: build.sh (ADR index, neutral check, documents, gofmt, vet, tests, binaries)
         env:
           VORDR_SITE_TERMS: "none: public CI; the site term list stays with the operator (ADR-0137)"

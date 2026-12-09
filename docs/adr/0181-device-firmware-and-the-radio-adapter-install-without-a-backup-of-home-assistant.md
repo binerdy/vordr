@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided on the open question of ADR-0163 after its merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided on the open question of ADR-0163 after its merge); proposed by Claude
 ---
 
 # Device firmware and the radio adapter install without a backup of Home Assistant

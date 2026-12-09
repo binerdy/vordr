@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-08
-decision-makers: kay (2026-11-08, after needed reboots had gone unnoticed); details proposed by Claude
+decision-makers: maintainer (2026-11-08, after needed reboots had gone unnoticed); details proposed by Claude
 ---
 
 # A needed reboot is a repair from the first report

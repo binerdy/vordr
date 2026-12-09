@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, asked to build option 1 and chose the allowed sources); proposed by Claude after an analysis of the apt install run
+decision-makers: maintainer (2026-11-05, asked to build option 1 and chose the allowed sources); proposed by Claude after an analysis of the apt install run
 ---
 
 # Security runs stay within the security archives and the host's release

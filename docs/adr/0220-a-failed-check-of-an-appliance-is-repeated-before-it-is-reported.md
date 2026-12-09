@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-03
-decision-makers: kay (2026-12-03, asked for "a few retries" after a check that failed once at an instance's start and passed on the next one; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-12-03, asked for "a few retries" after a check that failed once at an instance's start and passed on the next one; accepted with the merge); proposed by Claude
 ---
 
 # A failed check of an appliance is repeated before it is reported

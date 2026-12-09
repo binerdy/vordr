@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay ("2. Go")
+decision-makers: maintainer ("2. Go")
 ---
 
 # Container images: Vördr's own source, updates2mqtt rejected

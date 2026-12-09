@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-04
-decision-makers: kay (2026-11-04, chose this among the variants against notification fatigue; accepted once released); proposed by Claude
+decision-makers: maintainer (2026-11-04, chose this among the variants against notification fatigue; accepted once released); proposed by Claude
 ---
 
 # An update entity is on only when Vördr would install something

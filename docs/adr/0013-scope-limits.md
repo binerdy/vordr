@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay; proposed by Claude in design draft v0.1
+decision-makers: maintainer; proposed by Claude in design draft v0.1
 ---
 
 # Scope limits: what Vördr does not do, and who gets no agent

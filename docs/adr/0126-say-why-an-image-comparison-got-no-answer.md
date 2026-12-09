@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Alles machen", after images failed their comparison every day and the reason had to be worked out from outside); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Alles machen", after images failed their comparison every day and the reason had to be worked out from outside); proposed by Claude
 ---
 
 # Say why an image comparison got no answer

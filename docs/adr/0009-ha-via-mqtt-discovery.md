@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0023
 date: 2026-10-28
-decision-makers: kay; proposed by Claude ("agent without MQTT")
+decision-makers: maintainer; proposed by Claude ("agent without MQTT")
 ---
 
 # Home Assistant via MQTT discovery from the hub, agents without MQTT

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("go")
+decision-makers: maintainer ("go")
 ---
 
 # Commands for a busy host wait in a queue at the hub

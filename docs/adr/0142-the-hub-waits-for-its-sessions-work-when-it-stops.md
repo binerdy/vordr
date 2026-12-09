@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked to fix the failing checks before the first release; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked to fix the failing checks before the first release; accepted with the merge); proposed by Claude
 ---
 
 # The hub waits for its sessions' work when it stops

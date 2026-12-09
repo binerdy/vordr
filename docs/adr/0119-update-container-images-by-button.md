@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, took the recommendation on all three open questions); proposed by Claude, as ADR-0081 and ADR-0113 left it for an ADR of its own
+decision-makers: maintainer (2026-11-05, took the recommendation on all three open questions); proposed by Claude, as ADR-0081 and ADR-0113 left it for an ADR of its own
 ---
 
 # Update container images by button

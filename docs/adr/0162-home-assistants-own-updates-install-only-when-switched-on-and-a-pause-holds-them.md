@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for Home Assistant's own updates to install under Vördr's rules behind an explicit switch and a pause; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for Home Assistant's own updates to install under Vördr's rules behind an explicit switch and a pause; accepted with the merge); proposed by Claude
 ---
 
 # Home Assistant's own updates install only when switched on, from one entry, and a pause holds them

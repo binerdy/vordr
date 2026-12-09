@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-20
-decision-makers: kay (2026-11-20, "Ja, PR bauen" on the proposal to probe only after ssh fails); proposed by Claude
+decision-makers: maintainer (2026-11-20, "Ja, PR bauen" on the proposal to probe only after ssh fails); proposed by Claude
 ---
 
 # The SSH driver probes the device only after ssh fails

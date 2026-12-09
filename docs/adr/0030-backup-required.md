@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # A fresh backup before every install, checked at the hub

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked to extend Vördr towards an easier installation and to build the proposals); proposed by Claude; kay (2026-11-17, merged)
+decision-makers: maintainer (2026-11-17, asked to extend Vördr towards an easier installation and to build the proposals); proposed by Claude; maintainer (2026-11-17, merged)
 ---
 
 # The hub signs its challenge, and the agent checks the hub key before it logs in

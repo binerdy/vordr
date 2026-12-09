@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, accepted); proposed by Claude
+decision-makers: maintainer (2026-11-18, accepted); proposed by Claude
 ---
 
 # One public check runs the install script as root under the real systemd

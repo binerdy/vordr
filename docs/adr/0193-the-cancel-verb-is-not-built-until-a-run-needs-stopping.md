@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, chose to mark cancel as not built instead of building it); proposed by Claude
+decision-makers: maintainer (2026-11-18, chose to mark cancel as not built instead of building it); proposed by Claude
 ---
 
 # The cancel verb is not built until a run needs stopping

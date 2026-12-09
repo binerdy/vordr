@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-15
-decision-makers: kay (2026-11-15, asked for a winget installer whose hash does not match to get its own result code); proposed by Claude
+decision-makers: maintainer (2026-11-15, asked for a winget installer whose hash does not match to get its own result code); proposed by Claude
 ---
 
 # An installer that does not match its hash gets its own result code

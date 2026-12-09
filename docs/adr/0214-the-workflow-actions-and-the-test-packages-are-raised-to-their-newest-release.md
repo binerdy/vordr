@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-03
-decision-makers: kay (2026-12-03, "always try to raise everything to the newest versions", and yes to the workflow actions and the test packages; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-12-03, "always try to raise everything to the newest versions", and yes to the workflow actions and the test packages; accepted with the merge); proposed by Claude
 ---
 
 # The workflow actions and the test packages are raised to their newest release

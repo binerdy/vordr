@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-16
-decision-makers: kay (2026-11-16, asked to harden the reboot against a compromised Home Assistant); proposed by Claude
+decision-makers: maintainer (2026-11-16, asked to harden the reboot against a compromised Home Assistant); proposed by Claude
 ---
 
 # A host can keep reboots inside its window even with a reason

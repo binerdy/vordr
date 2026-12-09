@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Ja, bauen", together with ADR-0129 after the check of two package problems that Home Assistant could not resolve); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Ja, bauen", together with ADR-0129 after the check of two package problems that Home Assistant could not resolve); proposed by Claude
 ---
 
 # Check npm tarball origins and let npm 12 fetch them

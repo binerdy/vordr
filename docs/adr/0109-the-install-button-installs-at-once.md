@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-04
-decision-makers: kay (2026-11-04, after a refused "update all" outside the window; accepted once released); proposed by Claude
+decision-makers: maintainer (2026-11-04, after a refused "update all" outside the window; accepted once released); proposed by Claude
 ---
 
 # The install button in Home Assistant installs at once, also outside the window

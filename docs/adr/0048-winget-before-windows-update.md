@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # On Windows, winget first; Windows Update later

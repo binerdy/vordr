@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-13
-decision-makers: kay (2026-11-13, asked to check and fix the image entities that Home Assistant lists as "not installable updates", and to merge and release the fix); proposed by Claude
+decision-makers: maintainer (2026-11-13, asked to check and fix the image entities that Home Assistant lists as "not installable updates", and to merge and release the fix); proposed by Claude
 ---
 
 # The image entity is on only when its install button would take something

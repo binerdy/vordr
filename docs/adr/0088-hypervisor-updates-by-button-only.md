@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0108
 date: 2026-10-30
-decision-makers: kay (2026-10-30, "Yes, add [the hypervisor]" to "by button only, no reboot"); proposed by Claude
+decision-makers: maintainer (2026-10-30, "Yes, add [the hypervisor]" to "by button only, no reboot"); proposed by Claude
 ---
 
 # The hypervisor gets updates by button only, and never a reboot through Vördr

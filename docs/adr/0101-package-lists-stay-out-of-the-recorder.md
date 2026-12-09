@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-02
-decision-makers: kay (2026-11-02, accepted); proposed by Claude
+decision-makers: maintainer (2026-11-02, accepted); proposed by Claude
 ---
 
 # Package lists stay in the state but out of the recorder

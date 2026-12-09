@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-03
-decision-makers: kay (2026-11-03, chose this fix over leaving it); proposed by Claude
+decision-makers: maintainer (2026-11-03, chose this fix over leaving it); proposed by Claude
 ---
 
 # The plan of a global npm update leaves out versions the location already has

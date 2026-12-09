@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay ("then please build both")
+decision-makers: maintainer ("then please build both")
 ---
 
 # Windows Update as a source on Windows, installed by button together with winget

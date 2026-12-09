@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-20
-decision-makers: kay (2026-11-20, accepted with ADR-0205: "annehmen und umsetzen"); proposed by Claude (2026-11-20) after kay asked that the firewall's pending updates become installable from Home Assistant
+decision-makers: maintainer (2026-11-20, accepted with ADR-0205: "annehmen und umsetzen"); proposed by Claude (2026-11-20) after the maintainer asked that the firewall's pending updates become installable from Home Assistant
 ---
 
 # The firewall reports what its own updater offers

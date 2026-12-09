@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Ja, bauen", after the check of a point noted on 2026-11-05 showed it still open); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Ja, bauen", after the check of a point noted on 2026-11-05 showed it still open); proposed by Claude
 ---
 
 # A failed system install stays until one goes through

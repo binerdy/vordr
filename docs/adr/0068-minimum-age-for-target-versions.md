@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (minimum age, 7 days, adjustable), Claude (details)
+decision-makers: maintainer (minimum age, 7 days, adjustable), Claude (details)
 ---
 
 # Minimum age for the target versions of pip and npm updates

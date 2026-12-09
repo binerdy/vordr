@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for setup to become simpler and allowed the proposals to be built; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for setup to become simpler and allowed the proposals to be built; accepted with the merge); proposed by Claude
 ---
 
 # The config flow keeps its key for a hub and client name until the client is set up

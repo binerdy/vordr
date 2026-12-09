@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for an easy setup through Home Assistant that reaches the device once over SSH and keeps no SSH credentials; this command is its first step); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for an easy setup through Home Assistant that reaches the device once over SSH and keeps no SSH credentials; this command is its first step); proposed by Claude
 ---
 
 # The Linux agent installs itself from one binary and one command

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for a repair per failed entity that stays until a later install goes through, mirroring ADR-0124 and ADR-0148, and for no automatic retry; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for a repair per failed entity that stays until a later install goes through, mirroring ADR-0124 and ADR-0148, and for no automatic retry; accepted with the merge); proposed by Claude
 ---
 
 # A failed Home Assistant update stays until an install of it goes through

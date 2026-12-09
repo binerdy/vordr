@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay (threshold of 7 days, confirmed 2026-10-29); proposed by Claude in design draft v0.1
+decision-makers: maintainer (threshold of 7 days, confirmed 2026-10-29); proposed by Claude in design draft v0.1
 ---
 
 # "Stale" as a catch-all state after 7 days

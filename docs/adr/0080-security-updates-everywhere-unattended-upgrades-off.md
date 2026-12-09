@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0088
 date: 2026-10-30
-decision-makers: kay ("1. Go")
+decision-makers: maintainer ("1. Go")
 ---
 
 # Automatic security updates on every Linux host, unattended-upgrades off

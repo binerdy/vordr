@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (2026-10-30, "Mesh Empfehlung passt für mich"); proposed by Claude
+decision-makers: maintainer (2026-10-30, "Mesh Empfehlung passt für mich"); proposed by Claude
 ---
 
 # A mesh Wi-Fi keeps its vendor self-update; Vördr reports and backs up

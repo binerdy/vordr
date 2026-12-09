@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("build install, then test")
+decision-makers: maintainer ("build install, then test")
 ---
 
 # A run does not belong to its connection, and dpkg is never stopped halfway

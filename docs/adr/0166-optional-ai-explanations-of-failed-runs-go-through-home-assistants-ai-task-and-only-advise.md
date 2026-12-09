@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked whether AI tasks could judge how safe an update is or how quickly it should be done, with the AI part optional; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked whether AI tasks could judge how safe an update is or how quickly it should be done, with the AI part optional; accepted with the merge); proposed by Claude
 ---
 
 # Optional AI explanations of failed runs go through Home Assistant's AI Task and only advise

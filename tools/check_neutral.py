@@ -1,33 +1,46 @@
 #!/usr/bin/env python3
-r"""Keeps the repository site-neutral (ADR-0099): nothing in it may point at the infrastructure of whoever runs it.
+r"""Keeps the repository site-neutral (ADR-0099, ADR-0222): nothing in it may point at the people or the
+infrastructure of whoever runs it.
 
     python3 tools/check_neutral.py                 every tracked or new (not ignored) file of the repository
     python3 tools/check_neutral.py --text FILE...  any text, e.g. a commit message or a PR description
+    python3 tools/check_neutral.py --commits REV   all commits in REV (e.g. a pull request's base..head)
+
+A commit is checked by its message and by its author and committer (ADR-0222): their addresses must be GitHub no-reply
+addresses (<id>+<account>@users.noreply.github.com, a bot's, or GitHub's own for merges), their names hold no site
+term.
 
 Two kinds of rules:
-- Generic rules, here in the code: private and carrier-grade NAT addresses (examples use 192.0.2.0/24, 198.51.100.0/24,
-  203.0.113.0/24 or 2001:db8::/32), host names in URLs and server_name that are neither placeholders (*.example,
-  *.invalid, *.test, example.org) nor a public site in PUBLIC, and WSL paths (/mnt/<drive>/, \\wsl.localhost\, \\wsl$\).
+- Generic rules, here in the code: private and carrier-grade NAT addresses and global IPv6 addresses (examples use
+  192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32 or 3fff::/20), host names in URLs and server_name that
+  are neither placeholders (*.example, *.invalid, *.test, example.org) nor a public site in PUBLIC, e-mail addresses
+  other than GitHub's and placeholders (a version pin such as name@v1.2.3, a systemd unit such as getty@tty1.service
+  and the user part of a URL are no address), WSL paths (/mnt/<drive>/, \\wsl.localhost\, \\wsl$\), and home folders
+  and Windows user profiles of a real user (a placeholder user such as <user>, *, someone or one with "example"
+  passes).
   Since ADR-0134 also the wording of an operations log: observations of runs ("live probe", "seen on the host", "on
   the canary", "in the pilot"), dated observations ("since 2026-10-30", "am 30.10."), private sources ("morning
   report", "night order", "(private)"), the operator's home ("home network", "in the house"), and operations facts in
   the "decision-makers:" line of an ADR. ADR front matter dates, "Backfilled on … decided on …" lines and data in
   quotes (fixture timestamps) stay allowed.
-- Site terms: host names, people, domains, paths outside the repository. They are the site's own and stay outside the
-  repository, because a list in here would give them away, and hashes of short names are found again by trying a list
-  of candidates. Path: $VORDR_SITE_TERMS, else ~/.config/vordr/site-terms.txt. One term per line, matched as a whole
-  word without regard to case; "re:<regex>" for a regular expression; "person:<name>" for a person, whose name may
-  stand in the "decision-makers:" line of an ADR (authorship of a decision) and nowhere else. A line starting with "#"
-  is a comment; " # " after a term starts its hint, which a hit prints, so the list can say what to do when a term is
-  found (for example: remove the term once a driver for this product is built). Without a list the check refuses
-  (exit 2) and says how to go on: create the list (it may be empty), or set VORDR_SITE_TERMS="none: <reason>" to run
-  the generic rules only; the reason is printed with every run.
+- Site terms: host names, people, domains, devices, paths outside the repository. They are the site's own and stay
+  outside the repository, because a list in here would give them away, and hashes of short names are found again by
+  trying a list of candidates. Every *.txt file in $VORDR_SITE_TERMS (files or directories, separated by the
+  platform's path separator); else every *.txt in ~/.config/neutral/ and ~/.config/vordr/site-terms.txt, as far as
+  they exist. One term per line, matched as a whole word without regard to case; "re:<regex>" for a regular
+  expression; "person:<name>" for a person (no exception anywhere since ADR-0222: decisions name a role such as
+  "maintainer"). A line starting with "#" is a comment; " # " after a term starts its hint, which a hit prints, so the
+  list can say what to do when a term is found (for example: remove the term once a driver for this product is
+  built). Without a list the check refuses (exit 2) and says how to go on: create a list (it may be empty), or set
+  VORDR_SITE_TERMS="none: <reason>" to run the generic rules only; the reason is printed with every run.
 
-Not matched: the module path from go.mod (the publishing location), its account as "@account" (code owner) and in the
-copyright line of LICENSE. Site terms only, no generic rules, for this file
-and its tests (their rules and cases name what they look for) and for internal/osv/testdata (public OSV records kept
-verbatim, with their reference links). Exit 0 clean, 1 hits (file:line and what matched), 2 no site list.
+Not matched: the module path from go.mod (the publishing location), its account as "@account" (code owner), as the
+whole name of a commit's author or committer and in the copyright line of LICENSE; the names of supported products in
+SUPPORTED_PRODUCTS. Site terms only, no generic rules, for this file and its tests (their rules and cases name what they
+look for) and for internal/osv/testdata (public OSV records kept verbatim, with their reference links). Exit 0 clean,
+1 hits (file:line and what matched), 2 no site list, or git cannot read the checkout or the commits.
 """
+import glob
 import ipaddress
 import os
 import re
@@ -47,15 +60,32 @@ PUBLIC = (
 )
 PLACEHOLDER_SUFFIXES = (".example", ".invalid", ".test", ".localhost", "example.org", "example.com", "example.net")
 SITE_NETS_V4 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]
-# IPv6 by prefix: unique local fc00::/7, link-local fe80::/10, global 2000::/3 except the documentation 2001:db8::/32.
-SITE_V6 = re.compile(r"^(?:f[cd][0-9a-f]{0,2}|fe[89ab][0-9a-f]?|(?!2001:0?db8:)[23][0-9a-f]{3}):", re.IGNORECASE)
+# IPv6 by prefix: unique local fc00::/7, link-local fe80::/10, global 2000::/3 except the documentation prefixes
+# 2001:db8::/32 and 3fff::/20 (RFC 9637).
+SITE_V6 = re.compile(
+    r"^(?:f[cd][0-9a-f]{0,2}|fe[89ab][0-9a-f]?|(?!2001:0?db8:|3fff:0?[0-9a-f]{0,2}:)[23][0-9a-f]{3}):", re.IGNORECASE)
 
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)")
 IPV6 = re.compile(r"(?<![\w:.])[0-9a-fA-F]{1,4}:[0-9a-fA-F]{0,4}:[0-9a-fA-F:]*(?:/\d{1,3})?(?![\w:])")
 URL_HOST = re.compile(r"\b(?:https?|wss?|ssh|mqtts?|tcp|ssl)://(?:[^@/\s\"'`<>]+@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 SERVER_NAME = re.compile(r"\bserver_name:\s*[\"']?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
-WSL_MOUNT = re.compile(r"/mnt/[a-z]/")
-WSL_UNC = re.compile(r"[\\/]{2}wsl(?:\.localhost|\$)[\\/]", re.IGNORECASE)
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+EMAIL_ALLOWED = ("users.noreply.github.com", "noreply.github.com", "github.com", "anthropic.com", *PLACEHOLDER_SUFFIXES)
+VERSION_PIN = re.compile(r"v?\d+(?:\.\d+)+")  # go install tool@v1.9.0, module@v0.31.0: a version, not a mail domain
+# Paths of one machine: WSL mounts and shares, and home folders and Windows user profiles of a real user. Vördr finds
+# packages in user profiles, so tests and documents name such paths with a placeholder user: <user>, *, %USERNAME%,
+# $USER, a generic word (PLACEHOLDER_USERS, also as the first part of "developer.name") or anything with "example".
+# /home/assistant is Home Assistant's, /home/runner the GitHub runner's.
+WSL_PATHS = re.compile(r"/mnt/[a-z]/|[\\/]{2}wsl(?:\.localhost|\$)[\\/]", re.IGNORECASE)
+PROFILE = re.compile(r"(?:\b[A-Za-z]:\\+Users\\+|(?<![\w.])/home/)([^\\/\s\"'`]+)")
+PLACEHOLDER_USERS = (
+    "user", "username", "someone", "somebody", "developer", "alice", "bob", "test", "assistant", "runner")
+# Not mail: a systemd unit instance (getty@tty1.service) names a unit, not an address.
+UNIT_SUFFIXES = (".service", ".socket", ".timer", ".target", ".mount", ".path", ".slice", ".scope", ".device", ".swap")
+
+# Products named as a supported implementation, never as "our device" (ADR-0099): the distribution, its vendor's apt
+# origin and its archive. A site list may name the device class (e.g. for one installation's own hardware).
+SUPPORTED_PRODUCTS = re.compile(r"\bRaspberry Pi (?:OS|Foundation|archive)\b", re.IGNORECASE)
 
 # ADR-0134: wording that turns a design text into the log of one installation.
 OPERATIONS = re.compile(
@@ -79,7 +109,7 @@ def operations(line, in_adr):
     if in_adr and line.startswith("decision-makers:"):
         m = AUTHORSHIP_FACTS.search(QUOTED.sub("", line))  # a quoted principle is no operations fact
         if m:
-            found.append(f"operations fact {m.group()!r} in decision-makers (keep names, roles and the decision date)")
+            found.append(f"operations fact {m.group()!r} in decision-makers (keep roles and the decision date)")
         return found
     plain = QUOTED.sub("", line)
     m = OPERATIONS.search(plain)
@@ -90,6 +120,13 @@ def operations(line, in_adr):
         if m:
             found.append(f"dated observation {m.group()!r} (drop the date of a run; a release version may stay)")
     return found
+
+
+def _loopback_or_address(domain):
+    """'loopback' for 127.0.0.0/8, 'address' for any other IPv4 literal, '' for a name or version."""
+    if not re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", domain) or any(int(p) > 255 for p in domain.split(".")):
+        return ""
+    return "loopback" if ipaddress.ip_address(domain).is_loopback else "address"
 
 
 def generic(line):
@@ -112,43 +149,64 @@ def generic(line):
             if host.endswith(PLACEHOLDER_SUFFIXES) or any(host == p or host.endswith("." + p) for p in PUBLIC):
                 continue
             found.append(f"host name {host} (use a placeholder like host-a.example.org, or add a public site to PUBLIC)")
-    if WSL_MOUNT.search(line):
-        found.append("path outside the repository (/mnt/<drive>/)")
-    if WSL_UNC.search(line):
-        found.append("path outside the repository (\\\\wsl.localhost\\ or \\\\wsl$\\)")
+    for m in EMAIL.finditer(line):
+        domain = m.group(1).lower()
+        if _loopback_or_address(domain) or line[max(m.start() - 3, 0):m.start()] == "://":
+            continue  # user@<IPv4>: the address rule decides; scheme://user@host: URL user info, the host rule decides
+        if VERSION_PIN.fullmatch(domain) or domain.endswith(EMAIL_ALLOWED + UNIT_SUFFIXES):
+            continue
+        found.append(f"e-mail address {m.group()} (use a placeholder such as someone@example.org)")
+    m = WSL_PATHS.search(line)
+    if m:
+        found.append(f"path outside the repository {m.group()!r}")
+    for m in PROFILE.finditer(line):
+        user = m.group(1).lower()
+        if user[0] in "<*%$" or "example" in user or user.startswith(PLACEHOLDER_USERS):
+            continue
+        found.append(f"path of a real user {m.group()!r} (use a placeholder user such as <user> or someone)")
     return found
 
 
-def load_terms():
-    """Site terms as (pattern, is_person, hint) and None, or None and the reason why the generic rules alone run.
-    Exits 2 without a list."""
+def term_sources():
+    """The list files to read and how they were chosen: (files, reason for generic rules only, missing place)."""
     setting = os.environ.get("VORDR_SITE_TERMS", "")
     if setting.lower().startswith("none:") and setting[5:].strip():
-        return None, setting[5:].strip()
-    path = os.path.expanduser(setting or "~/.config/vordr/site-terms.txt")
-    if not os.path.isfile(path):
-        sys.stderr.write(
-            f"check_neutral: no site term list at {path}.\n"
-            "  Next step: write the site's own host names, domains, people and paths there, one per line (an empty\n"
-            "  file is fine), or set VORDR_SITE_TERMS to its path, or to \"none: <reason>\" for the generic rules only.\n")
-        sys.exit(2)
+        return [], setting[5:].strip(), None
+    places = [p for p in setting.split(os.pathsep) if p.strip()] if setting else [
+        "~/.config/neutral", "~/.config/vordr/site-terms.txt"]
+    files = []
+    for place in (os.path.expanduser(p.strip()) for p in places):
+        if os.path.isdir(place):
+            files += sorted(glob.glob(os.path.join(place, "*.txt")))
+        elif os.path.isfile(place):
+            files.append(place)
+    if not files:
+        return [], None, os.pathsep.join(os.path.expanduser(p) for p in places)
+    return files, None, None
+
+
+def load_terms():
+    """Site terms as (pattern, hint), the reason why the generic rules alone run, and where no list was found."""
+    files, why_generic_only, missing = term_sources()
+    if why_generic_only or missing:
+        return None, why_generic_only, missing
     terms = []
-    with open(path, encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            t, _, hint = line.partition(" # ")
-            t, hint = t.strip(), hint.strip()
-            person = t.startswith("person:")
-            if person:
-                t = t[len("person:"):].strip()
-            if t.startswith("re:"):
-                terms.append((re.compile(t[3:], re.IGNORECASE), person, hint))
-            elif t:
-                word = re.compile(r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])", re.IGNORECASE)
-                terms.append((word, person, hint))
-    return terms, None
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                t, _, hint = line.partition(" # ")
+                t, hint = t.strip(), hint.strip()
+                if t.startswith("person:"):
+                    t = t[len("person:"):].strip()  # people: no exception anywhere (ADR-0222)
+                if t.startswith("re:"):
+                    terms.append((re.compile(t[3:], re.IGNORECASE), hint))
+                elif t:
+                    terms.append((re.compile(r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])", re.IGNORECASE),
+                                  hint))
+    return terms, None, None
 
 
 def module_path():
@@ -159,14 +217,20 @@ def module_path():
     return None
 
 
+def publishing_account(modpath):
+    return modpath.split("/")[1] if modpath and modpath.count("/") >= 2 else None
+
+
 def repo_files():
     """Tracked and new, not ignored files when git knows the tree (dist/ and other output stay out); else every file
-    outside .git and dist."""
+    outside .git and dist. None when git knows the tree but cannot list it."""
     git = shutil.which("git")
     if git and subprocess.run([git, "-C", ROOT, "rev-parse", "--is-inside-work-tree"], capture_output=True).returncode == 0:
-        out = subprocess.run([git, "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                             capture_output=True, check=True).stdout
-        names = [p for p in out.decode("utf-8").split("\0") if p]
+        done = subprocess.run([git, "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                              capture_output=True)
+        if done.returncode != 0:
+            return None
+        names = [p for p in done.stdout.decode("utf-8").split("\0") if p]
     else:
         names = []
         for d, subdirs, files in os.walk(ROOT):
@@ -175,50 +239,116 @@ def repo_files():
     return sorted(p for p in names if os.path.isfile(os.path.join(ROOT, p)))
 
 
-def check(path, rel, terms, modpath):
-    with open(path, "rb") as f:
-        raw = f.read()
-    if b"\0" in raw[:8192]:
-        return []  # binary
-    text = raw.decode("utf-8", errors="replace")
+def check_text(text, rel, terms, modpath, own=False):
     in_adr = rel.replace("\\", "/").startswith("docs/adr/")
-    own = os.path.abspath(path) in (SELF, SELF_TEST) or rel.replace("\\", "/").startswith("internal/osv/testdata/")
     # An ADR with "scope: site" is a decision about one installation; it is published only as a stub (ADR-0133), so
     # the operations-log rules do not apply to it. Site terms and the generic rules still do.
     site_adr = in_adr and re.match(r"^---\n(?:.*\n)*?scope:\s*site\s*\n(?:.*\n)*?---\n", text) is not None
+    account = publishing_account(modpath)
     hits = []
     for no, line in enumerate(text.splitlines(), 1):
         found = [] if own else generic(line) + ([] if site_adr else operations(line, in_adr))
-        authorship = in_adr and line.startswith("decision-makers:")
         plain = line.replace(modpath, "") if modpath else line
-        if modpath and modpath.count("/") >= 2:
-            account = modpath.split("/")[1]  # the account of the publishing location
+        if account:
             plain = plain.replace("@" + account, "")  # as code owner or mention (ADR-0136)
             if rel == "LICENSE" and line.startswith("Copyright"):
                 plain = plain.replace(account, "")  # as copyright holder (ADR-0135)
-        for pattern, person, hint in terms or []:
+        plain = SUPPORTED_PRODUCTS.sub("", plain)
+        for pattern, hint in terms or []:
             m = pattern.search(plain)
-            if m and not (person and authorship):
+            if m:
                 found.append(f"site term {m.group()!r}" + (f": {hint}" if hint else ""))
         hits += [f"{rel}:{no}: {what}" for what in found]
     return hits
 
 
+def check(path, rel, terms, modpath):
+    with open(path, "rb") as f:
+        raw = f.read()
+    if b"\0" in raw[:8192]:
+        return []  # binary
+    own = os.path.abspath(path) in (SELF, SELF_TEST) or rel.replace("\\", "/").startswith("internal/osv/testdata/")
+    return check_text(raw.decode("utf-8", errors="replace"), rel, terms, modpath, own)
+
+
+def commit_messages(rev):
+    """The commits in rev as (name, (author, committer) as "Name <address>", message), or None when git cannot list
+    them."""
+    if not rev or rev.startswith("-"):
+        return None  # an option-looking revision would reach git log as an option (e.g. --output=<file>)
+    done = subprocess.run(
+        [shutil.which("git"), "-C", ROOT, "log", "--format=%h%x00%an <%ae>%x00%cn <%ce>%x00%B%x01", rev, "--"],
+        capture_output=True, text=True, encoding="utf-8")
+    if done.returncode != 0:
+        return None
+    commits = []
+    for entry in (e.strip("\n") for e in done.stdout.split("\x01") if e.strip()):
+        short, author, committer, message = entry.split("\0", 3)
+        commits.append((f"commit {short}", (author, committer), message))
+    return commits
+
+
+# A published commit names its author and committer. Only GitHub's no-reply addresses keep the person's own address
+# (work, private domain) out of the history: the account's no-reply address, a bot's, and GitHub's own for merges.
+IDENTITY = re.compile(r"^(?P<name>.*) <(?P<address>[^<>]*)>$")
+
+
+def check_identities(people, name, terms, modpath):
+    """Author and committer of one commit: the address must be a GitHub no-reply one, the name holds no site term.
+    The publishing account as the whole name is no hit: it is the one that publishes."""
+    account = (publishing_account(modpath) or "").lower()
+    hits = []
+    for role, person in zip(("author", "committer"), people, strict=True):
+        m = IDENTITY.match(person)
+        address = m.group("address").lower() if m else ""
+        if not (address.endswith("@users.noreply.github.com") or address == "noreply@github.com"):
+            hits.append(f"{name}: {role} address {address!r} is no GitHub no-reply address (set user.email to the"
+                        " account's <id>+<account>@users.noreply.github.com and rewrite the commit before it is pushed)")
+        shown = m.group("name") if m else person
+        if not (account and shown.strip().lower() == account):
+            hits += check_text(shown, f"{name} {role}", terms, modpath)
+    return hits
+
+
 def main(argv):
-    terms, why_generic_only = load_terms()
+    terms, why_generic_only, missing = load_terms()
+    if missing:
+        sys.stderr.write(
+            f"check_neutral: no site term list at {missing}.\n"
+            "  Next step: write the site's own host names, domains, people and paths into a .txt file there, one per\n"
+            "  line (an empty file is fine), or set VORDR_SITE_TERMS to files or directories, or to \"none: <reason>\"\n"
+            "  for the generic rules only.\n")
+        return 2
     modpath = module_path()
     if argv[:1] == ["--text"]:
         files = [(p, p) for p in argv[1:]]
+        hits = [h for p, r in files for h in check(p, r, terms, modpath)]
+        what = f"{len(files)} files"
+    elif argv[:1] == ["--commits"] and len(argv) == 2:
+        commits = commit_messages(argv[1])
+        if commits is None:
+            print(f"check_neutral: git cannot list the commits {argv[1]!r}; name a revision range", file=sys.stderr)
+            return 2
+        hits = [h for name, people, text in commits
+                for h in check_identities(people, name, terms, modpath) + check_text(text, name, terms, modpath)]
+        what = f"{len(commits)} commits"
+    elif not argv:
+        names = repo_files()
+        if names is None:
+            print(f"check_neutral: git cannot list the files of {ROOT}; name the files with --text", file=sys.stderr)
+            return 2
+        hits = [h for r in names for h in check(os.path.join(ROOT, r), r, terms, modpath)]
+        what = f"{len(names)} files"
     else:
-        files = [(os.path.join(ROOT, r), r) for r in repo_files()]
-    hits = [h for p, r in files for h in check(p, r, terms, modpath)]
+        print(__doc__, file=sys.stderr)
+        return 2
     if why_generic_only:
         print(f"check_neutral: generic rules only, no site terms: {why_generic_only}")
     if hits:
-        print("check_neutral: the repository must stay site-neutral (ADR-0099):", file=sys.stderr)
+        print("check_neutral: the repository must stay site-neutral (ADR-0099, ADR-0222):", file=sys.stderr)
         print("\n".join("  " + h for h in hits), file=sys.stderr)
         return 1
-    print(f"check_neutral: {len(files)} files clean")
+    print(f"check_neutral: {what} clean")
     return 0
 
 

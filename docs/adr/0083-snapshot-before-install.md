@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-10-30
-decision-makers: kay ("4. Go")
+decision-makers: maintainer ("4. Go")
 ---
 
 # A snapshot of the guest before every install

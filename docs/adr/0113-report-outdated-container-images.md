@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, asked to build it, "113 und 114 umsetzen"); proposed by Claude (work kay asked for on 2026-11-04)
+decision-makers: maintainer (2026-11-05, asked to build it, "113 und 114 umsetzen"); proposed by Claude (work the maintainer asked for on 2026-11-04)
 ---
 
 # Report outdated container images: same tag rebuilt, or a newer tag of the same form

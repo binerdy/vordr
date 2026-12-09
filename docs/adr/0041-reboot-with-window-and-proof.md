@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0087
 date: 2026-10-29
-decision-makers: kay ("yes, build it")
+decision-makers: maintainer ("yes, build it")
 ---
 
 # Reboot on request, only inside the window, with proof

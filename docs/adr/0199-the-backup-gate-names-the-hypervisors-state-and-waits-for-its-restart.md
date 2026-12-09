@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-19
-decision-makers: kay (2026-11-19, asked to fix the refused install while the hypervisor restarts; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-19, asked to fix the refused install while the hypervisor restarts; accepted with the merge); proposed by Claude
 ---
 
 # The backup gate names the hypervisor's state and waits for its restart

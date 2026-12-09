@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-19
-decision-makers: kay (2026-11-19, asked that the entities get their categories; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-19, asked that the entities get their categories; accepted with the merge); proposed by Claude
 ---
 
 # Entities carry a category by their role

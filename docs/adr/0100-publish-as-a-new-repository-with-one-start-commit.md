@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-01
-decision-makers: kay (2026-11-01, chose the option); proposed by Claude
+decision-makers: maintainer (2026-11-01, chose the option); proposed by Claude
 ---
 
 # Publish as a new repository with one start commit

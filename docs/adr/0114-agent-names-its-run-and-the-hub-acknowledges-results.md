@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, asked to build it); proposed by Claude after a review of the hub's run lifecycle and the agent's run journal
+decision-makers: maintainer (2026-11-05, asked to build it); proposed by Claude after a review of the hub's run lifecycle and the agent's run journal
 ---
 
 # The agent names its running job in the hello, and the hub acknowledges final results

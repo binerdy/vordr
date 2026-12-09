@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-02
-decision-makers: kay (2026-11-03, accepted); proposed by Claude
+decision-makers: maintainer (2026-11-03, accepted); proposed by Claude
 ---
 
 # Refresh indirect dependencies with findings within the ranges their dependents allow

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-15
-decision-makers: kay (2026-11-15, asked to correct the pin hint in the texts of precheck_hash_mismatch); proposed by Claude
+decision-makers: maintainer (2026-11-15, asked to correct the pin hint in the texts of precheck_hash_mismatch); proposed by Claude
 ---
 
 # The hash mismatch next step does not recommend a winget pin

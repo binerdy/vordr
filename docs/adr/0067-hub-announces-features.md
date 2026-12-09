@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: Claude (proposal); accepted by kay with the merge
+decision-makers: Claude (proposal); accepted by the maintainer with the merge
 ---
 
 # New message types only after a feature the hub announces

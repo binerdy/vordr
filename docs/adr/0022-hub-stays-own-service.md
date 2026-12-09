@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # The hub stays a service of its own and keeps the signing key

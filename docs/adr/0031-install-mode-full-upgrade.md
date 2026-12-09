@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0076
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # `install.mode`: `full-upgrade` selectable per host, not the default

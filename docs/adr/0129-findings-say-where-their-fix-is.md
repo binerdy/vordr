@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Ja, bauen", after the check of two package problems that Home Assistant could not resolve); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Ja, bauen", after the check of two package problems that Home Assistant could not resolve); proposed by Claude
 ---
 
 # Findings say where their fix is

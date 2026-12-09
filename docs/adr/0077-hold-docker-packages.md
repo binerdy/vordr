@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-10-30
-decision-makers: kay ("yes, build it this way": do not hold Docker back)
+decision-makers: maintainer ("yes, build it this way": do not hold Docker back)
 ---
 
 # Hold Docker packages back during updates

@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0136
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # Ship the integration with a deploy tool, not via HACS

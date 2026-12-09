@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("yes, build H5")
+decision-makers: maintainer ("yes, build H5")
 ---
 
 # Protocol 2: the hub sends codes, the integration writes the texts

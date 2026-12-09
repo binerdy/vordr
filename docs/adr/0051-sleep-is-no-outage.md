@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (principle "report state instead of deriving it from errors", `AGENTS.md`)
+decision-makers: maintainer (principle "report state instead of deriving it from errors", `AGENTS.md`)
 ---
 
 # Sleep is no outage: a PC announces sleep and shutdown

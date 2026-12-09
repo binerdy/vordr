@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, chose approval in Home Assistant over a web interface on the hub, because approving every new machine with a command at the hub is too much work for most users; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-18, chose approval in Home Assistant over a web interface on the hub, because approving every new machine with a command at the hub is too much work for most users; accepted with the merge); proposed by Claude
 ---
 
 # An admin Home Assistant may approve a waiting host when the hub allows it

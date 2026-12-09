@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay ("yes, refuse it")
+decision-makers: maintainer ("yes, refuse it")
 ---
 
 # `install.auto: local` is refused until it is built

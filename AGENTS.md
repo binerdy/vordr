@@ -31,14 +31,20 @@ tool-specific files such as `CLAUDE.md` only import it.
 The repository is site-neutral ([ADR-0099](docs/adr/0099-the-repository-is-site-neutral-checked-by-the-build.md)):
 nothing in it may point at the infrastructure of whoever runs it.
 
-- No host names, addresses, domains, people's names in running text, or paths outside the repository: not in code,
-  comments, tests, examples, documentation, commit messages or pull request texts.
-- Examples and tests use placeholders: `*.example`, `*.invalid`, `*.test`, `example.org`, and the documentation ranges
-  `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`.
+- No host names, addresses, domains, e-mail addresses, names of people, or paths outside the repository: not in code,
+  comments, tests, examples, documentation, ADRs, commit messages or pull request texts. Decisions name a role
+  (`decision-makers: maintainer`), never a person
+  ([ADR-0222](docs/adr/0222-people-are-never-named-and-commit-identities-are-checked.md)).
+- Commit with the account's GitHub no-reply address as `user.email`. The GitHub checks refuse any other author or
+  committer address (`python3 tools/check_neutral.py --commits <range>`, ADR-0222).
+- Examples and tests use placeholders: `*.example`, `*.invalid`, `*.test`, `example.org`, a placeholder user such as
+  `<user>` or `someone` in user profiles, and the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
+  `203.0.113.0/24`, `2001:db8::/32`, `3fff::/20`.
 - A decision is worded so it fits other sites. Name a product only as a supported or first implementation, and say
   where another one would plug in.
-- `tools/check_neutral.py` runs in `./build.sh`. It reads the site's own terms from outside the repository
-  (`~/.config/vordr/site-terms.txt` or the file `VORDR_SITE_TERMS` names). Check commit messages and pull request
+- `tools/check_neutral.py` runs in `./build.sh`. It reads the site's own terms from outside the repository (every
+  `*.txt` in `~/.config/neutral/` and `~/.config/vordr/site-terms.txt`, or the files and directories
+  `VORDR_SITE_TERMS` names). Check commit messages and pull request
   texts with `python3 tools/check_neutral.py --text <file>`. The check does not replace reading your added lines.
 - The text describes the design and how it is checked, not what happened at one site: no dated runs, no "seen on the
   host", no results of a pilot, no counts of one installation, no internal reports as sources. Test data is synthetic,

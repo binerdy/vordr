@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0146
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # A package the run replaces is no removal

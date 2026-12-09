@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (2026-10-30, "ADR-0091 finde ich so gut"); proposed by Claude
+decision-makers: maintainer (2026-10-30, "ADR-0091 finde ich so gut"); proposed by Claude
 ---
 
 # Firmware for devices without internet: the proxy fetches it, otherwise a short, narrow opening

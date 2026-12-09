@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0059
 date: 2026-10-29
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # Automatic runs use `default_scope`

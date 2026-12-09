@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("yes, build the fix")
+decision-makers: maintainer ("yes, build the fix")
 ---
 
 # The same command as the running run joins it instead of waiting

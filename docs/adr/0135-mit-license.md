@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, chose MIT as for the operator's other repositories); proposed by Claude
+decision-makers: maintainer (2026-11-11, chose MIT as for the operator's other repositories); proposed by Claude
 ---
 
 # MIT license

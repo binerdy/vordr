@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("implement the proposals on your own")
+decision-makers: maintainer ("implement the proposals on your own")
 ---
 
 # Agents only take newer releases

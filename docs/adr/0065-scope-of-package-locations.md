@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (scope), Claude (splitting into steps)
+decision-makers: maintainer (scope), Claude (splitting into steps)
 ---
 
 # Scope of package locations: global, Node-RED, projects and venvs; containers later

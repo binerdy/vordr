@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-19
-decision-makers: kay (2026-11-19, asked that the reboot repair name its reason and the affected services; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-19, asked that the reboot repair name its reason and the affected services; accepted with the merge); proposed by Claude
 ---
 
 # The reboot repair names its reason and the services to restart

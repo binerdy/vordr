@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-03
-decision-makers: kay (2026-12-03, "Ja, PR machen", on the finding of the public checks and the note that the fix has no tagged release; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-12-03, "Ja, PR machen", on the finding of the public checks and the note that the fix has no tagged release; accepted with the merge); proposed by Claude
 ---
 
 # The WebSocket library is pinned to the commit that fixes the mask key

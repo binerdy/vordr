@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-31
-decision-makers: kay (2026-10-31, asked to close the gap; 2026-11-01, accepted); proposed by Claude
+decision-makers: maintainer (2026-10-31, asked to close the gap; 2026-11-01, accepted); proposed by Claude
 ---
 
 # An update guard outside the new binary rolls back a new agent that hangs

@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-11-17
-decision-makers: kay (2026-11-17, rejection confirmed; asked on 2026-11-17 whether an AI should help judge how safe or how urgent an update is); proposed by Claude
+decision-makers: maintainer (2026-11-17, rejection confirmed; asked on 2026-11-17 whether an AI should help judge how safe or how urgent an update is); proposed by Claude
 ---
 
 # An AI may not change maintenance windows, minimum ages, ring delays or scopes

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay (direction); details from design draft v0.1
+decision-makers: maintainer (direction); details from design draft v0.1
 ---
 
 # Own project following the pattern of an earlier agent

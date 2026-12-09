@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay (principle "report state instead of deriving it from errors")
+decision-makers: maintainer (principle "report state instead of deriving it from errors")
 ---
 
 # Fixed codes instead of error texts

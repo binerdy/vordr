@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
-decision-makers: kay (2026-12-04, on a repair that asked "Reboot now?" and offered only "Submit"); proposed by Claude
+decision-makers: maintainer (2026-12-04, on a repair that asked "Reboot now?" and offered only "Submit"; accepted with the merge); proposed by Claude
 ---
 
 # The button of a repair names what it does

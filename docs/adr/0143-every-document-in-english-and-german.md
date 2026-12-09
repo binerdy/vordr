@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked that every document exist in German and English; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked that every document exist in German and English; accepted with the merge); proposed by Claude
 ---
 
 # Every document exists in English and German

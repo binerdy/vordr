@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay ("then please build both"; "self-update works [in an earlier agent of the operator] without signing too")
+decision-makers: maintainer ("then please build both"; "self-update works [in an earlier agent of the operator] without signing too")
 ---
 
 # Self-update on Windows, without code signing

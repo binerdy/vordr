@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for update.install with backup where the entity supports it and for a decision about the others; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for update.install with backup where the entity supports it and for a decision about the others; accepted with the merge); proposed by Claude
 ---
 
 # A backup before every automatic Home Assistant update

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided on the open question of ADR-0159 after its merge, a fixed longer minimum age for device firmware and radio; the form of it chosen by Claude); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided on the open question of ADR-0159 after its merge, a fixed longer minimum age for device firmware and radio; the form of it chosen by Claude); proposed by Claude
 ---
 
 # Device firmware and the radio adapter wait at least 14 days

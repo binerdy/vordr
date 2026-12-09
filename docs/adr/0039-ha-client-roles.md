@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-29
-decision-makers: kay ("implement the proposals")
+decision-makers: maintainer ("implement the proposals")
 ---
 
 # Roles for Home Assistant clients: observe, operate, admin

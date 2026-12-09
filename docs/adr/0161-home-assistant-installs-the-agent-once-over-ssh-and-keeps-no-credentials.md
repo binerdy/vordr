@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for an easy setup through Home Assistant that reaches the device once over SSH and stores the SSH data nowhere; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for an easy setup through Home Assistant that reaches the device once over SSH and stores the SSH data nowhere; accepted with the merge); proposed by Claude
 ---
 
 # Home Assistant installs the agent on a new Linux host once over SSH and keeps no credentials

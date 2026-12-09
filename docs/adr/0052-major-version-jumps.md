@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # Mark major version jumps from winget in Home Assistant

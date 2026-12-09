@@ -1,7 +1,10 @@
-"""Tests for the site-neutral check (ADR-0099, ADR-0134): each rule stops what it is for and lets ordinary text pass.
+"""Tests for the site-neutral check (ADR-0099, ADR-0134, ADR-0222): each rule stops what it is for and lets ordinary text pass.
 Run by build.sh: python3 -m unittest discover -s tools -p "check_neutral_test.py"."""
 import os
+import re
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,6 +20,27 @@ class GenericRules(unittest.TestCase):
     def test_addresses_and_hosts(self):
         self.assertTrue(cn.generic("hub at 192.168.1.2"))
         self.assertEqual(cn.generic("hub at 192.0.2.10, https://hub.example/ and version 1.2.3.4"), [])
+        self.assertTrue(cn.generic("global address 2001:db9::1"))
+        self.assertEqual(cn.generic("documentation addresses 2001:db8::1 and 3fff::1"), [])
+
+    def test_mail_addresses(self):
+        for line in ("mail me: someone@private-domain.ch", "mail to x@10.0.0.5"):
+            self.assertTrue(cn.generic(line), line)
+        for line in ("go install golang.org/x/vuln/cmd/govulncheck@v1.1.4", "someone@example.org",
+                     "Co-Authored-By: Claude <noreply@anthropic.com>", "1+acct@users.noreply.github.com",
+                     "user@127.0.0.1", "systemctl stop getty@tty1.service user@1000.service",
+                     "https://user@registry.npmjs.org/a/-/a-1.0.0.tgz", "address: ssh://agent@192.0.2.1"):
+            self.assertEqual(cn.generic(line), [], line)
+
+    def test_paths_of_one_machine(self):
+        for line in ("stored in /home/rsmith/models", r"copy to C:\Users\rsmith\Desktop"):
+            self.assertTrue(cn.generic(line), line)
+        for line in ("config in /home/assistant/.storage and /home/runner/work", r"C:\Users\<user>\AppData",
+                     r"D:\Users\*\AppData", "/home/someone/app/.venv", "/home/user/app/lib.so",
+                     r"C:\Users\developer.name\source", r"C:\Users\first.last.EXAMPLE-DOMAIN\AppData",
+                     r"%USERPROFILE% is C:\Users\%USERNAME%"):
+            self.assertEqual(cn.generic(line), [], line)
+        self.assertTrue(cn.generic("cd /mnt/d/x"))
 
 
 class OperationsRules(unittest.TestCase):
@@ -51,8 +75,8 @@ class OperationsRules(unittest.TestCase):
         ):
             self.assertEqual(cn.operations(line, in_adr=True), [], line)
 
-    def test_decision_makers_keep_names_and_dates(self):
-        self.assertEqual(cn.operations("decision-makers: alex (2026-11-01, chose the option); proposed by sam",
+    def test_decision_makers_keep_roles_and_dates(self):
+        self.assertEqual(cn.operations("decision-makers: maintainer (2026-11-01, chose the option); proposed by sam",
                                        in_adr=True), [])
         self.assertTrue(cn.operations("decision-makers: alex; on all Linux hosts since 2026-10-30", in_adr=True))
         self.assertTrue(cn.operations("decision-makers: sam; reported in the morning report", in_adr=True))
@@ -63,9 +87,7 @@ class OperationsRules(unittest.TestCase):
 
 class LicenseLine(unittest.TestCase):
     def test_copyright_may_name_the_publishing_account(self):
-        import re
-        import tempfile
-        terms = [(re.compile(r"(?<![A-Za-z0-9])acct(?![A-Za-z0-9])", re.IGNORECASE), False, "")]
+        terms = [(re.compile(r"(?<![A-Za-z0-9])acct(?![A-Za-z0-9])", re.IGNORECASE), "")]
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "LICENSE")
             with open(path, "w", encoding="utf-8") as f:
@@ -77,6 +99,101 @@ class LicenseLine(unittest.TestCase):
             with open(manifest, "w", encoding="utf-8") as f:
                 f.write('"codeowners": ["@acct"],\n"issue_tracker": "https://github.com/acct/vordr/issues",\n')
             self.assertEqual(cn.check(manifest, "manifest.json", terms, "github.com/acct/vordr"), [])
+
+
+def word(term):
+    return (re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.IGNORECASE), "")
+
+
+class SiteTerms(unittest.TestCase):
+    def test_a_person_is_a_hit_also_in_decision_makers(self):
+        hits = cn.check_text("---\ndecision-makers: alex\n---\n", "docs/adr/0001-x.md", [word("alex")], None)
+        self.assertEqual(len(hits), 1, hits)
+
+    def test_supported_product_is_no_hit_but_the_device_is(self):
+        device = "Raspberry " + "Pi"
+        terms = [word(device)]
+        for line in ("apt for Debian and Raspberry Pi OS", "origin Raspberry Pi Foundation:stable",
+                     "the Raspberry Pi archive is a vendor repository"):
+            self.assertEqual(cn.check_text(line, "README.md", terms, None), [], line)
+        self.assertEqual(len(cn.check_text("the hub runs on a " + device, "README.md", terms, None)), 1)
+
+    def test_lists_from_files_and_directories(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "a"), os.path.join(d, "b.txt")
+            os.mkdir(a)
+            with open(os.path.join(a, "people.txt"), "w", encoding="utf-8") as f:
+                f.write("# people\nperson:alex # name a role\n")
+            with open(b, "w", encoding="utf-8") as f:
+                f.write("re:\\bhost-\\d+\\b\n")
+            old = os.environ.get("VORDR_SITE_TERMS")
+            try:
+                os.environ["VORDR_SITE_TERMS"] = a + os.pathsep + b
+                terms, reason, missing = cn.load_terms()
+                self.assertEqual((reason, missing), (None, None))
+                hits = cn.check_text("alex on host-7", "README.md", terms, None)
+                self.assertEqual(len(hits), 2, hits)
+                self.assertIn("name a role", hits[0])
+                os.environ["VORDR_SITE_TERMS"] = os.path.join(d, "missing")
+                self.assertEqual(cn.load_terms()[2], os.path.join(d, "missing"))
+                self.assertEqual(cn.main([]), 2)
+                os.environ["VORDR_SITE_TERMS"] = "none: test"
+                self.assertEqual(cn.load_terms(), (None, "test", None))
+            finally:
+                if old is None:
+                    os.environ.pop("VORDR_SITE_TERMS", None)
+                else:
+                    os.environ["VORDR_SITE_TERMS"] = old
+
+
+NOREPLY = "users.noreply.github.com"
+GOOD = f"acct <123+acct@{NOREPLY}>"
+
+
+class Commits(unittest.TestCase):
+    def test_no_reply_identities_pass(self):
+        for person in (GOOD, "GitHub <noreply@github.com>", f"bot[bot] <4+bot[bot]@{NOREPLY}>"):
+            self.assertEqual(cn.check_identities((person, person), "commit x", None, None), [], person)
+
+    def test_own_address_is_a_hit(self):
+        for person in ("Some One <dev@example.org>", "acct <acct@github.com>"):
+            hits = cn.check_identities((person, GOOD), "commit x", None, None)
+            self.assertEqual(len(hits), 1, hits)
+            self.assertIn("author address", hits[0])
+
+    def test_names_are_checked_except_the_publishing_account(self):
+        terms = [word("acct"), word("alex")]
+        mod = "github.com/acct/vordr"
+        self.assertEqual(cn.check_identities((GOOD, GOOD), "commit x", terms, mod), [])
+        alex = f"Alex Doe <1+acct@{NOREPLY}>"
+        self.assertEqual(len(cn.check_identities((alex, GOOD), "commit x", terms, mod)), 1)
+
+    def test_option_looking_revision_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "written-by-git")
+            self.assertIsNone(cn.commit_messages(f"--output={out}"))
+            self.assertFalse(os.path.exists(out))
+
+    def test_commits_of_a_repository(self):
+        # GIT_DIR or GIT_WORK_TREE would send these commits into the real repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+        root = cn.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                subprocess.run(["git", "init", "-q", d], check=True, env=env)
+                for who, mail in (("acct", f"1+acct@{NOREPLY}"), ("Some One", "dev@example.org")):
+                    subprocess.run(["git", "-C", d, "-c", "commit.gpgsign=false", "-c", f"user.name={who}", "-c",
+                                    f"user.email={mail}", "commit", "-q", "--allow-empty", "-m", "x"], check=True, env=env)
+                cn.ROOT = d
+                commits = cn.commit_messages("HEAD")
+                self.assertEqual(len(commits), 2)
+                hits = [h for name, people, _ in commits for h in cn.check_identities(people, name, None, None)]
+                self.assertEqual(len(hits), 2, hits)
+                self.assertIsNone(cn.commit_messages("no-such-ref..HEAD"))
+        finally:
+            cn.ROOT = root
+            os.environ.update(saved)
 
 
 if __name__ == "__main__":

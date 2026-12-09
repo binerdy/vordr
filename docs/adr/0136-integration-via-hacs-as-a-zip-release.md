@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0144
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked to make Vördr ready for GitHub; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked to make Vördr ready for GitHub; accepted with the merge); proposed by Claude
 ---
 
 # The integration ships through HACS as a zip release of the public repository

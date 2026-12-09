@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, accepted: the repair issues' ids stay as they are, renaming them needs a migration of existing repairs); proposed by Claude
+decision-makers: maintainer (2026-11-18, accepted: the repair issues' ids stay as they are, renaming them needs a migration of existing repairs); proposed by Claude
 ---
 
 # The diagnostics download names no site

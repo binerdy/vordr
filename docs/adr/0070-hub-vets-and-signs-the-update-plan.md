@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: Claude (proposal, from kay's requirement "never install a version that OSV knows"); accepted by kay with the merge
+decision-makers: Claude (proposal, from the maintainer's requirement "never install a version that OSV knows"); accepted by the maintainer with the merge
 ---
 
 # The hub vets the whole update plan and signs its answer

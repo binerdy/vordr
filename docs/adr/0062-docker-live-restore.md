@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-10-30
-decision-makers: kay; proposed and examined by Claude
+decision-makers: maintainer; proposed and examined by Claude
 ---
 
 # Docker `live-restore` to keep containers running during Docker updates

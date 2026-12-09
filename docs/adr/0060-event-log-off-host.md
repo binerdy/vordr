@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (approval of the expansion)
+decision-makers: maintainer (approval of the expansion)
 ---
 
 # The event log also leaves the hub: file copy and syslog

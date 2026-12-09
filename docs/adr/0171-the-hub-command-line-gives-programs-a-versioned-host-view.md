@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for a machine-readable list and show at the hub and for the stability question to be settled); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for a machine-readable list and show at the hub and for the stability question to be settled); proposed by Claude
 ---
 
 # The hub's command line gives programs a versioned host view

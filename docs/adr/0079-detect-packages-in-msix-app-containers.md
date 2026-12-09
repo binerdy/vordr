@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (detect app containers), Claude (patterns, ids, update rule)
+decision-makers: maintainer (detect app containers), Claude (patterns, ids, update rule)
 ---
 
 # Detect pip and npm packages inside MSIX app containers

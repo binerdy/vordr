@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided on the open question of ADR-0159 after its merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided on the open question of ADR-0159 after its merge); proposed by Claude
 ---
 
 # A newer release of a version line inherits the line's age, with two days of its own

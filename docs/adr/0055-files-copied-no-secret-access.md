@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (approval of the expansion on 2026-10-30)
+decision-makers: maintainer (approval of the expansion on 2026-10-30)
 ---
 
 # Certificate and PBS token are copied in; the hub container has no secret access

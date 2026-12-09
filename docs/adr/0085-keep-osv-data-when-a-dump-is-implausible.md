@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (close the gap), Claude (rule and threshold)
+decision-makers: maintainer (close the gap), Claude (rule and threshold)
 ---
 
 # Keep the OSV data when a new dump is empty or far smaller

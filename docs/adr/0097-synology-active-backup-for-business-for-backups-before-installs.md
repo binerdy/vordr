@@ -1,7 +1,7 @@
 ---
 status: rejected
 date: 2026-10-31
-decision-makers: kay (2026-10-31, chose the PBS backup right before the install, ADR-0096, after this examination); proposed by Claude
+decision-makers: maintainer (2026-10-31, chose the PBS backup right before the install, ADR-0096, after this examination); proposed by Claude
 ---
 
 # Synology Active Backup for Business for the backup before installs

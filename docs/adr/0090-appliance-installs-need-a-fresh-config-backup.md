@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (2026-10-30, "please check configuration backups"); proposed by Claude
+decision-makers: maintainer (2026-10-30, "please check configuration backups"); proposed by Claude
 ---
 
 # Appliance installs need a fresh configuration backup, taken and checked by the proxy

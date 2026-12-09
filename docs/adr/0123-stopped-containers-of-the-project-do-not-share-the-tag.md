@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Yes, build it", after the first service chosen for updates by button turned out to be held back by its own one-shot helper); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Yes, build it", after the first service chosen for updates by button turned out to be held back by its own one-shot helper); proposed by Claude
 ---
 
 # Stopped containers of the same Compose project do not share the tag

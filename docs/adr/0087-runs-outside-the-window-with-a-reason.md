@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0109
 date: 2026-10-30
-decision-makers: kay (2026-10-30); proposed by Claude
+decision-makers: maintainer (2026-10-30); proposed by Claude
 ---
 
 # A person may start a run outside the window, with a reason

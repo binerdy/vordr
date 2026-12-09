@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, chose a button in the repair; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, chose a button in the repair; accepted with the merge); proposed by Claude
 ---
 
 # A kept failed install is a repair that installs again

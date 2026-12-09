@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-07
-decision-makers: kay (2026-11-07, "alles", after images were offered only a new major version); proposed by Claude
+decision-makers: maintainer (2026-11-07, "alles", after images were offered only a new major version); proposed by Claude
 ---
 
 # Name the newest tag of the running major version beside a new one

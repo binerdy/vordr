@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay
+decision-makers: maintainer
 ---
 
 # Agent as root, hub as its own user with tight sandboxing

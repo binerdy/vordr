@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-11-17
-decision-makers: kay (2026-11-17, accepted in principle, implementation later; asked on 2026-11-17 for a new machine to join with one command); proposed by Claude; status becomes accepted with the merge that implements it
+decision-makers: maintainer (2026-11-17, accepted in principle, implementation later; asked on 2026-11-17 for a new machine to join with one command); proposed by Claude; status becomes accepted with the merge that implements it
 ---
 
 # A host can join with a one-time token issued at the hub

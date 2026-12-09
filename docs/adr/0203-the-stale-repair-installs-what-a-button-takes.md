@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-20
-decision-makers: kay (2026-11-20, asked that repairs he cannot fix in the user interface become fixable there; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-20, asked that repairs he cannot fix in the user interface become fixable there; accepted with the merge); proposed by Claude
 ---
 
 # The stale repair installs what a button takes

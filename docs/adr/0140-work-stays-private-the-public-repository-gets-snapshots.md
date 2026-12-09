@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked to make Vördr ready for GitHub; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked to make Vördr ready for GitHub; accepted with the merge); proposed by Claude
 ---
 
 # Work stays in the private repository; the public one gets checked snapshots

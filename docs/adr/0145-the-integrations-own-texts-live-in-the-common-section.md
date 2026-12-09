@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, asked to fix the findings of hassfest; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, asked to fix the findings of hassfest; accepted with the merge); proposed by Claude
 ---
 
 # The integration's own texts live in the `common` section, and its translations pass hassfest

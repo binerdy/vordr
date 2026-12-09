@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay ("yes, build it this way")
+decision-makers: maintainer ("yes, build it this way")
 ---
 
 # `full-upgrade` is the default for scope `all`

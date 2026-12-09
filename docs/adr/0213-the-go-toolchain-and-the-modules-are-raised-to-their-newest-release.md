@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-03
-decision-makers: kay (2026-12-03, "always try to raise everything to the newest versions", on the finding that the toolchain `go.mod` names was one patch release behind; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-12-03, "always try to raise everything to the newest versions", on the finding that the toolchain `go.mod` names was one patch release behind; accepted with the merge); proposed by Claude
 ---
 
 # The Go toolchain and the modules are raised to their newest release

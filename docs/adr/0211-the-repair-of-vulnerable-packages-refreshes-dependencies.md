@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-02
-decision-makers: kay (2026-12-02, "Reparatur behebbar machen", on the finding that a repair named packages whose fix Vördr offers only as a service; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-12-02, "Reparatur behebbar machen", on the finding that a repair named packages whose fix Vördr offers only as a service; accepted with the merge); proposed by Claude
 ---
 
 # The repair of vulnerable packages refreshes dependencies

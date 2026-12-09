@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided after the merge of ADR-0165 that the fix installs at once, as in ADR-0148); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided after the merge of ADR-0165 that the fix installs at once, as in ADR-0148); proposed by Claude
 ---
 
 # The repair's fix installs a failed Home Assistant update at once

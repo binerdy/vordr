@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-31
-decision-makers: kay (2026-10-30, "beides": fix the misleading fact; 2026-10-31, "Ja, Fix starten"); proposed by Claude
+decision-makers: maintainer (2026-10-30, "beides": fix the misleading fact; 2026-10-31, "Ja, Fix starten"); proposed by Claude
 ---
 
 # The fact `install_mode` reports the mode the host runs

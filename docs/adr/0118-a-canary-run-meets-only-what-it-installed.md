@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-05
-decision-makers: kay (2026-11-05, asked to build it); proposed by Claude after the review of ADR-0116
+decision-makers: maintainer (2026-11-05, asked to build it); proposed by Claude after the review of ADR-0116
 ---
 
 # A canary run meets only what it installed

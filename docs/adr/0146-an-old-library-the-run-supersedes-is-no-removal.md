@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-11
-decision-makers: kay (2026-11-11, chose to extend the rule; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-11, chose to extend the rule; accepted with the merge); proposed by Claude
 ---
 
 # An old library the run supersedes is no removal

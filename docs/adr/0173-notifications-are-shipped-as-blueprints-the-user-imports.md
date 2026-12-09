@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: proposed by Claude, for the maintainer to accept; kay (2026-11-17, merged)
+decision-makers: proposed by Claude, for the maintainer to accept; maintainer (2026-11-17, merged)
 ---
 
 # Notifications are shipped as blueprints that the user imports

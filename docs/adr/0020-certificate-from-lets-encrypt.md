@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-28
-decision-makers: kay (approval of the plan)
+decision-makers: maintainer (approval of the plan)
 ---
 
 # TLS certificate of the hub from Let's Encrypt, not from an internal PKI

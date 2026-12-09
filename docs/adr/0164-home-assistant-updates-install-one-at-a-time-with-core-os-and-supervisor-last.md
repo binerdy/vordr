@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, asked for one install at a time, inside the window, only what is ready at that moment, Core, OS and Supervisor last, verified and surviving Home Assistant's restart; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-17, asked for one install at a time, inside the window, only what is ready at that moment, Core, OS and Supervisor last, verified and surviving Home Assistant's restart; accepted with the merge); proposed by Claude
 ---
 
 # Home Assistant updates install one at a time, with Core, OS and Supervisor last

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-18
-decision-makers: kay (2026-11-18, asked for the follow-up that bounds vet requests; accepted with the merge); proposed by Claude
+decision-makers: maintainer (2026-11-18, asked for the follow-up that bounds vet requests; accepted with the merge); proposed by Claude
 ---
 
 # The hub refuses a vet request out of bounds whole

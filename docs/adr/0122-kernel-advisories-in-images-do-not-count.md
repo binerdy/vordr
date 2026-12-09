@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-06
-decision-makers: kay (2026-11-06, "Yes, build it", after the first matched image showed thousands of kernel advisories); proposed by Claude
+decision-makers: maintainer (2026-11-06, "Yes, build it", after the first matched image showed thousands of kernel advisories); proposed by Claude
 ---
 
 # The kernel's advisories in images do not count

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-17
-decision-makers: kay (2026-11-17, decided after the merge of ADR-0164); proposed by Claude
+decision-makers: maintainer (2026-11-17, decided after the merge of ADR-0164); proposed by Claude
 ---
 
 # Device firmware and the radio adapter get two hours to report their version

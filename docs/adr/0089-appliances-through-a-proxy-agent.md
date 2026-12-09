@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (2026-10-30, idea and decisions); proposed by Claude
+decision-makers: maintainer (2026-10-30, idea and decisions); proposed by Claude
 ---
 
 # Appliances through a proxy agent, not through the hub

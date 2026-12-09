@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-30
-decision-makers: kay (ADRs, English, the check in the build); numbering rule proposed by Claude
+decision-makers: maintainer (ADRs, English, the check in the build); numbering rule proposed by Claude
 ---
 
 # Decisions as ADRs in English, with the index checked by the build

@@ -1,7 +1,7 @@
 ---
 status: superseded by ADR-0027
 date: 2026-10-28
-decision-makers: kay; proposed by Claude in design draft v0.1
+decision-makers: maintainer; proposed by Claude in design draft v0.1
 ---
 
 # The hub writes the texts for Home Assistant, in German

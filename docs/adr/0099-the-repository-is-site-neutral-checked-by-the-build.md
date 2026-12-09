@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-01
-decision-makers: kay (2026-11-01, asked for a site-neutral repository; approved redacting the accepted ADRs, titles and file names included, in the same PR; accepted); proposed by Claude
+decision-makers: maintainer (2026-11-01, asked for a site-neutral repository; approved redacting the accepted ADRs, titles and file names included, in the same PR; accepted); proposed by Claude
 ---
 
 # The repository is site-neutral, checked by the build

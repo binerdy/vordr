@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-21
-decision-makers: kay (2026-11-21, "Ja, PR bauen" on the proposal of a repair "stay on this branch"); proposed by Claude
+decision-makers: maintainer (2026-11-21, "Ja, PR bauen" on the proposal of a repair "stay on this branch"); proposed by Claude
 ---
 
 # A release in another branch can be held from Home Assistant

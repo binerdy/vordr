@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-31
-decision-makers: kay (2026-10-31, "Root cron job" and "Random password", both as recommended); proposed by Claude
+decision-makers: maintainer (2026-10-31, "Root cron job" and "Random password", both as recommended); proposed by Claude
 ---
 
 # The firewall command stays unprivileged; a root job works a checked queue

@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-11-11
-decision-makers: kay (to decide; asked on 2026-11-11 whether the backup interface can become more general, for example for Synology); proposed by Claude
+decision-makers: maintainer (to decide; asked on 2026-11-11 whether the backup interface can become more general, for example for Synology); proposed by Claude
 ---
 
 # Any backup system plugs in through a read-only status contract and a backup command
