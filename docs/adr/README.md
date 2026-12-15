@@ -260,4 +260,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0224](0224-the-ml-dsa-key-is-derived-from-the-existing-seed.md) | The ML-DSA key is derived from the existing seed | proposed | 2026-12-15 |
 | [0225](0225-the-move-to-hybrid-keys-learns-once-then-requires.md) | The move to hybrid keys learns each key once, then requires it | proposed | 2026-12-15 |
 | [0226](0226-the-tls-key-exchange-is-post-quantum-and-reported.md) | The TLS key exchange is post-quantum by default and reported as a fact | proposed | 2026-12-15 |
+| [0227](0227-the-scope-programs-installs-what-winget-manages.md) | The scope `programs` installs what winget manages and never Windows Update | proposed | 2026-12-16 |
 <!-- adr-index:end -->

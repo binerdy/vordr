@@ -90,6 +90,21 @@ func TestWindowsAppIsWingetOnly(t *testing.T) {
 	}
 }
 
+// programs is winget's alone (ADR-0227): Windows Update is never asked, so what the host's patch management installs
+// stays with it, also when Windows Update has updates pending.
+func TestWindowsProgramsIsWingetOnly(t *testing.T) {
+	i, calls := fakeWindows(updOK, wingetOK)
+	res, percents, journals := runWindows(i, "programs")
+	if !slices.Equal(*calls, []string{"winget programs"}) || res.Code != protocol.CodeOK || res.Planned != 1 ||
+		!slices.Equal(res.Packages, []string{"jqlang.jq"}) || journals != 1 || !slices.Equal(percents, []int{0, 100}) {
+		t.Fatalf("calls %v, result %+v, journals %d, progress %v", *calls, res, journals, percents)
+	}
+	i.winget = nil
+	if res, _, _ := runWindows(i, "programs"); res.Code != protocol.CodeRejectedUnsupported || len(*calls) != 1 {
+		t.Fatalf("without winget: %+v, calls %v", res, *calls)
+	}
+}
+
 func TestWindowsResult(t *testing.T) {
 	failedWU := source.InstallResult{Code: protocol.CodeFailedWindowsUpdate, Planned: 1, Packages: []string{"KB5000001"},
 		Detail: "KB5000001: failed (4) at install, hresult 0x80240022"}

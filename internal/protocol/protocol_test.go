@@ -284,10 +284,12 @@ func TestRejectedJobDoesNotConsumeID(t *testing.T) {
 }
 
 func TestParseScope(t *testing.T) {
-	for in, ok := range map[string]bool{"security": true, "all": true, "app:gitlab": true, "app:": false,
-		"app:GitLab": false, "app:../x": false, "openssl": false, "": false} {
-		if _, got := ParseScope(in); got != ok {
-			t.Errorf("ParseScope(%q) = %v, want %v", in, got, ok)
+	for in, ok := range map[string]bool{"security": true, "all": true, "programs": true, "app:gitlab": true, "app:": false,
+		"app:GitLab": false, "app:../x": false, "Programs": false, "programs:": false, "programs:jq": false,
+		"openssl": false, "": false} {
+		sc, got := ParseScope(in)
+		if got != ok || (ok && sc.String() != in) {
+			t.Errorf("ParseScope(%q) = %q %v, want %v", in, sc, got, ok)
 		}
 	}
 }

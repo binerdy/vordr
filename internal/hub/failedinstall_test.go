@@ -95,6 +95,33 @@ func TestFailedInstallStays(t *testing.T) {
 	}
 }
 
+// Which system install clears a kept failure (ADR-0124, ADR-0227): all takes everything; security and programs take
+// different updates, so neither clears the other's failure.
+func TestFailedInstallIsClearedByACoveringScope(t *testing.T) {
+	for _, c := range []struct {
+		failed, then string
+		kept         bool
+	}{
+		{"programs", "programs", false}, {"programs", "all", false}, {"programs", "security", true},
+		{"security", "programs", true}, {"security", "security", false}, {"security", "all", false},
+		{"all", "programs", true}, {"all", "security", true}, {"all", "all", false},
+		{"programs", "app:gitlab", true},
+	} {
+		f := newViewFixture(t)
+		f.host(t, "h", []protocol.Verb{protocol.VerbCheck, protocol.VerbInstall}, wire.PolicySummary{}, true)
+		fin := f.now
+		for i, r := range []Run{{Scope: c.failed, Code: protocol.CodeFailedPackageManager}, {Scope: c.then, Code: protocol.CodeOK}} {
+			r.JobID, r.Verb, r.Started, r.Finished = fmt.Sprintf("j%d", i), protocol.VerbInstall, f.now, &fin
+			if err := f.srv.Reg.SetRun("h", r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if e, _ := f.srv.Reg.Get("h"); (e.FailedInstall != nil) != c.kept {
+			t.Errorf("failed %s, then %s went through: kept %v, want %v", c.failed, c.then, e.FailedInstall != nil, c.kept)
+		}
+	}
+}
+
 // A canary's failed install holds the later rings also after a later check on the canary, until an install of the
 // canary goes through again (ADR-0124).
 func TestAutoInstallHeldByAFailedCanaryInstall(t *testing.T) {

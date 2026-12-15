@@ -19,7 +19,7 @@ Menschen, mit Grund.
 
 | Art des Funds | Was ihn behebt | Vördr |
 |---|---|---|
-| `winget-upgrade` | eine neuere Version des winget-Pakets, dem er gehört | gebaut: `install` mit `app:<id>` oder `all`, per Knopf (5.1) |
+| `winget-upgrade` | eine neuere Version des winget-Pakets, dem er gehört | gebaut: `install` mit `app:<id>`, `programs` oder `all`, per Knopf (5.1) |
 | `dotnet-update` | ein neuerer Patch eines unterstützten, gebrauchten .NET | gebaut, wo winget oder Windows Update ihn anbietet; welches Update ihn hat: noch nicht gebaut (5.2) |
 | `microsoft-update` | ein Update von Windows oder einem anderen Microsoft-Produkt | gebaut: `install` mit `security` oder `all`, per Knopf; welches Update ihn hat: noch nicht gebaut (5.7) |
 | `application-update` | das Update des Werkzeugs oder der Applikation, die ihn mitbringt | gebaut, wenn der Besitzer ein winget-Paket ist; sonst dessen eigener Weg, Vördr nennt ihn (5.5) |
@@ -139,7 +139,7 @@ dazu, sich als Maschinenkonto zu verbinden. Gründe: ADR-0216.
 ### 5.1 `winget-upgrade`
 
 Das Produkt (oder das Produkt, das die Komponente mitbringt) ist ein winget-Paket mit neuerer Version. Der Scope ist
-`app:<id>`, wenn `agent.yaml` dieses Paket als App führt und erlaubt, sonst `all`; keins erlaubt ist
+`app:<id>`, wenn `agent.yaml` dieses Paket als App führt und erlaubt, sonst `programs`, sonst `all`; keins erlaubt ist
 `scope_not_allowed`. Voraussetzungen wie bei jedem winget-Lauf (architecture.de.md 11.1): das Modul, PowerShell 7
 unter LocalSystem. Gebaut.
 

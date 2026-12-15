@@ -176,7 +176,7 @@ The set of verbs is closed. What is not listed here does not exist
 | Verb | Parameters | Effect | Local condition |
 |---|---|---|---|
 | `check` | – | query the sources again (package lists, Windows Update search) | always allowed; at most every 5 min |
-| `install` | `scope`: `security`, `all`, `app:<id>`, `pkg:<location>[/<name>]` (pip/npm, 11.4), `image:<project>/<service>` or `images` (container images, 11.5); `outside_window` (6.4) | install updates | scope is in `install.allowed_scopes` (for `pkg:` the location in `packages.update`; for `images` every service that an `image:` entry names), window open or a reason, preconditions met |
+| `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<location>[/<name>]` (pip/npm, 11.4), `image:<project>/<service>` or `images` (container images, 11.5); `outside_window` (6.4) | install updates | scope is in `install.allowed_scopes` (for `pkg:` the location in `packages.update`; for `images` every service that an `image:` entry names), window open or a reason, preconditions met |
 | `reboot` | `outside_window` (6.4) | reboot | `reboot.allowed`, window open or a reason (not with `reboot.window_only`), a reboot is actually needed, the last one did not fail, and `reboot.idle_check` says idle (10.2) |
 | `agent_update` | signed manifest, one-time token | agent swaps itself | `agent_update.enabled`; manifest signed by the operator |
 | `cancel` | `job_id` | abort a run; **not built** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): defined in the protocol, the hub sends none and an agent answers it with `rejected_unsupported` | would hold only until the package installation begins; after that the package manager runs to the end, otherwise the system would stay half updated |
@@ -452,12 +452,13 @@ Rejected jobs without `problem` are expected answers and appear only in the sens
 updates stay pending, `stale` (7.5) takes effect.
 
 **A failed install stays** ([ADR-0124](../docs/adr/0124-a-failed-system-install-stays-until-one-goes-through.md)):
-If an install of the system packages (scope `security` or `all`) ends with a code with `problem`, the hub remembers it
-next to the last run. It remains the reason for the problem, even if afterwards a `check`, an image, pip/npm or agent
-update runs, a rejection comes or a run is still under way. Only an install of the system packages that goes through
-(`ok`, `ok_reboot_required`), with at least its scope (`all` covers `security`), lifts it. With a canary it thus also
-holds back the later rings and the distribution of new agents (10.3, 10.4). The view carries the remembered run next to
-the last one (`failed_install`, with excerpt and run log), and HA shows it on the problem sensor.
+If an install of the system packages (scope `security`, `all` or `programs`) ends with a code with `problem`, the hub
+remembers it next to the last run. It remains the reason for the problem, even if afterwards a `check`, an image,
+pip/npm or agent update runs, a rejection comes or a run is still under way. Only an install of the system packages that
+goes through (`ok`, `ok_reboot_required`), with at least its scope (`all` covers `security` and `programs`), lifts it.
+With a canary it thus also holds back the later rings and the distribution of new agents (10.3, 10.4). The view carries
+the remembered run next to the last one (`failed_install`, with excerpt and run log), and HA shows it on the problem
+sensor.
 
 **Classification without error texts:** The agent evaluates only exit codes and structured output (lines of the dry
 run, `APT::Status-Fd`, result codes of Windows Update). After a failure it asks for the state in a targeted way (lock,
@@ -589,8 +590,8 @@ An `update` entity expects two versions; for a set of packages there is no singl
 - **`on` only if Vördr would install something** ([ADR-0106](../docs/adr/0106-update-entity-on-only-when-vordr-would-install.md),
   since hub 0.22.0 and integration 0.20.0):
   - The hub reports `installable` per host: that many pending updates the Install button would take under the
-    host's policy. With default scope `all` all of them, with `security` or only the button for security updates the
-    security updates, with neither none.
+    host's policy. With default scope `all` all of them, with `programs` those of winget, with `security` or only the
+    button for security updates the security updates, with neither none.
   - If it is 0, the entity is `off`. A host whose policy allows only `security` then shows its other updates only in
     the sensors and the summary.
   - If they pile up, `stale` (from `pending_since`, all pending updates) still reports the problem after
@@ -639,7 +640,7 @@ hub:
   public_key: "<base64>"            # hub key; jobs without a valid signature are rejected
   ca_file: /etc/vordr/hub-ca.pem    # optional: trust only these CAs instead of the system roots (internal PKI)
 install:
-  allowed_scopes: [security, all]   # app:<id> is allowed if the app is listed under apps;
+  allowed_scopes: [security, all]   # app:<id> is allowed if the app is listed under apps; programs on Windows (11.1);
                                     # image:<project>/<service> ("*" allows) for Compose services (11.5, ADR-0119)
   default_scope: security           # Install button of the entity "System packages"
   auto: hub                         # off | hub (see 10.3; local not built yet)
@@ -1230,11 +1231,11 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
   Afterwards the agent queries the list again. If a package of the run is still in it, that is `failed_verification`.
 - **Prechecks:** Windows Installer busy (mutex `Global\_MSIExecute`) → `rejected_busy`. Less than
   2 GiB free on the system drive → `precheck_disk_space`, because winget does not state a download size beforehand.
-- **Scope:** `all` = everything winget would update. `app:<id>` = one package from `apps` with
+- **Scope:** `all` and `programs` = everything winget would update. `app:<id>` = one package from `apps` with
   `source: winget-package` and the winget id as `package`. `security` finds nothing, because winget does not classify.
 - **Without admin rights** (agent in the foreground instead of as a service) only `app:<id>`. Every machine-wide
-  installer would otherwise ask through UAC, and nobody answers. `all` then ends with `rejected_unsupported`. Fact
-  `install_context`: `elevated` or `user`.
+  installer would otherwise ask through UAC, and nobody answers. `all` and `programs` then end with
+  `rejected_unsupported`. Fact `install_context`: `elevated` or `user`.
 - **If the module is missing,** the check is `check_failed` with fact `winget_client: missing` and the next step in the
   excerpt. The source does not disappear silently then.
 - **Reboot:** The registry keys of Windows Update and Component Based Servicing apply (`RebootPending`,
@@ -1325,6 +1326,9 @@ in PowerShell like winget (report and install by button;
   joins both sources into one run:
   - `security`: Windows Update only, only classification "Security Updates" (winget does not classify);
   - `all`: first all counted Windows updates, then winget;
+  - `programs`: winget only, everything it would update. For a host whose Windows updates come from somewhere else, such
+    as a central patch management: the pending Windows updates are still reported, but no job installs them
+    ([ADR-0227](../docs/adr/0227-the-scope-programs-installs-what-winget-manages.md));
   - `app:<id>`: winget only.
 
   With `all`, both parts run with one run journal, regardless of how the first ends. The result is the first code that

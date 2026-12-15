@@ -110,7 +110,9 @@ func TestWingetUpgradeFollowsThePolicy(t *testing.T) {
 	}{
 		{"the app that names the package", Scopes{Allowed: []string{"all", "app:chrome"},
 			Apps: map[string]string{"google.chrome": "chrome"}}, true, "app:chrome", ""},
-		{"everything winget updates", Scopes{Allowed: []string{"security", "all"}}, true, "all", ""},
+		{"everything", Scopes{Allowed: []string{"security", "all"}}, true, "all", ""},
+		{"everything winget updates", Scopes{Allowed: []string{"programs"}}, true, "programs", ""},
+		{"the narrower of two", Scopes{Allowed: []string{"all", "programs"}}, true, "programs", ""},
 		{"the app is listed but not allowed", Scopes{Allowed: []string{"security"},
 			Apps: map[string]string{"google.chrome": "chrome"}}, false, "", ReasonScopeNotAllowed},
 		{"nothing allowed", Scopes{}, false, "", ReasonScopeNotAllowed},

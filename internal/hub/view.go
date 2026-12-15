@@ -80,7 +80,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 				keptBack += src.KeptBack
 			}
 			// What install.mode upgrade leaves, an install of scope all does not take (ADR-0127).
-			installable := installableCount(v.Capabilities, pending-keptBack, security)
+			installable := installableCount(v.Capabilities, pending-keptBack, security, programsPending(rep.Sources))
 			v.Pending, v.Security, v.Installable = &pending, &security, &installable
 			if keptBack > 0 {
 				v.KeptBack, v.KeptBackWhy = &keptBack, keptBackWhy(rep.Sources)
@@ -244,14 +244,26 @@ func capabilities(e Entry) wire.Capabilities {
 }
 
 // installableCount: what the install button takes under the host's policy (ADR-0106) - everything pending with the
-// default scope all, the security updates with the default scope security or with only the button for security
-// updates, nothing without either.
-func installableCount(c wire.Capabilities, pending, security int) int {
+// default scope all, winget's with the default scope programs (ADR-0227), the security updates with the default scope
+// security or with only the button for security updates, nothing without either.
+func installableCount(c wire.Capabilities, pending, security, programs int) int {
 	switch {
 	case c.Install && c.DefaultScope == string(protocol.ScopeAll):
 		return pending
+	case c.Install && c.DefaultScope == string(protocol.ScopePrograms):
+		return programs
 	case c.Install && c.DefaultScope == string(protocol.ScopeSecurity), c.InstallSecurity:
 		return security
+	}
+	return 0
+}
+
+// programsPending: of the pending updates, those of winget, which an install of scope programs takes.
+func programsPending(sources []source.Report) int {
+	for _, s := range sources {
+		if s.Source == source.Winget {
+			return s.Pending - s.KeptBack
+		}
 	}
 	return 0
 }

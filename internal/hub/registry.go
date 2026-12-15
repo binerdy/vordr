@@ -51,7 +51,7 @@ type Entry struct {
 	// RebootSince: since when the host has needed a reboot without interruption (for "reboot_pending").
 	RebootSince *time.Time `json:"reboot_since,omitempty"`
 	LastRun     *Run       `json:"last_run,omitempty"`
-	// FailedInstall: the host's last install of the system packages (scope security or all) that ended with a problem,
+	// FailedInstall: the host's last install of the system packages (systemInstall) that ended with a problem,
 	// kept until one of them goes through again with at least its scope (ADR-0124). Any other job - a check, an image,
 	// package or agent update - leaves it: the failure stays the host's problem, and a canary's holds the later rings.
 	FailedInstall *Run `json:"failed_install,omitempty"`
@@ -428,7 +428,7 @@ func pendingUpdates(rep wire.Report, old []PendingUpdate, seen time.Time) []Pend
 	return out
 }
 
-// cleanSystemInstall: an install of the system packages (scope security or all) that went through and changed
+// cleanSystemInstall: an install of the system packages (systemInstall) that went through and changed
 // packages. A run that found nothing to install met no update, and its ok says nothing about them, so it ends no ring
 // delay (ADR-0107: with nothing installed at the canaries, the delay holds). That happens when
 // nothing of the scope is pending, or with install.mode upgrade, which leaves packages that need new dependencies
@@ -437,10 +437,17 @@ func cleanSystemInstall(run Run) bool {
 	return systemInstall(run) && wentThrough(run.Code) && run.Summary != nil && run.Summary.PackageCount > 0
 }
 
-// systemInstall: an install of the system packages, scope security or all.
+// systemInstall: an install of what the host's update sources report, scope security, all or programs.
 func systemInstall(run Run) bool {
 	scope := protocol.ScopeKind(run.Scope)
-	return run.Verb == protocol.VerbInstall && (scope == protocol.ScopeSecurity || scope == protocol.ScopeAll)
+	return run.Verb == protocol.VerbInstall &&
+		(scope == protocol.ScopeSecurity || scope == protocol.ScopeAll || scope == protocol.ScopePrograms)
+}
+
+// covers: a system install of scope run takes at least what one of scope failed takes. all covers security and
+// programs; those two take different updates, so neither covers the other (ADR-0227).
+func covers(run, failed string) bool {
+	return protocol.ScopeKind(run) == protocol.ScopeAll || run == failed
 }
 
 func wentThrough(c protocol.Code) bool {
@@ -449,7 +456,7 @@ func wentThrough(c protocol.Code) bool {
 
 // SetRun stores the last job of a host, when its last clean system install started and ended, and its last failed
 // system install (ADR-0124): a system install with a problem code is kept; one that goes through clears it when its
-// scope covers the failed one's (all covers security). A refusal, a run still going, and every other job leave it.
+// scope covers the failed one's (covers). A refusal, a run still going, and every other job leave it.
 func (r *Registry) SetRun(node string, run Run) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -488,8 +495,7 @@ func (r *Registry) setRunLocked(node string, run Run) error {
 		case run.Code != "" && run.Code.Problem():
 			failed := run
 			e.FailedInstall = &failed
-		case f != nil && wentThrough(run.Code) && (protocol.ScopeKind(run.Scope) == protocol.ScopeAll ||
-			protocol.ScopeKind(f.Scope) == protocol.ScopeSecurity):
+		case f != nil && wentThrough(run.Code) && covers(run.Scope, f.Scope):
 			e.FailedInstall = nil
 		}
 	}

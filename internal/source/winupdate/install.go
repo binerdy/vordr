@@ -66,7 +66,7 @@ func (u *WinUpdate) Install(ctx context.Context, req source.InstallRequest, inst
 	switch {
 	case req.Scope.Kind != protocol.ScopeSecurity && req.Scope.Kind != protocol.ScopeAll:
 		return source.InstallResult{Code: protocol.CodeRejectedUnsupported,
-			Detail: "Windows Update installs the scopes security and all; apps are upgraded by winget"}
+			Detail: "Windows Update installs the scopes security and all; programs and apps are upgraded by winget"}
 	case !u.Elevated:
 		return source.InstallResult{Code: protocol.CodeRejectedUnsupported,
 			Detail: "not elevated: Windows Update installs only as administrator or as the service (LocalSystem)"}

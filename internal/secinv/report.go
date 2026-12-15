@@ -164,7 +164,7 @@ type Remedy struct {
 	// Automatable: an install job through the hub fixes it within this host's policy (Scope). On Windows that is a
 	// button or a command of an approved client, never the agent on its own (ADR-0086, ADR-0217).
 	Automatable bool   `json:"automatable"`
-	Scope       string `json:"scope,omitempty"`  // the install scope that fixes it: all, security, app:<id>
+	Scope       string `json:"scope,omitempty"`  // the install scope that fixes it: all, security, programs, app:<id>
 	Reason      string `json:"reason,omitempty"` // a Reason code: why it is not automatable, or what is missing
 	Detail      string `json:"detail"`           // for people
 }

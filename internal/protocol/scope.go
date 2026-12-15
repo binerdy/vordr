@@ -11,6 +11,9 @@ type ScopeKind string
 const (
 	ScopeSecurity ScopeKind = "security"
 	ScopeAll      ScopeKind = "all"
+	// ScopePrograms: what winget would upgrade, never Windows Update (ADR-0227). Only Windows has it: apt does not tell
+	// programs from the system.
+	ScopePrograms ScopeKind = "programs"
 	ScopeApp      ScopeKind = "app"
 	// ScopePkg: pip/npm packages of one location the agent itself reported (design 11.4): "pkg:<location>" updates
 	// every package there that has a candidate, "pkg:<location>/<name>" one of them.
@@ -57,14 +60,16 @@ var (
 // Location ids follow the same rules.
 func ValidAppID(id string) bool { return appIDPattern.MatchString(id) }
 
-// ParseScope reads "security", "all", "app:<id>", "pkg:<location>", "pkg:<location>/<name>", "deps:<location>",
-// "image:<project>/<service>" or "images".
+// ParseScope reads "security", "all", "programs", "app:<id>", "pkg:<location>", "pkg:<location>/<name>",
+// "deps:<location>", "image:<project>/<service>" or "images".
 func ParseScope(s string) (Scope, bool) {
 	switch {
 	case s == string(ScopeSecurity):
 		return Scope{Kind: ScopeSecurity}, true
 	case s == string(ScopeAll):
 		return Scope{Kind: ScopeAll}, true
+	case s == string(ScopePrograms):
+		return Scope{Kind: ScopePrograms}, true
 	case s == string(ScopeImages):
 		return Scope{Kind: ScopeImages}, true
 	case strings.HasPrefix(s, "image:"):

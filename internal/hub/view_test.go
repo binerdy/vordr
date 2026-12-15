@@ -238,6 +238,8 @@ func TestResolveCommands(t *testing.T) {
 	f.host(t, "check-only", []protocol.Verb{protocol.VerbCheck}, wire.PolicySummary{}, true)
 	f.host(t, "full", []protocol.Verb{protocol.VerbCheck, protocol.VerbInstall, protocol.VerbReboot},
 		wire.PolicySummary{AllowedScopes: []string{"security", "app:gitlab"}, DefaultScope: "security"}, true)
+	f.host(t, "programs", []protocol.Verb{protocol.VerbCheck, protocol.VerbInstall},
+		wire.PolicySummary{AllowedScopes: []string{"programs"}, DefaultScope: "programs"}, true)
 	f.host(t, "waiting", []protocol.Verb{protocol.VerbCheck}, wire.PolicySummary{}, false)
 	cases := []struct {
 		node, cmd string
@@ -255,6 +257,8 @@ func TestResolveCommands(t *testing.T) {
 		{"full", "install_app:../x", "", "", AdminBadRequest},
 		{"full", "reboot", "", "", AdminNotAllowed},
 		{"full", "agent_update", "", "", AdminVerbUnsupported},
+		{"programs", "install", protocol.VerbInstall, "programs", AdminOK},
+		{"programs", "install_security", "", "", AdminNotAllowed}, // the button for Windows Update is not there
 		{"waiting", "check", "", "", AdminNotApproved},
 		{"nobody", "check", "", "", AdminUnknownNode},
 	}

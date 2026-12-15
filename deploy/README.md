@@ -157,6 +157,16 @@ winget; for this, `security` belongs in `allowed_scopes` as in the example. On W
 automatically (it rejects `install.auto: hub`), and reboots stay manual. The automatic updates of Windows keep
 running. `check` shows the status of the search in the facts `windows_update_*`.
 
+Programs only (ADR-0227): where Windows' own updates come from somewhere else, for example a central patch management,
+`programs` lets the button update every program winget would update and never touches Windows Update. The host still
+reports its pending Windows updates.
+
+```yaml
+install:
+  allowed_scopes: [programs]
+  default_scope: programs
+```
+
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

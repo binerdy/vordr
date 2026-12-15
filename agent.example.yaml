@@ -12,6 +12,9 @@ node: example-host                  # default: hostname (lowercase)
 
 install:
   allowed_scopes: [security, all, "app:gitlab"]   # at most 128 entries (ADR-0195)
+  # Windows only: every program winget would upgrade, never Windows Update (ADR-0227) - for a host whose Windows
+  # updates come from somewhere else.
+  # allowed_scopes: [programs]      # with default_scope: programs
   # Compose services whose image Home Assistant may move to the rebuild of its tag (ADR-0119): "image:<project>/<service>",
   # "*" for any part, e.g. "image:stack/*". Needs packages.containers; none by default. A newer tag or a pinned
   # digest stays manual.

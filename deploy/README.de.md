@@ -162,6 +162,16 @@ gehört `security` in `allowed_scopes` wie im Beispiel. Automatisch spielt der A
 (`install.auto: hub` lehnt er ab), und Neustarts bleiben von Hand. Die automatischen Updates von Windows laufen
 weiter. `check` zeigt den Stand der Suche in den Fakten `windows_update_*`.
 
+Nur Programme (ADR-0227): Kommen die Updates von Windows selbst von anderswo, etwa aus einer zentralen
+Patch-Verwaltung, aktualisiert der Knopf mit `programs` alle Programme, die winget aktualisieren würde, und fasst
+Windows Update nie an. Ausstehende Windows-Updates meldet der Host weiter.
+
+```yaml
+install:
+  allowed_scopes: [programs]
+  default_scope: programs
+```
+
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

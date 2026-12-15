@@ -184,7 +184,7 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 | Verb | Parameter | Wirkung | Lokale Bedingung |
 |---|---|---|---|
 | `check` | – | Quellen neu abfragen (Paketlisten, Windows-Update-Suche) | immer erlaubt; höchstens alle 5 min |
-| `install` | `scope`: `security`, `all`, `app:<id>`, `pkg:<ort>[/<name>]` (pip/npm, 11.4), `image:<projekt>/<dienst>` oder `images` (Container-Images, 11.5); `outside_window` (6.4) | Updates einspielen | Umfang steht in `install.allowed_scopes` (bei `pkg:` der Ort in `packages.update`; bei `images` jeder Dienst, den ein `image:`-Eintrag nennt), Fenster offen oder ein Grund, Vorbedingungen erfüllt |
+| `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<ort>[/<name>]` (pip/npm, 11.4), `image:<projekt>/<dienst>` oder `images` (Container-Images, 11.5); `outside_window` (6.4) | Updates einspielen | Umfang steht in `install.allowed_scopes` (bei `pkg:` der Ort in `packages.update`; bei `images` jeder Dienst, den ein `image:`-Eintrag nennt), Fenster offen oder ein Grund, Vorbedingungen erfüllt |
 | `reboot` | `outside_window` (6.4) | Neustart | `reboot.allowed`, Fenster offen oder ein Grund (nicht mit `reboot.window_only`), ein Neustart ist tatsächlich nötig, der letzte ist nicht gescheitert, und `reboot.idle_check` sagt „frei“ (10.2) |
 | `agent_update` | signiertes Manifest, Einmal-Token | Agent tauscht sich selbst | `agent_update.enabled`; Manifest vom Betreiber signiert |
 | `cancel` | `job_id` | Lauf abbrechen; **nicht gebaut** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): im Protokoll festgelegt, die Leitstelle sendet es nicht, und ein Agent beantwortet es mit `rejected_unsupported` | gälte nur bis zum Beginn der Paketinstallation; danach läuft der Paketmanager zu Ende, sonst bliebe das System halb aktualisiert |
@@ -476,13 +476,13 @@ Abgelehnte Aufträge ohne `problem` sind erwartbare Antworten und stehen nur im 
 sich, bis Updates liegen bleiben, greift `stale` (7.5).
 
 **Gescheiterter Install bleibt** ([ADR-0124](../docs/adr/0124-a-failed-system-install-stays-until-one-goes-through.md)):
-Endet ein Install der Systempakete (Umfang `security` oder `all`) mit einem Code mit `problem`, merkt sich die Leitstelle
-ihn neben dem letzten Lauf. Er bleibt Grund des Problems, auch wenn danach ein `check`, ein Image-, pip/npm- oder
-Agent-Update läuft, eine Ablehnung kommt oder ein Lauf noch unterwegs ist. Erst ein Install der Systempakete, der
-durchgeht (`ok`, `ok_reboot_required`), mit mindestens seinem Umfang (`all` deckt `security`), hebt ihn auf. Bei einem
-Kanarienvogel hält er damit auch die späteren Ringe und die Verteilung neuer Agenten an (10.3, 10.4). Die Ansicht
-trägt den gemerkten Lauf neben dem letzten (`failed_install`, mit Auszug und Laufprotokoll), und HA zeigt ihn am
-Problem-Sensor.
+Endet ein Install der Systempakete (Umfang `security`, `all` oder `programs`) mit einem Code mit `problem`, merkt sich
+die Leitstelle ihn neben dem letzten Lauf. Er bleibt Grund des Problems, auch wenn danach ein `check`, ein Image-,
+pip/npm- oder Agent-Update läuft, eine Ablehnung kommt oder ein Lauf noch unterwegs ist. Erst ein Install der
+Systempakete, der durchgeht (`ok`, `ok_reboot_required`), mit mindestens seinem Umfang (`all` deckt `security` und
+`programs`), hebt ihn auf. Bei einem Kanarienvogel hält er damit auch die späteren Ringe und die Verteilung neuer
+Agenten an (10.3, 10.4). Die Ansicht trägt den gemerkten Lauf neben dem letzten (`failed_install`, mit Auszug und
+Laufprotokoll), und HA zeigt ihn am Problem-Sensor.
 
 **Einordnung ohne Fehlertexte:** Der Agent wertet nur Exit-Codes und strukturierte Ausgaben aus (Zeilen des
 Probelaufs, `APT::Status-Fd`, Ergebniscodes von Windows Update). Nach einem Fehlschlag fragt er den Zustand gezielt
@@ -616,8 +616,8 @@ Eine `update`-Entität erwartet zwei Versionen; für eine Paketmenge gibt es kei
 - **`on` nur, wenn Vördr etwas installieren würde** ([ADR-0106](../docs/adr/0106-update-entity-on-only-when-vordr-would-install.md),
   seit Leitstelle 0.22.0 und Integration 0.20.0):
   - Die Leitstelle meldet je Host `installable`: so viele ausstehende Updates nähme der Install-Knopf nach der
-    Richtlinie des Hosts. Mit Standardumfang `all` alle, mit `security` oder nur dem Knopf für Sicherheitsupdates die
-    Sicherheitsupdates, ohne beides keine.
+    Richtlinie des Hosts. Mit Standardumfang `all` alle, mit `programs` die von winget, mit `security` oder nur dem
+    Knopf für Sicherheitsupdates die Sicherheitsupdates, ohne beides keine.
   - Ist es 0, ist die Entität `off`. Ein Host, dessen Richtlinie nur `security` erlaubt, zeigt seine übrigen Updates
     dann nur noch in den Sensoren und der Zusammenfassung.
   - Häufen sie sich, meldet `stale` (aus `pending_since`, alle ausstehenden Updates) das Problem nach
@@ -666,7 +666,7 @@ hub:
   public_key: "<base64>"            # Hub-Schlüssel; Aufträge ohne gültige Signatur werden abgelehnt
   ca_file: /etc/vordr/hub-ca.pem    # optional: nur diesen CAs trauen statt den System-Wurzeln (interne PKI)
 install:
-  allowed_scopes: [security, all]   # app:<id> ist erlaubt, wenn die App unter apps steht;
+  allowed_scopes: [security, all]   # app:<id> ist erlaubt, wenn die App unter apps steht; programs unter Windows (11.1);
                                     # image:<projekt>/<dienst> ("*" erlaubt) für Compose-Dienste (11.5, ADR-0119)
   default_scope: security           # Install-Knopf der Entität "Systempakete"
   auto: hub                         # off | hub (siehe 10.3; local noch nicht gebaut)
@@ -1285,10 +1285,10 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
   Danach fragt der Agent die Liste neu ab. Steht ein Paket des Laufs noch darin, heisst das `failed_verification`.
 - **Vorprüfungen:** Windows Installer beschäftigt (Mutex `Global\_MSIExecute`) → `rejected_busy`. Weniger als
   2 GiB frei auf dem Systemlaufwerk → `precheck_disk_space`, denn winget nennt vorher keine Downloadgrösse.
-- **Umfang:** `all` = alles, was winget aktualisieren würde. `app:<id>` = ein Paket aus `apps` mit
+- **Umfang:** `all` und `programs` = alles, was winget aktualisieren würde. `app:<id>` = ein Paket aus `apps` mit
   `source: winget-package` und der winget-Id als `package`. `security` findet nichts, weil winget nicht einstuft.
 - **Ohne Adminrechte** (Agent im Vordergrund statt als Dienst) nur `app:<id>`. Jeder maschinenweite Installer würde
-  sonst per UAC fragen, und niemand antwortet. `all` endet dann mit `rejected_unsupported`. Fakt
+  sonst per UAC fragen, und niemand antwortet. `all` und `programs` enden dann mit `rejected_unsupported`. Fakt
   `install_context`: `elevated` oder `user`.
 - **Fehlt das Modul,** ist der Check `check_failed` mit Fakt `winget_client: missing` und dem nächsten Schritt im
   Auszug. Die Quelle verschwindet dann nicht stillschweigend.
@@ -1380,6 +1380,9 @@ in PowerShell wie winget (melden und per Knopf einspielen;
   Der Agent verbindet beide Quellen zu einem Lauf:
   - `security`: nur Windows Update, nur Klassifizierung „Security Updates“ (winget stuft nicht ein);
   - `all`: erst alle gezählten Windows-Updates, dann winget;
+  - `programs`: nur winget, alles, was es aktualisieren würde. Für einen Host, dessen Windows-Updates von anderswo
+    kommen, etwa aus einer zentralen Patch-Verwaltung: Die ausstehenden Windows-Updates meldet er weiter, aber kein
+    Auftrag spielt sie ein ([ADR-0227](../docs/adr/0227-the-scope-programs-installs-what-winget-manages.md));
   - `app:<id>`: nur winget.
 
   Bei `all` laufen beide Teile, gleich wie der erste endet, mit einem Laufjournal. Ergebnis ist der erste Code, der

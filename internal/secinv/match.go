@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/psewar/vordr/internal/protocol"
 )
 
 // Checking a finding: what the host says about each of its paths (evidence), what product it belongs to, whether it
@@ -499,15 +501,17 @@ func dotnetPackage(fx string) string {
 }
 
 // allow sets whether this host's policy lets an install job carry out a winget upgrade, and with which scope: the app
-// that names the package, else all.
+// that names the package, else programs, else all.
 func (inv *inventory) allow(r *Remedy, scopes Scopes, id string) {
 	if app, ok := scopes.Apps[strings.ToLower(id)]; ok && slices.Contains(scopes.Allowed, "app:"+app) {
 		r.Automatable, r.Scope = true, "app:"+app
 		return
 	}
-	if slices.Contains(scopes.Allowed, "all") {
-		r.Automatable, r.Scope = true, "all"
-		return
+	for _, scope := range []protocol.ScopeKind{protocol.ScopePrograms, protocol.ScopeAll} {
+		if slices.Contains(scopes.Allowed, string(scope)) {
+			r.Automatable, r.Scope = true, string(scope)
+			return
+		}
 	}
 	r.Reason = ReasonScopeNotAllowed
 }

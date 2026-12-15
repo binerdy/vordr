@@ -18,6 +18,7 @@ type sourceInstaller interface {
 // windowsInstaller combines the two Windows sources into one install run (ADR-0086):
 //   - security: Windows Update only; winget does not classify updates,
 //   - all: Windows Update, then winget,
+//   - programs: winget only, every program it would upgrade (ADR-0227),
 //   - app:<id>: winget only.
 //
 // Both parts of all run, whatever the first one ended with: they change different things. The result is the first
@@ -38,7 +39,8 @@ func (i windowsInstaller) parts(scope protocol.Scope) []installPart {
 	if i.update != nil && (scope.Kind == protocol.ScopeSecurity || scope.Kind == protocol.ScopeAll) {
 		parts = append(parts, installPart{"winupdate", i.update})
 	}
-	if i.winget != nil && (scope.Kind == protocol.ScopeAll || scope.Kind == protocol.ScopeApp) {
+	if i.winget != nil && (scope.Kind == protocol.ScopeAll || scope.Kind == protocol.ScopePrograms ||
+		scope.Kind == protocol.ScopeApp) {
 		parts = append(parts, installPart{"winget", i.winget})
 	}
 	return parts
