@@ -2,9 +2,10 @@ package protocol
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/json"
 	"time"
+
+	"github.com/psewar/vordr/internal/hybrid"
 )
 
 // Vetting (design 11.4): before a pip/npm update changes anything, the agent has its whole plan - every name and
@@ -63,10 +64,10 @@ func SignVet(v Vet, sign func([]byte) []byte) (SignedVet, error) {
 }
 
 // VerifyVet checks signature, job, node and age, and returns the statement. ok is false for anything else - a
-// statement that does not hold up is treated like none.
-func VerifyVet(sv SignedVet, hubKey ed25519.PublicKey, node, jobID string, now time.Time) (Vet, bool) {
-	if len(hubKey) != ed25519.PublicKeySize ||
-		!ed25519.Verify(hubKey, append([]byte(vetContext), sv.Payload...), sv.Signature) {
+// statement that does not hold up is treated like none. hubKey is the key the agent expects, Ed25519 alone or hybrid;
+// a hybrid key takes only a hybrid signature (ADR-0223).
+func VerifyVet(sv SignedVet, hubKey []byte, node, jobID string, now time.Time) (Vet, bool) {
+	if !hybrid.Verify(hubKey, append([]byte(vetContext), sv.Payload...), sv.Signature) {
 		return Vet{}, false
 	}
 	var v Vet

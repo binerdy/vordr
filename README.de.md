@@ -115,7 +115,8 @@ vordr-hub events <node> --since 24h             # Ereignisse eines Hosts der let
 | `internal/versions` | Versionen ordnen wie ihr Ökosystem (PEP 440, SemVer, Debian, Alpine) |
 | `internal/target` | Treiber des Stellvertreters für Appliances (Synology DSM, pfSense) |
 | `internal/runner` | externe Befehle starten; Exit-Code als Daten |
-| `internal/identity` | Ed25519-Identität (Windows: DPAPI) |
+| `internal/identity` | der Schlüssel des Hosts: hybrid, Ed25519 und ML-DSA-65 (Windows: DPAPI) |
+| `internal/hybrid` | hybride Signaturen aus Ed25519 und ML-DSA-65 für jeden Schlüssel (ADR-0223) |
 | `internal/facts` | OS, Architektur, Virtualisierung |
 | `custom_components/vordr` | Home-Assistant-Integration, an der Wurzel, wo HACS sie sucht ([ha/README.de.md](ha/README.de.md)) |
 | `ha/` | Tests der Integration und ihre festen Abhängigkeiten |

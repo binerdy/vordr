@@ -165,7 +165,9 @@ func (r *Registry) save() error {
 }
 
 // Admit decides about a hello whose signature is already verified. Unknown hosts become pending_approval, as long
-// as fewer than maxPending are waiting; known hosts must come with their registered key.
+// as fewer than maxPending are waiting; known hosts must come with their registered key. A host registered with its
+// Ed25519 key that proves the hybrid key around it is upgraded to that key; one registered with its hybrid key that
+// comes with the Ed25519 half alone is refused as key_downgrade (ADR-0225).
 func (r *Registry) Admit(h wire.Hello, fingerprint string, now time.Time, maxPending int) (wire.NodeState, wire.StatusReason, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -179,7 +181,16 @@ func (r *Registry) Admit(h wire.Hello, fingerprint string, now time.Time, maxPen
 		r.nodes[h.Node] = e
 	}
 	if e.Fingerprint != fingerprint {
-		return wire.StateRejected, wire.ReasonKeyMismatch, nil
+		switch compareKeys(e.PublicKey, h.PublicKey) {
+		case keyUpgrade:
+			if e.State != wire.StateRejected {
+				e.PublicKey, e.Fingerprint = h.PublicKey, fingerprint
+			}
+		case keyDowngrade:
+			return wire.StateRejected, wire.ReasonKeyDowngrade, nil
+		default:
+			return wire.StateRejected, wire.ReasonKeyMismatch, nil
+		}
 	}
 	if e.State == wire.StateRejected {
 		return wire.StateRejected, wire.ReasonRejected, nil

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/protocol"
 )
 
@@ -19,22 +20,24 @@ func isRefused(err error) bool {
 	return errors.As(err, &r)
 }
 
-func newKey(t *testing.T) (string, ed25519.PublicKey) {
+// newKey creates an operator key and returns its file with the hybrid public key.
+func newKey(t *testing.T) (string, []byte) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "operator.key")
 	var out bytes.Buffer
 	if err := keygen(path, &out); err != nil {
 		t.Fatal(err)
 	}
-	priv, err := readKey(path)
+	key, err := readKey(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub := priv.Public().(ed25519.PublicKey)
-	if !strings.Contains(out.String(), base64.StdEncoding.EncodeToString(pub)) {
-		t.Fatalf("keygen did not print the public key: %q", out.String())
+	for _, pub := range [][]byte{key.Public(), key.Classical()} {
+		if !strings.Contains(out.String(), base64.StdEncoding.EncodeToString(pub)) {
+			t.Fatalf("keygen did not print both public keys: %q", out.String())
+		}
 	}
-	return path, pub
+	return path, key.Public()
 }
 
 func distWith(t *testing.T, files map[string]string) string {
@@ -65,14 +68,43 @@ func TestKeygenNeverReplacesAKey(t *testing.T) {
 	}
 }
 
+// public-key prints the hybrid key, and with --ed25519 its Ed25519 part, as keygen named them.
 func TestPublicKeyMatchesKeygen(t *testing.T) {
 	path, pub := newKey(t)
 	var out bytes.Buffer
-	if err := printPublic(path, &out); err != nil {
+	if err := publicKeyCommand([]string{path}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.TrimSpace(out.String()) != base64.StdEncoding.EncodeToString(pub) {
 		t.Fatalf("public-key %q differs from keygen", out.String())
+	}
+	out.Reset()
+	if err := publicKeyCommand([]string{"--ed25519", path}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.String()) != base64.StdEncoding.EncodeToString(hybrid.Classical(pub)) {
+		t.Fatalf("public-key --ed25519 %q is not the Ed25519 part", out.String())
+	}
+	if err := publicKeyCommand([]string{"--ed25519"}, &bytes.Buffer{}); !isRefused(err) {
+		t.Fatalf("no key file: %v, want refused", err)
+	}
+}
+
+// A key file from before ADR-0223 holds an Ed25519 seed: it keeps its Ed25519 key, so agents that pin it keep taking
+// its releases, and the hybrid key comes from the same seed (ADR-0224).
+func TestAnOlderKeyFileKeepsItsEd25519Key(t *testing.T) {
+	seed := bytes.Repeat([]byte{9}, ed25519.SeedSize)
+	path := filepath.Join(t.TempDir(), "operator.key")
+	if err := os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(seed)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := readKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
+	if !bytes.Equal(key.Classical(), old) || !hybrid.Extends(key.Public(), old) {
+		t.Fatal("the Ed25519 key of an older key file changed")
 	}
 }
 
@@ -96,6 +128,8 @@ func TestReadKeyRefusesOpenFilesAndBadContent(t *testing.T) {
 	}
 }
 
+// A release carries the Ed25519 signature every agent checks and the hybrid one with its key (ADR-0223): an agent
+// that pins either form takes it, and one that pins the Ed25519 key learns the hybrid key from it (ADR-0225).
 func TestSignWritesAManifestTheAgentAccepts(t *testing.T) {
 	key, pub := newKey(t)
 	dist := distWith(t, map[string]string{
@@ -112,11 +146,28 @@ func TestSignWritesAManifestTheAgentAccepts(t *testing.T) {
 	if err := sign(key, "1.2.3", dist, out, "test builds", &log); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(out, "manifest.json"))
-	sig, _ := os.ReadFile(filepath.Join(out, "manifest.sig"))
-	m, ok := protocol.VerifyManifest(raw, sig, pub)
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	raw, sig, hsig, hkey := read("manifest.json"), read(manifestSigFile), read(manifestHybridSigFile),
+		read(manifestHybridKeyFile)
+	m, ok := protocol.VerifyManifest(raw, sig, hybrid.Classical(pub))
 	if !ok {
-		t.Fatal("manifest does not verify with the operator key")
+		t.Fatal("manifest does not verify with the operator's Ed25519 key")
+	}
+	if !bytes.Equal(hkey, pub) {
+		t.Fatal("manifest.hybrid.key is not the operator's hybrid key")
+	}
+	if _, ok := protocol.VerifyManifest(raw, hsig, pub); !ok {
+		t.Fatal("manifest does not verify with the operator's hybrid key")
+	}
+	if _, _, learned, ok := protocol.VerifyRelease(raw, hsig, hkey,
+		[]protocol.OperatorKey{{Pinned: hybrid.Classical(pub)}}); !ok || !bytes.Equal(learned, pub) {
+		t.Fatal("an agent that pins the Ed25519 key does not learn the hybrid key from the release")
 	}
 	if m.Version != "1.2.3" || len(m.Binaries) != 2 {
 		t.Fatalf("manifest %+v, want version 1.2.3 with two agent builds", m)
@@ -158,8 +209,10 @@ func TestSignRefusesBeforeWriting(t *testing.T) {
 			if !isRefused(err) {
 				t.Fatalf("got %v, want refused", err)
 			}
-			if _, err := os.Stat(filepath.Join(c.out, "manifest.json")); err == nil {
-				t.Fatal("manifest written despite the refusal")
+			for _, f := range []string{"manifest.json", manifestSigFile, manifestHybridSigFile, manifestHybridKeyFile} {
+				if _, err := os.Stat(filepath.Join(c.out, f)); err == nil {
+					t.Fatalf("%s written despite the refusal", f)
+				}
 			}
 		})
 	}

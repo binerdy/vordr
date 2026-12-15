@@ -2,7 +2,6 @@ package protocol
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -10,6 +9,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/psewar/vordr/internal/hybrid"
 )
 
 // Job is what the hub asks an agent to do. The hub signs the JSON bytes of the job; the agent verifies exactly those
@@ -23,9 +24,13 @@ type Job struct {
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	// agent_update only: the release as the operator signed it (the agent checks it against its own operator key)
-	// and the one-time token for downloading the binary from the hub.
+	// and the one-time token for downloading the binary from the hub. ManifestSig is the Ed25519 signature for an
+	// agent before ADR-0223, the hybrid one for an agent from it on where the release has one; ManifestKey then is
+	// the operator's hybrid key that made it, from which an agent whose agent.yaml pins the Ed25519 key alone learns
+	// the ML-DSA half (ADR-0225). Only to an agent that logged in with a hybrid key: an older one refuses the field.
 	Manifest    []byte `json:"manifest,omitempty"`
 	ManifestSig []byte `json:"manifest_sig,omitempty"`
+	ManifestKey []byte `json:"manifest_key,omitempty"`
 	Token       string `json:"token,omitempty"`
 	// install and reboot only: why this run may go outside the host's window (ADR-0087). Only a person's explicit
 	// request carries it; without it the agent keeps to its window.
@@ -135,11 +140,13 @@ func signedBytes(payload []byte) []byte {
 
 // VerifyJob checks a signed job in this order: hub key, signature, decoding, verb and parameters, node, time,
 // replay. Only a job that passes everything is returned with InvalidNone; the replay guard remembers it only then.
-func VerifyJob(sj SignedJob, hubKey ed25519.PublicKey, node string, now time.Time, guard *ReplayGuard) (Job, InvalidReason) {
-	if len(hubKey) != ed25519.PublicKeySize {
+// hubKey is the key the agent expects, Ed25519 alone or hybrid; a hybrid key takes only a hybrid signature
+// (ADR-0223).
+func VerifyJob(sj SignedJob, hubKey []byte, node string, now time.Time, guard *ReplayGuard) (Job, InvalidReason) {
+	if !hybrid.IsKey(hubKey) {
 		return Job{}, InvalidNoHubKey
 	}
-	if len(sj.Signature) != ed25519.SignatureSize || !ed25519.Verify(hubKey, signedBytes(sj.Payload), sj.Signature) {
+	if !hybrid.Verify(hubKey, signedBytes(sj.Payload), sj.Signature) {
 		return Job{}, InvalidBadSignature
 	}
 	var j Job
@@ -184,7 +191,7 @@ func validParameters(j Job) bool {
 	if len(j.SecurityFix) > 0 && !validSecurityFix(j) {
 		return false
 	}
-	update := len(j.Manifest) > 0 || len(j.ManifestSig) > 0 || j.Token != ""
+	update := len(j.Manifest) > 0 || len(j.ManifestSig) > 0 || len(j.ManifestKey) > 0 || j.Token != ""
 	switch j.Verb {
 	case VerbInstall:
 		_, ok := ParseScope(j.Scope)
@@ -192,9 +199,11 @@ func validParameters(j Job) bool {
 	case VerbCancel:
 		return j.Scope == "" && jobIDPattern.MatchString(j.Target) && !update
 	case VerbAgentUpdate:
-		// The manifest's own signature is checked by the agent with the operator key, not here.
-		return j.Scope == "" && j.Target == "" && len(j.Manifest) > 0 && len(j.ManifestSig) == ed25519.SignatureSize &&
-			ValidToken(j.Token)
+		// The manifest's own signature is checked by the agent with the operator key, not here: only its form. A key
+		// comes only with a hybrid signature, as the key that made it.
+		sigForm := len(j.ManifestSig) == hybrid.ClassicalSignatureSize && len(j.ManifestKey) == 0 ||
+			len(j.ManifestSig) == hybrid.SignatureSize && (len(j.ManifestKey) == 0 || hybrid.IsHybrid(j.ManifestKey))
+		return j.Scope == "" && j.Target == "" && len(j.Manifest) > 0 && sigForm && ValidToken(j.Token)
 	}
 	return j.Scope == "" && j.Target == "" && !update
 }

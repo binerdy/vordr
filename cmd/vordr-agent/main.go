@@ -375,7 +375,10 @@ func showIdentity(path string) int {
 	if created {
 		fmt.Println("new key pair created")
 	}
-	fmt.Printf("node        %s\nfingerprint %s\npublic_key  %s\n", cfg.Node, id.Fingerprint(), id.PublicB64())
+	// fingerprint is the hybrid key's, as a hub from ADR-0223 on shows it; fingerprint_ed25519 the one an older hub
+	// shows, and one that registered this host before it proved its hybrid key (ADR-0225).
+	fmt.Printf("node        %s\nfingerprint %s\npublic_key  %s\nfingerprint_ed25519 %s\npublic_key_ed25519  %s\n",
+		cfg.Node, id.Fingerprint(), id.PublicB64(), id.ClassicalFingerprint(), id.ClassicalB64())
 	return 0
 }
 
@@ -430,10 +433,28 @@ var stageHint = map[agent.ProbeStage]string{
 const downgradeHint = "the hub at hub.url signed its challenge with hub.public_key before and does not now - check " +
 	"that hub.url still reaches your hub and that nothing in between drops the header " + wire.ChallengeNonceHeader
 
+// notHybridHint replaces the hint of stage hub_key when the hub must sign with its hybrid key and does not (ADR-0225).
+const notHybridHint = "the hub at hub.url must sign its challenge with its hybrid key (Ed25519 and ML-DSA-65) and " +
+	"does not - check that hub.url still reaches your hub, that it runs a version from ADR-0223 on, and that nothing " +
+	"in between drops the header " + wire.SignatureSchemeHeader
+
 // hubKeyFact: the line hub-check prints about hub.public_key when every stage passed.
 var hubKeyFact = map[wire.HubKeyCheck]string{
 	wire.HubKeyMatches:  "matches hub.public_key (the hub signed its challenge with it)",
 	wire.HubKeyUnsigned: "not checked - the hub does not sign its challenge (a hub before ADR-0170); its jobs are checked as always",
+}
+
+// hubKeyHybridFact replaces hubKeyFact's matches when the challenge carried the hub's hybrid signature (ADR-0223).
+const hubKeyHybridFact = "matches hub.public_key (the hub signed its challenge with its hybrid key, Ed25519 and " +
+	"ML-DSA-65)"
+
+// keyExchangeFact: the line hub-check prints about the TLS key exchange (ADR-0226).
+func keyExchangeFact(r agent.ProbeResult) string {
+	if r.PostQuantum {
+		return r.KeyExchange + " (post-quantum)"
+	}
+	return r.KeyExchange + " (not post-quantum: a recording of this connection could be read later with a quantum " +
+		"computer)"
 }
 
 // hub-check's exit codes: its finding as a code, so that install-agent.sh and install-service tell an unreachable hub
@@ -442,7 +463,7 @@ const (
 	hubCheckOK          = 0 // every stage passed: hub.public_key matches, or the hub does not sign (an older hub)
 	hubCheckUnreachable = 1 // a stage before hub_key failed
 	hubCheckNoConfig    = 2 // agent.yaml is not usable
-	hubCheckWrongKey    = 3 // the hub answers, but does not sign its challenge with hub.public_key (or no longer signs)
+	hubCheckWrongKey    = 3 // the hub answers, but does not sign its challenge with hub.public_key (or no longer signs, or no longer with its hybrid key)
 )
 
 // hubCheckRefusal is what install-service makes of hub-check's exit code: "" when it may go on, otherwise its reason
@@ -473,8 +494,11 @@ func hubCheck(path string) int {
 func reportProbe(w io.Writer, url string, r agent.ProbeResult) int {
 	if r.Failed != "" {
 		hint := stageHint[r.Failed]
-		if r.HubKey == wire.HubKeyDowngrade {
+		switch r.HubKey {
+		case wire.HubKeyDowngrade:
 			hint = downgradeHint
+		case wire.HubKeyNotHybrid:
+			hint = notHybridHint
 		}
 		fmt.Fprintf(w, "hub-check %s: failed at stage %s\n  %s\n", url, r.Failed, hint)
 		if r.Detail != "" {
@@ -485,8 +509,12 @@ func reportProbe(w io.Writer, url string, r agent.ProbeResult) int {
 		}
 		return hubCheckUnreachable
 	}
-	fmt.Fprintf(w, "hub-check %s: ok\n  addresses: %s\n  chain: %s\n  hub key: %s\n", url,
-		strings.Join(r.Addresses, ", "), strings.Join(r.Chain, " <- "), hubKeyFact[r.HubKey])
+	fact := hubKeyFact[r.HubKey]
+	if r.HubKey == wire.HubKeyMatches && r.HubKeyHybrid {
+		fact = hubKeyHybridFact
+	}
+	fmt.Fprintf(w, "hub-check %s: ok\n  addresses: %s\n  chain: %s\n  key exchange: %s\n  hub key: %s\n", url,
+		strings.Join(r.Addresses, ", "), strings.Join(r.Chain, " <- "), keyExchangeFact(r), fact)
 	return hubCheckOK
 }
 

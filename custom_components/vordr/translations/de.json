@@ -35,6 +35,7 @@
       "approval_timeout": "Innerhalb einer Stunde keine Entscheidung. Die Integration mit demselben Namen des Clients erneut hinzufügen: Home Assistant hat seinen Schlüssel behalten und setzt so die Anfrage fort, die die Leitstelle behält.",
       "rejected": "Die Leitstelle lehnt diesen Client ab.",
       "rejected_key_mismatch": "Die Leitstelle kennt den Namen {name} mit einem anderen Schlüssel. Der Fingerprint dieses Home Assistant ist {fingerprint}; `vordr-hub clients` zeigt den, den die Leitstelle kennt. Gehört der Name keinem anderen Home Assistant, ihn an der Leitstelle vergessen (`vordr-hub forget-client {name}`) und die Integration erneut hinzufügen; sonst einen anderen Namen wählen.",
+      "rejected_key_downgrade": "Die Leitstelle kennt den Namen {name} mit seinem hybriden Schlüssel (Ed25519 und ML-DSA-65), und dieser Home Assistant hat sich nur mit dem Ed25519-Schlüssel angemeldet, weil seine Kryptografie-Bibliothek kein ML-DSA-65 bietet. Die Leitstelle lehnt das als Herabstufung ab. Home Assistant aktualisieren; gehört der Name keinem anderen Home Assistant und soll sein alter Schlüssel weg, ihn an der Leitstelle vergessen (`vordr-hub forget-client {name}`) und die Integration erneut hinzufügen.",
       "rejected_too_many_pending": "An der Leitstelle warten zu viele Clients auf Freigabe.",
       "rejected_rejected": "Der Betreiber hat diesen Client an der Leitstelle abgelehnt.",
       "rejected_protocol_mismatch": "Die Leitstelle spricht eine andere Protokollversion als diese Integration; eine von beiden aktualisieren.",
@@ -136,6 +137,7 @@
         "no_answer": "Die Leitstelle hat nicht rechtzeitig geantwortet. Auf dem Host wurde nichts geändert.",
         "manifest_invalid": "Die Antwort der Leitstelle enthält kein lesbares Manifest. Auf dem Host wurde nichts geändert.",
         "manifest_signature_invalid": "Das Agenten-Release ist nicht mit deinem Betreiberschlüssel signiert und läuft deshalb nicht. Den Schlüssel unter „Betreiberschlüssel“ mit `vordr-release public-key` vergleichen; stimmt er, gibt die Leitstelle ein Release heraus, das du nicht signiert hast. Auf dem Host wurde nichts geändert.",
+        "manifest_not_hybrid": "Deine Betreiberschlüssel sind hybride Schlüssel, aber die Leitstelle gibt das Agenten-Release ohne seine hybride Signatur heraus (manifest.hybrid.sig); es läuft deshalb nicht. Das Release mit einem aktuellen `vordr-release sign` signieren, das die hybride Signatur schreibt, und eine ältere Leitstelle aktualisieren. Auf dem Host wurde nichts geändert.",
         "release_too_old": "Die Leitstelle gibt das Agenten-Release {version} heraus, älter als das Release {newest}, das eine frühere Installation aus Home Assistant genommen hat. Jedes Release, das du signiert hast, bleibt gültig; ein älteres wird deshalb nicht wieder genommen: Eine übernommene Leitstelle könnte ein altes Release mit bekannter Schwäche herausgeben. Das aktuelle Release bei der Leitstelle veröffentlichen (`vordr-release`); zurück geht es, indem der alte Code unter einer neuen Version veröffentlicht wird. Auf dem Host wurde nichts geändert.",
         "download_invalid": "Die Antwort der Leitstelle enthält keinen gültigen Download für diesen Host. Auf dem Host wurde nichts geändert.",
         "bad_input": "Der Host hat nicht erhalten, was Home Assistant gesendet hat (mit sudo: Hat es mehr als sein Passwort gelesen?). Auf dem Host wurde nichts geändert.",
@@ -220,7 +222,7 @@
           "backup_operator_key": "Ersatz-Betreiberschlüssel"
         },
         "data_description": {
-          "operator_key": "Öffentlicher Ed25519-Schlüssel in Base64, wie `vordr-release public-key` ihn ausgibt.",
+          "operator_key": "Öffentlicher Schlüssel in Base64, wie `vordr-release public-key` ihn ausgibt: der hybride Schlüssel (Ed25519 und ML-DSA-65) oder der Ed25519-Schlüssel allein (`vordr-release public-key --ed25519`). Ein hybrider Schlüssel nimmt nur Releases mit der hybriden Signatur.",
           "backup_operator_key": "Optional: der Schlüssel, der übernimmt, wenn der erste verloren geht. Ein Release, das mit einem der beiden signiert ist, wird angenommen."
         }
       }
@@ -235,10 +237,11 @@
       "min_age_days": "Eine ganze Zahl von Tagen, 1 bis 90.",
       "invalid_auto_install": "An oder aus.",
       "auto_install_other_entry": "Ein anderer Vördr-Eintrag installiert die Updates von Home Assistant schon. Dort zuerst ausschalten: Zwei würden dieselben Updates installieren.",
-      "invalid_operator_key": "Kein öffentlicher Ed25519-Schlüssel in Base64 (32 Bytes), wie `vordr-release public-key` ihn ausgibt.",
-      "invalid_backup_operator_key": "Kein öffentlicher Ed25519-Schlüssel in Base64 (32 Bytes), wie `vordr-release public-key` ihn ausgibt.",
+      "invalid_operator_key": "Kein öffentlicher Schlüssel in Base64, wie `vordr-release public-key` ihn ausgibt: der hybride Schlüssel (1984 Bytes) oder der Ed25519-Schlüssel allein (32 Bytes).",
+      "hybrid_key_unsupported": "Ein hybrider Schlüssel, aber die Kryptografie-Bibliothek dieses Home Assistant bietet kein ML-DSA-65; kein Release liesse sich dagegen prüfen. Home Assistant aktualisieren oder den Ed25519-Schlüssel eintragen (`vordr-release public-key --ed25519`).",
+      "invalid_backup_operator_key": "Kein öffentlicher Schlüssel in Base64, wie `vordr-release public-key` ihn ausgibt: der hybride Schlüssel (1984 Bytes) oder der Ed25519-Schlüssel allein (32 Bytes).",
       "backup_without_operator_key": "Ein Ersatzschlüssel braucht den Betreiberschlüssel.",
-      "backup_equals_operator_key": "Der Ersatzschlüssel ist derselbe wie der Betreiberschlüssel.",
+      "backup_equals_operator_key": "Der Ersatzschlüssel ist der Betreiberschlüssel oder derselbe Schlüssel in seiner anderen Form.",
       "ai_entity_invalid": "Eine AI-Task-Entität wählen.",
       "ai_entity_missing": "Diese Entität gibt es nicht, oder sie ist nicht verfügbar.",
       "ai_entity_unsupported": "Diese Entität kann keine Daten erzeugen, oder AI Task ist nicht eingerichtet.",

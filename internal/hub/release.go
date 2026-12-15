@@ -1,8 +1,8 @@
 package hub
 
 import (
+	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/psewar/vordr/internal/facts"
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -56,11 +57,17 @@ const AdminNoBinary AdminCode = "no_binary_for_platform"
 
 func (c *AgentUpdateConfig) check() []string {
 	var issues []string
-	if !validKeyB64(c.PublicKey) {
-		issues = append(issues, "agent_update.public_key: missing or not a base64 Ed25519 public key")
+	main := decodeKeyB64(c.PublicKey)
+	if main == nil {
+		issues = append(issues, "agent_update.public_key: missing or not a base64 public key, hybrid or Ed25519 "+
+			"(vordr-release public-key prints it)")
 	}
-	if b := c.BackupPublicKey; b != "" && (!validKeyB64(b) || b == c.PublicKey) {
-		issues = append(issues, "agent_update.backup_public_key: not a base64 Ed25519 public key, or the same as public_key")
+	if b := c.BackupPublicKey; b != "" {
+		backup := decodeKeyB64(b)
+		if backup == nil || (main != nil && bytes.Equal(hybrid.Classical(backup), hybrid.Classical(main))) {
+			issues = append(issues, "agent_update.backup_public_key: not a base64 public key, hybrid or Ed25519, or "+
+				"the same key as public_key")
+		}
 	}
 	for i, n := range c.Canary {
 		if !nodePattern.MatchString(n) {
@@ -79,15 +86,31 @@ func (c *AgentUpdateConfig) check() []string {
 	return issues
 }
 
-func validKeyB64(s string) bool {
+// decodeKeyB64 is an operator key from hub.yaml, hybrid or Ed25519 (ADR-0223); nil when it is neither.
+func decodeKeyB64(s string) []byte {
 	raw, err := base64.StdEncoding.DecodeString(s)
-	return err == nil && len(raw) == 32
+	if err != nil || !hybrid.IsKey(raw) {
+		return nil
+	}
+	return raw
 }
+
+// The files of a release beside manifest.json: the operator's Ed25519 signature, which every agent release checks, and
+// from ADR-0223 on the hybrid signature with the hybrid key that made it, both raw bytes. vordr-release sign writes
+// all three.
+const (
+	manifestSigFile       = "manifest.sig"
+	manifestHybridSigFile = "manifest.hybrid.sig"
+	manifestHybridKeyFile = "manifest.hybrid.key"
+)
 
 // Release is a verified manifest with its exact bytes, as the agent checks them.
 type Release struct {
 	Manifest protocol.Manifest
 	Raw, Sig []byte
+	// HybridSig and HybridKey: the operator's hybrid signature over Raw and the hybrid key that made it (ADR-0223);
+	// nil when the release has none. They go to agents that asked for hybrid signatures (ADR-0225).
+	HybridSig, HybridKey []byte
 }
 
 // Fits: the release has a binary for the host's platform. A host that does not report its platform is offered the
@@ -114,7 +137,7 @@ type attempt struct {
 // Releases holds the current release, the open download tokens and the rollout attempts.
 type Releases struct {
 	cfg  AgentUpdateConfig
-	keys []ed25519.PublicKey
+	keys [][]byte // the operator keys of hub.yaml, hybrid or Ed25519
 	dir  string
 	now  func() time.Time
 
@@ -143,9 +166,9 @@ func (r *Releases) Loaded() *Release {
 
 // NewReleases reads releases from dir. cfg must have passed ParseConfig.
 func NewReleases(cfg AgentUpdateConfig, dir string, now func() time.Time) *Releases {
-	var keys []ed25519.PublicKey
+	var keys [][]byte
 	for _, k := range []string{cfg.PublicKey, cfg.BackupPublicKey} {
-		if raw, err := base64.StdEncoding.DecodeString(k); err == nil && len(raw) == ed25519.PublicKeySize {
+		if raw := decodeKeyB64(k); raw != nil {
 			keys = append(keys, raw)
 		}
 	}
@@ -172,15 +195,75 @@ func (r *Releases) read() (*Release, string) {
 	if err != nil {
 		return nil, "manifest.json: " + err.Error()
 	}
-	sig, err := os.ReadFile(filepath.Join(r.dir, "manifest.sig"))
+	sig, err := os.ReadFile(filepath.Join(r.dir, manifestSigFile))
 	if err != nil {
-		return nil, "manifest.sig: " + err.Error()
+		return nil, manifestSigFile + ": " + err.Error()
 	}
-	m, ok := protocol.VerifyManifestWith(raw, sig, r.keys)
+	// manifest.sig is the Ed25519 signature every agent checks: by the key itself, or by the Ed25519 part of a hybrid
+	// operator key.
+	classical := make([][]byte, 0, len(r.keys))
+	for _, k := range r.keys {
+		classical = append(classical, hybrid.Classical(k))
+	}
+	m, ok := protocol.VerifyManifestWith(raw, sig, classical)
 	if !ok {
 		return nil, "manifest.json is not signed by agent_update.public_key or backup_public_key (or not a valid manifest)"
 	}
-	return &Release{Manifest: m, Raw: raw, Sig: sig}, ""
+	rel := &Release{Manifest: m, Raw: raw, Sig: sig}
+	hsig, hkey, why := r.readHybrid()
+	switch {
+	case why != "":
+		return nil, why
+	case hsig == nil && slices.ContainsFunc(r.keys, hybrid.IsHybrid):
+		// An agent that pins a hybrid operator key takes no release without its hybrid signature.
+		return nil, "agent_update.public_key or backup_public_key is hybrid, but the release has no " +
+			manifestHybridSigFile + " and " + manifestHybridKeyFile + " (vordr-release sign writes them)"
+	case hsig == nil:
+		return rel, ""
+	}
+	if !r.knowsHybrid(hkey) {
+		return nil, manifestHybridKeyFile + " is not the hybrid key of agent_update.public_key or backup_public_key"
+	}
+	if _, ok := protocol.VerifyManifest(raw, hsig, hkey); !ok {
+		return nil, manifestHybridSigFile + " does not hold for manifest.json with " + manifestHybridKeyFile
+	}
+	rel.HybridSig, rel.HybridKey = hsig, hkey
+	return rel, ""
+}
+
+// readHybrid reads the release's hybrid signature and key, which come together or not at all. Both nil without them;
+// why says what is wrong otherwise.
+func (r *Releases) readHybrid() (sig, key []byte, why string) {
+	sigPath, keyPath := filepath.Join(r.dir, manifestHybridSigFile), filepath.Join(r.dir, manifestHybridKeyFile)
+	_, sigErr := os.Stat(sigPath)
+	_, keyErr := os.Stat(keyPath)
+	sigMissing, keyMissing := errors.Is(sigErr, fs.ErrNotExist), errors.Is(keyErr, fs.ErrNotExist)
+	switch {
+	case sigMissing && keyMissing:
+		return nil, nil, ""
+	case sigMissing || keyMissing:
+		return nil, nil, manifestHybridSigFile + " and " + manifestHybridKeyFile + " come together, one is missing"
+	}
+	sig, err := os.ReadFile(sigPath)
+	if err != nil {
+		return nil, nil, manifestHybridSigFile + ": " + err.Error()
+	}
+	key, err = os.ReadFile(keyPath)
+	if err != nil {
+		return nil, nil, manifestHybridKeyFile + ": " + err.Error()
+	}
+	return sig, key, ""
+}
+
+// knowsHybrid reports whether key is the hybrid form of an operator key of hub.yaml: the key itself, or the hybrid key
+// around an Ed25519 one.
+func (r *Releases) knowsHybrid(key []byte) bool {
+	for _, k := range r.keys {
+		if hybrid.IsHybrid(k) && bytes.Equal(k, key) || hybrid.Extends(key, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // newToken opens the release's binaries for one job until downloadWindow passes.

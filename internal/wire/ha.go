@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"crypto/ed25519"
 	"time"
 
 	"github.com/psewar/vordr/internal/secinv"
@@ -76,19 +75,23 @@ const ReasonProtocolMismatch StatusReason = "protocol_mismatch"
 // HAHello is a Home Assistant client's first message. The hub refuses it when its identity is out of bounds and takes
 // every other field only within its bound (internal/hub/hello.go, ADR-0195); a new field gets its bound there.
 type HAHello struct {
-	T                  string `json:"t"`
-	Role               string `json:"role"`
-	Name               string `json:"name"`
+	T    string `json:"t"`
+	Role string `json:"role"`
+	Name string `json:"name"`
+	// PublicKey and Signature: the client's hybrid key and its hybrid signature over HAHelloSigned(nonce, name,
+	// public_key) to a hub whose challenge named FeatureHybrid; the Ed25519 key alone and its signature to an older
+	// one, or from an integration before ADR-0223.
 	PublicKey          []byte `json:"public_key"`
-	Signature          []byte `json:"signature"` // over HAHelloSigned(nonce, name, public_key)
+	Signature          []byte `json:"signature"`
 	IntegrationVersion string `json:"integration_version"`
 	Protocol           int    `json:"protocol"`
 }
 
 const haHelloContext = "vordr/ha-hello/v1\x00"
 
-// HAHelloSigned is what a Home Assistant client signs; its own context keeps it apart from agent hellos.
-func HAHelloSigned(nonce []byte, name string, pub ed25519.PublicKey) []byte {
+// HAHelloSigned is what a Home Assistant client signs; its own context keeps it apart from agent hellos. pub is the
+// key the hello carries, Ed25519 alone or hybrid.
+func HAHelloSigned(nonce []byte, name string, pub []byte) []byte {
 	b := append([]byte(haHelloContext), nonce...)
 	b = append(b, 0)
 	b = append(b, name...)
@@ -157,10 +160,19 @@ type AgentDownloadResult struct {
 	// Version: the manifest's version, for display before the check.
 	Version string `json:"version,omitempty"`
 	// Manifest and ManifestSig: the exact bytes of manifest.json and manifest.sig (base64 in JSON). The signature is
-	// over "vordr/agent-manifest/v1\x00" followed by the manifest.
+	// the operator's Ed25519 signature over "vordr/agent-manifest/v1\x00" followed by the manifest; empty when the
+	// release has none.
 	Manifest    []byte `json:"manifest,omitempty"`
 	ManifestSig []byte `json:"manifest_sig,omitempty"`
-	// HubKey: the hub's public key that signs every job, as hub.public_key in agent.yaml (base64).
+	// ManifestHybridSig and ManifestHybridKey: the exact bytes of manifest.hybrid.sig and manifest.hybrid.key, the
+	// operator's hybrid signature over the same bytes and the hybrid key that made it (ADR-0223), when the release has
+	// them. Home Assistant checks the hybrid signature with a hybrid operator key from its own options, never with
+	// this key; the key only says which one signed.
+	ManifestHybridSig []byte `json:"manifest_hybrid_sig,omitempty"`
+	ManifestHybridKey []byte `json:"manifest_hybrid_key,omitempty"`
+	// HubKey: the hub's Ed25519 public key that signs every job, as hub.public_key in agent.yaml (base64). The Ed25519
+	// key alone, as every agent release takes it; an agent from ADR-0223 on learns the hub's hybrid key at its first
+	// login (ADR-0225).
 	HubKey []byte `json:"hub_key,omitempty"`
 	// ExpiresAt: after this, the paths in Downloads open nothing.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`

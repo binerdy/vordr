@@ -49,10 +49,11 @@ backup:
     hypervisor: example-hypervisor      # before it installs, made by this node's agent (guest_backup in its
                                         # agent.yaml); host/ groups keep the age check
 
-# Optional agent self-update: the operator signs a release away from the hub and puts manifest.json, manifest.sig and
-# the binaries into <state_dir>/agent. Agents install only what the operator key in their own agent.yaml signed.
+# Optional agent self-update: the operator signs a release away from the hub and puts manifest.json, manifest.sig,
+# manifest.hybrid.sig, manifest.hybrid.key and the binaries into <state_dir>/agent. Agents install only what the operator key in their own agent.yaml signed.
 agent_update:
-  public_key: "<base64>"                # the operator key (same as agent_update.public_key in agent.yaml)
+  public_key: "<base64>"                # the operator key, hybrid or Ed25519 (vordr-release public-key); with a
+                                        # hybrid key every release needs its hybrid files
   backup_public_key: "<base64>"         # optional: its backup, kept apart (same as in agent.yaml)
   canary: [example-vm]                  # gets a release first
   canary_clean_hours: 24                # the others follow once every canary ran it this long without a problem

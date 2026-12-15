@@ -175,7 +175,7 @@ async def test_waiting_host_repair_names_the_real_command(hass: HomeAssistant, w
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await wait_until(lambda: hass.states.get("sensor.vordr_hub_connection").state == "pending_approval", 10)
-    fp = p.fingerprint(p.public_key(p.load_private_key(key)))
+    fp = p.fingerprint(p.public_key(p.load_private_key(key), True))  # the hub names hybrid signatures
     resp = await hass.async_add_executor_job(
         admin, stack.sock, {"cmd": "approve-client", "client": "e2e-ha", "fingerprint": fp}
     )
@@ -218,7 +218,7 @@ async def test_the_waiting_repair_approves_at_the_real_hub(hass: HomeAssistant, 
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await wait_until(lambda: hass.states.get("sensor.vordr_hub_connection").state == "pending_approval", 10)
-    fp = p.fingerprint(p.public_key(p.load_private_key(key)))
+    fp = p.fingerprint(p.public_key(p.load_private_key(key), True))  # the hub names hybrid signatures
     resp = await hass.async_add_executor_job(
         admin, stack.sock, {"cmd": "approve-client", "client": "e2e-ha", "fingerprint": fp}
     )
@@ -263,7 +263,7 @@ async def test_the_waiting_repair_approves_at_the_real_hub(hass: HomeAssistant, 
 
 async def test_real_hub_and_agent(hass: HomeAssistant, stack: Stack) -> None:
     key = p.new_private_key()
-    fp = p.fingerprint(p.public_key(p.load_private_key(key)))
+    fp = p.fingerprint(p.public_key(p.load_private_key(key), True))  # the hub names hybrid signatures
     entry = entry_for(stack, key)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

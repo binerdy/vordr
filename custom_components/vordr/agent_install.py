@@ -19,11 +19,9 @@ import re
 import shlex
 from typing import Any, Final
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from yarl import URL
 
-from . import protocol as p
+from . import hybrid, protocol as p
 
 OK: Final = "ok"  # every step's code when it went through (ssh.OK too)
 
@@ -39,6 +37,7 @@ OPERATOR_KEY_ERRORS: Final = (
     "invalid_backup_operator_key",
     "backup_without_operator_key",
     "backup_equals_operator_key",
+    "hybrid_key_unsupported",
 )
 
 # --- the forms of "Add host"; the secrets are entered only after the host key is confirmed and never stored
@@ -140,31 +139,37 @@ def shown(value: str, limit: int = 32) -> str:
 
 
 def public_key(text: Any) -> bytes | None:
-    """A base64 Ed25519 public key as vordr-release prints it; None for anything else (also for a character outside
-    ASCII, such as an invisible one pasted with it)."""
+    """A base64 public key as vordr-release prints it: the hybrid key (Ed25519 and ML-DSA-65, ADR-0223) or the
+    Ed25519 key alone; None for anything else (also for a character outside ASCII, such as an invisible one pasted
+    with it)."""
     if not isinstance(text, str) or not text.isascii():
         return None
     try:
         raw = base64.b64decode(text.strip(), validate=True)
     except binascii.Error:  # malformed base64 cannot be told apart without decoding it
         return None
-    return raw if len(raw) == 32 else None
+    return raw if hybrid.is_key(raw) else None
 
 
 def check_operator_keys(user_input: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
     """The options of the item "Operator keys" as they are stored, and the errors by field. Both empty: no key, "Add
-    host" explains it cannot run."""
+    host" explains it cannot run. A hybrid key needs ML-DSA here, or no release could be checked against it."""
     key = str(user_input.get(CONF_OPERATOR_KEY) or "").strip()
     backup = str(user_input.get(CONF_BACKUP_OPERATOR_KEY) or "").strip()
+    raw_key, raw_backup = public_key(key), public_key(backup)
     errors: dict[str, str] = {}
-    if key and public_key(key) is None:
+    if key and raw_key is None:
         errors[CONF_OPERATOR_KEY] = "invalid_operator_key"
-    if backup and public_key(backup) is None:
+    elif raw_key is not None and len(raw_key) == hybrid.PUBLIC_KEY_SIZE and not hybrid.supported():
+        errors[CONF_OPERATOR_KEY] = "hybrid_key_unsupported"
+    if backup and raw_backup is None:
         errors[CONF_BACKUP_OPERATOR_KEY] = "invalid_backup_operator_key"
     elif backup and not key:
         errors[CONF_BACKUP_OPERATOR_KEY] = "backup_without_operator_key"
-    elif backup and public_key(backup) == public_key(key):
+    elif raw_backup is not None and raw_key is not None and hybrid.classical(raw_backup) == hybrid.classical(raw_key):
         errors[CONF_BACKUP_OPERATOR_KEY] = "backup_equals_operator_key"
+    elif raw_backup is not None and len(raw_backup) == hybrid.PUBLIC_KEY_SIZE and not hybrid.supported():
+        errors[CONF_BACKUP_OPERATOR_KEY] = "hybrid_key_unsupported"
     if errors:
         return {}, errors
     return {CONF_OPERATOR_KEY: key, CONF_BACKUP_OPERATOR_KEY: backup}, {}
@@ -379,10 +384,13 @@ class Release:
     hub_key: str
 
 
-def signed_by(raw: bytes, sig: bytes, keys: list[bytes]) -> bool:
-    """One of the operator keys signed exactly these bytes, under the manifest's context."""
+def signed_by(raw: bytes, sig: bytes, hybrid_sig: bytes, keys: list[bytes]) -> bool:
+    """One of the operator keys signed exactly these bytes, under the manifest's context, in the key's own form
+    (ADR-0225): a hybrid key takes only the hybrid signature (manifest.hybrid.sig), an Ed25519 key the Ed25519 one
+    (manifest.sig). The hybrid key the hub sends along is not used: the keys come from the person, never from the
+    hub."""
     signed = MANIFEST_CONTEXT + raw
-    return len(sig) == 64 and any(_verifies(k, sig, signed) for k in keys)
+    return any(hybrid.verify(k, signed, hybrid_sig if len(k) == hybrid.PUBLIC_KEY_SIZE else sig) for k in keys)
 
 
 def parse_manifest(raw: bytes) -> dict[str, Any] | None:
@@ -417,14 +425,6 @@ def parse_manifest(raw: bytes) -> dict[str, Any] | None:
     return m
 
 
-def _verifies(key: bytes, sig: bytes, signed: bytes) -> bool:
-    try:
-        Ed25519PublicKey.from_public_bytes(key).verify(sig, signed)
-    except InvalidSignature:  # the signature check answers only by raising
-        return False
-    return True
-
-
 def _b64(value: Any) -> bytes | None:
     if not isinstance(value, str) or not value.isascii():
         return None
@@ -437,11 +437,15 @@ def _b64(value: Any) -> bytes | None:
 def check_release(answer: dict[str, Any], keys: list[bytes], arch: str) -> tuple[str, Release | None]:
     """The hub's agent_download_result with code ok, checked before anything reaches the host: the operator's signature
     over the manifest with the keys entered in Home Assistant, the binary for linux/arch from that manifest, its
-    download path and the hub key."""
+    download path and the hub key. Without the hybrid signature, a release cannot hold for a hybrid key: that is a
+    code of its own, since the release or the hub is older, not foreign."""
     raw, sig = _b64(answer.get("manifest")), _b64(answer.get("manifest_sig"))
     if raw is None or sig is None:
         return "manifest_invalid", None
-    if not signed_by(raw, sig, keys):
+    hybrid_sig = _b64(answer.get("manifest_hybrid_sig")) or b""
+    if not signed_by(raw, sig, hybrid_sig, keys):
+        if not hybrid_sig and all(len(k) == hybrid.PUBLIC_KEY_SIZE for k in keys):
+            return "manifest_not_hybrid", None
         return "manifest_signature_invalid", None
     m = parse_manifest(raw)
     if m is None:
@@ -763,6 +767,7 @@ ABORTS: Final = {
     "no_answer": (),
     "manifest_invalid": (),
     "manifest_signature_invalid": (),
+    "manifest_not_hybrid": (),
     "release_too_old": ("version", "newest"),
     "download_invalid": (),
     # on the host

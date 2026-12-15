@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/psewar/vordr/internal/facts"
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
@@ -90,13 +91,16 @@ type Client struct {
 	rootCtx     context.Context
 	runs        sync.WaitGroup // install runs in progress; WaitRuns waits for them
 	journalMu   sync.Mutex
-	update      *updateMarker             // a self-update to confirm or report (settleUpdate)
-	confirmed   chan struct{}             // closed when this agent, freshly installed, reached an approved session
-	features    []string                  // what the hub of the current session announced (wire.Feature*)
-	hubKey      wire.HubKeyCheck          // what the last challenge said about hub.public_key (ADR-0170)
-	running     map[string]bool           // jobs being carried out now, named in the hello (ADR-0114)
-	rebooting   bool                      // this agent asked for the host's reboot; it reports the reboot after the boot
-	unsent      map[string]wire.JobStatus // final statuses without a journal that no session took (answer)
+	update      *updateMarker    // a self-update to confirm or report (settleUpdate)
+	confirmed   chan struct{}    // closed when this agent, freshly installed, reached an approved session
+	features    []string         // what the hub of the current session announced (wire.Feature*)
+	hubKey      wire.HubKeyCheck // what the last challenge said about hub.public_key (ADR-0170)
+	// verifyKey: the hub key jobs and vet answers of the current session must be signed with - the hybrid key the
+	// challenge proved (ADR-0223, ADR-0225), else hub.public_key as agent.yaml pins it; under stateMu.
+	verifyKey []byte
+	running   map[string]bool           // jobs being carried out now, named in the hello (ADR-0114)
+	rebooting bool                      // this agent asked for the host's reboot; it reports the reboot after the boot
+	unsent    map[string]wire.JobStatus // final statuses without a journal that no session took (answer)
 	// secinvRunning: a search of the security inventory runs (startSecurityInventory); under stateMu.
 	secinvRunning bool
 }
@@ -106,6 +110,17 @@ func (c *Client) setFeatures(f []string) {
 	c.stateMu.Lock()
 	c.features = f
 	c.stateMu.Unlock()
+}
+
+// hubVerifyKey is the key jobs and vet answers must be signed with: the one the last login settled, or hub.public_key
+// before any.
+func (c *Client) hubVerifyKey() []byte {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	if c.verifyKey != nil {
+		return c.verifyKey
+	}
+	return c.Cfg.HubKey()
 }
 
 // hubAccepts reports whether the current hub announced a feature.
@@ -151,6 +166,12 @@ func (c *Client) Run(ctx context.Context) {
 			c.Log.Printf("hub_key %s: the hub at %s does not sign its challenge, but did before - not logging in, "+
 				"asking again in %s: %s", end.hubKey, c.Cfg.Hub.URL, refusedRetry,
 				hubSignedNote(c.Cfg, readHubSigned(c.Cfg)))
+			wait = refusedRetry
+		case end.hubKey == wire.HubKeyNotHybrid:
+			// This agent knows the hub's hybrid key, and the challenge lacks its signature (ADR-0223).
+			c.Log.Printf("hub_key %s: the hub at %s does not sign its challenge with its hybrid key, which this agent "+
+				"knows - not logging in, asking again in %s: %s", end.hubKey, c.Cfg.Hub.URL, refusedRetry,
+				hybridNote(c.Cfg))
 			wait = refusedRetry
 		case end.refused != wire.ReasonNone:
 			c.Log.Printf("hub refused this agent: %s - asking again in %s", end.refused, refusedRetry)
@@ -313,25 +334,40 @@ func (c *Client) login(conn *wire.Conn, agentNonce []byte) (wire.Status, wire.Hu
 	if t != wire.TChallenge || json.Unmarshal(raw, &ch) != nil || len(ch.Nonce) != wire.NonceSize {
 		return wire.Status{}, "", errors.New("no valid challenge from the hub")
 	}
-	rec := readHubSigned(c.Cfg)
-	hubKey := judgeHubKey(ch.CheckHubKey(agentNonce, c.Cfg.HubKey()), rec)
+	rec := readHubRecord(c.Cfg)
+	pinned := c.Cfg.HubKey()
+	check, proven := ch.CheckHubKey(agentNonce, pinned, rec.expected(pinned))
+	hubKey := rec.judge(check, proven)
+	verifyKey := pinned
+	if proven != nil {
+		verifyKey = proven // jobs and vet answers of this session come hybrid, signed by the key the challenge proved
+	}
 	c.stateMu.Lock()
-	c.hubKey = hubKey
+	c.hubKey, c.verifyKey = hubKey, verifyKey
 	c.stateMu.Unlock()
 	if hubKey.Refused() {
 		// Said as a fixed close code, so that the hub logs the refusal instead of a connection that just ended.
 		_ = conn.CloseWith(hubKey.CloseCode())
 		return wire.Status{}, hubKey, nil
 	}
-	if hubKey == wire.HubKeyMatches && rec != HubSignedSeen {
-		// From now on an unsigned challenge from this hub is a downgrade. Not kept: the next login tries again.
-		if err := rememberHubSigned(c.Cfg, c.Now()); err != nil {
+	if hubKey == wire.HubKeyMatches && rec.needsWrite(pinned, proven) {
+		// From now on an unsigned challenge from this hub is a downgrade, and once the hub proved its hybrid key, an
+		// Ed25519 signature alone is too (ADR-0225). Not kept: the next login tries again.
+		if err := rememberHubSigned(c.Cfg, c.Now(), rec, proven); err != nil {
 			c.Log.Printf("hub_key: the hub signs, but %s could not be written: %v", hubSignedPath(c.Cfg.StateDir), err)
+		} else if proven != nil && !hybrid.IsHybrid(pinned) && rec.hybrid == nil {
+			c.Log.Printf("hub_key: the hub at %s signs with its hybrid key (fingerprint %s); kept in %s, from now on "+
+				"it must sign every job with it", c.Cfg.Hub.URL, hybrid.Fingerprint(proven), hubSignedPath(c.Cfg.StateDir))
 		}
 	}
-	pub := c.ID.Public()
+	// The hello proves the key the hub takes: the hybrid key to a hub that offered hybrid signatures, the Ed25519
+	// key alone to an older one, which refuses any other (ADR-0223).
+	pub, sign := c.ID.Classical(), c.ID.SignClassical
+	if slices.Contains(ch.Features, wire.FeatureHybrid) {
+		pub, sign = c.ID.Public(), c.ID.Sign
+	}
 	hello := wire.Hello{T: wire.THello, Node: c.Cfg.Node, PublicKey: pub,
-		Signature: c.ID.Sign(wire.HelloSigned(ch.Nonce, c.Cfg.Node, pub)), AgentVersion: c.Version,
+		Signature: sign(wire.HelloSigned(ch.Nonce, c.Cfg.Node, pub)), AgentVersion: c.Version,
 		Facts: c.Facts, Verbs: c.Verbs(), Policy: Summary(c.Cfg, slices.Contains(ch.Features, wire.FeatureRebootWindow)),
 		LastInstall: c.lastInstallAt()}
 	if slices.Contains(ch.Features, wire.FeatureAck) {
@@ -421,7 +457,7 @@ func (c *Client) checkLocked(ctx context.Context, out messageSender) {
 
 // handleJob verifies a job against the pinned hub key and carries it out within the local policy.
 func (c *Client) handleJob(ctx context.Context, sj protocol.SignedJob, send func(any) error) {
-	j, reason := protocol.VerifyJob(sj, c.Cfg.HubKey(), c.Cfg.Node, c.Now(), c.guard)
+	j, reason := protocol.VerifyJob(sj, c.hubVerifyKey(), c.Cfg.Node, c.Now(), c.guard)
 	if reason != protocol.InvalidNone {
 		c.Log.Printf("job rejected: %s", reason)
 		_ = send(wire.JobStatus{T: wire.TJobStatus, JobID: protocol.UntrustedJobID(sj.Payload),

@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/psewar/vordr/internal/hybrid"
 )
 
 func TestExampleIsValid(t *testing.T) {
@@ -79,6 +82,28 @@ func TestValidHubAndAgentUpdate(t *testing.T) {
 	}
 	if len(cfg.AgentUpdate.Keys()) != 2 {
 		t.Fatal("operator key and backup key")
+	}
+	// Hybrid keys (ADR-0223) are taken as well, raw as they are; the backup may not be the main key in another form.
+	hk := func(b byte) (string, []byte) {
+		k, err := hybrid.NewPrivateKey(bytes.Repeat([]byte{b}, hybrid.SeedSize))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(k.Public()), k.Public()
+	}
+	hub, hubRaw := hk(1)
+	op, opRaw := hk(2)
+	hyb := "node: h1\nhub: {url: wss://hub.example/v1/tunnel, public_key: " + hub + "}\n" +
+		"agent_update: {enabled: true, public_key: " + op + ", backup_public_key: " + key(t) + "}\n"
+	cfg, issues = Parse([]byte(hyb))
+	if len(issues) > 0 || !bytes.Equal(cfg.HubKey(), hubRaw) || !bytes.Equal(cfg.AgentUpdate.Keys()[0], opRaw) ||
+		len(cfg.AgentUpdate.Keys()[1]) != hybrid.ClassicalKeySize {
+		t.Fatalf("hybrid keys: %v", issues)
+	}
+	same := "node: h1\nagent_update: {enabled: true, public_key: " + op + ", backup_public_key: " +
+		base64.StdEncoding.EncodeToString(opRaw[:hybrid.ClassicalKeySize]) + "}\n"
+	if _, issues := Parse([]byte(same)); len(issues) != 1 || issues[0].Field != "agent_update.backup_public_key" {
+		t.Fatalf("the backup as the Ed25519 half of the main key: %v", issues)
 	}
 	ok := "node: h1\nhealth: [{systemd: app-watchdog.timer}, {docker: web}, {http: 'https://127.0.0.1:8443/api/version'}]\n"
 	if c, issues := Parse([]byte(ok)); len(issues) > 0 || len(c.Health) != 3 || c.Health[1].String() != "docker web" {

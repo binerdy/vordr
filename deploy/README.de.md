@@ -18,7 +18,8 @@ sudo deploy/install-hub.sh dist/vordr-hub-linux-amd64 hub.yaml
 `install-hub.sh` legt den Systembenutzer `vordr-hub` an und prüft mit `check-config` **als dieser Benutzer**, ob er
 `hub.yaml`, Zertifikat und Schlüssel lesen kann. Danach startet der Dienst; beim ersten Start erzeugt er
 den Hub-Schlüssel (`/var/lib/vordr-hub/hub.key`, gehört `vordr-hub`). Das Skript zeigt zum Schluss den öffentlichen
-Schlüssel für `hub.public_key` in jeder `agent.yaml`. `vordr-hub key` legt nie selbst einen Schlüssel an: Ein von root
+Schlüssel für `hub.public_key` in jeder `agent.yaml`: den hybriden und den Ed25519-Schlüssel, beide gehen; ein Agent,
+der den Ed25519-Schlüssel festhält, lernt den hybriden bei seiner ersten Anmeldung. `vordr-hub key` legt nie selbst einen Schlüssel an: Ein von root
 erzeugter Schlüssel gehörte dem falschen Benutzer.
 
 Ein erneuertes Zertifikat lädt die Leitstelle beim nächsten Verbindungsaufbau selbst nach; kein Neustart nötig.
@@ -99,7 +100,9 @@ Namensauflösung, Verbindung, TLS-Kette, Tunnel, Challenge, und ob die Leitstell
 aus der `agent.yaml` signiert. Scheitert eine Stufe, wird nichts installiert; ein falscher Hub-Schlüssel wird als solcher
 benannt, mit dem nächsten Schritt: den Schlüssel von `vordr-hub key` an der Leitstelle übernehmen. Eine ältere
 Leitstelle, die ihre Challenge nicht signiert, besteht, und `hub-check` sagt, dass der Schlüssel nicht geprüft ist,
-ausser dieser Host hat diese Leitstelle schon signieren sehen: dann wird sie als Downgrade abgelehnt (Design 6.2). Seine
+ausser dieser Host hat diese Leitstelle schon signieren sehen: dann wird sie als Downgrade abgelehnt (Design 6.2).
+`hub-check` zeigt auch, ob die Leitstelle mit ihrem hybriden Schlüssel signiert und welchen TLS-Schlüsselaustausch die
+Verbindung benutzt hat. Seine
 Exit-Codes sind die von `install`. Zum Schluss geben beide den Freigabe-Befehl für die Leitstelle aus:
 
 ```bash
@@ -203,13 +206,21 @@ Betreibers, nie auf der Leitstelle:
 ```bash
 vordr-release keygen operator.key                   # einmal: Schlüssel anlegen (0600), zeigt den öffentlichen Schlüssel
 vordr-release public-key operator.key               # -> agent_update.public_key in agent.yaml und hub.yaml
+                                                    #    (hybrid; --ed25519 zeigt den Ed25519-Schlüssel allein)
 ./build.sh 1.2.3                                    # Binaries mit genau dieser Version
-vordr-release sign operator.key 1.2.3 dist release-1.2.3   # Binaries, manifest.sig, manifest.json
+vordr-release sign operator.key 1.2.3 dist release-1.2.3   # Binaries, manifest.sig, manifest.hybrid.sig,
+                                                           # manifest.hybrid.key, manifest.json
 ```
 
 Den Inhalt von `release-1.2.3` nach `<state_dir>/agent` der Leitstelle kopieren, `manifest.json` zuletzt. Eine Sicherung
 des Schlüssels gehört getrennt von der Leitstelle aufbewahrt; ein Ersatzschlüssel (`backup_public_key`) getrennt vom
 Hauptschlüssel ([ADR-0035](../docs/adr/0035-backup-operator-key.md)). Ein vorhandener Schlüssel wird nie ersetzt.
+
+Der Schlüssel ist hybrid, Ed25519 und ML-DSA-65, abgeleitet aus derselben Schlüsseldatei; eine Schlüsseldatei von
+früher behält ihren Ed25519-Schlüssel. `agent_update.public_key` darf jede der beiden Formen enthalten. Ein Agent,
+der den Ed25519-Schlüssel festhält, lernt den hybriden Schlüssel aus dem ersten Release, das ihn trägt, und nimmt
+danach nur noch Releases mit `manifest.hybrid.sig`; darum jedes Release mit einem `vordr-release` signieren, das
+sie schreibt ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)).
 
 ## Abschottung der Dienste
 

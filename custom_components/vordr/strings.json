@@ -35,6 +35,7 @@
       "approval_timeout": "No decision within an hour. Add the integration again with the same client name: Home Assistant kept its key, so it continues the request that the hub keeps.",
       "rejected": "The hub refused this client.",
       "rejected_key_mismatch": "The hub knows the client name {name} with another key. This Home Assistant's fingerprint is {fingerprint}; `vordr-hub clients` shows the one the hub knows. If the name belongs to no other Home Assistant, forget it on the hub (`vordr-hub forget-client {name}`) and add the integration again; otherwise choose another name.",
+      "rejected_key_downgrade": "The hub knows the client name {name} with its hybrid key (Ed25519 and ML-DSA-65), and this Home Assistant logged in with the Ed25519 key alone, because its cryptography library offers no ML-DSA-65. The hub refuses that as a downgrade. Update Home Assistant; if the name belongs to no other Home Assistant and its old key is to go, forget it on the hub (`vordr-hub forget-client {name}`) and add the integration again.",
       "rejected_too_many_pending": "Too many clients are waiting for approval at the hub.",
       "rejected_rejected": "The operator rejected this client at the hub.",
       "rejected_protocol_mismatch": "The hub speaks another protocol version than this integration; update one of them.",
@@ -136,6 +137,7 @@
         "no_answer": "The hub did not answer in time. Nothing was changed on the host.",
         "manifest_invalid": "The hub's answer holds no readable manifest. Nothing was changed on the host.",
         "manifest_signature_invalid": "The agent release is not signed with your operator key, so it is not run. Compare the key under \"Operator keys\" with `vordr-release public-key`; if it is right, the hub hands out a release you did not sign. Nothing was changed on the host.",
+        "manifest_not_hybrid": "Your operator keys are hybrid keys, but the hub hands out the agent release without its hybrid signature (manifest.hybrid.sig), so it is not run. Sign the release with a current `vordr-release sign`, which writes the hybrid signature, and update the hub if it is older. Nothing was changed on the host.",
         "release_too_old": "The hub hands out agent release {version}, older than release {newest}, which an earlier install from Home Assistant took. Every release you signed stays valid, so an older one is not taken again: a hub that was taken over could hand out an old release with a known weakness. Publish the current release at the hub (`vordr-release`); going back means publishing the old code under a new version. Nothing was changed on the host.",
         "download_invalid": "The hub's answer has no valid download for this host. Nothing was changed on the host.",
         "bad_input": "The host did not receive what Home Assistant sent (with sudo: did it read more than its password?). Nothing was changed on the host.",
@@ -220,7 +222,7 @@
           "backup_operator_key": "Backup operator key"
         },
         "data_description": {
-          "operator_key": "Ed25519 public key in base64, as `vordr-release public-key` prints it.",
+          "operator_key": "Public key in base64, as `vordr-release public-key` prints it: the hybrid key (Ed25519 and ML-DSA-65), or the Ed25519 key alone (`vordr-release public-key --ed25519`). A hybrid key takes only releases with the hybrid signature.",
           "backup_operator_key": "Optional: the key that takes over if the first one is lost. A release signed with either is accepted."
         }
       }
@@ -235,10 +237,11 @@
       "min_age_days": "A whole number of days from 1 to 90.",
       "invalid_auto_install": "On or off.",
       "auto_install_other_entry": "Another Vördr entry already installs Home Assistant's updates. Switch it off there first: two would install the same updates.",
-      "invalid_operator_key": "Not an Ed25519 public key in base64 (32 bytes), as `vordr-release public-key` prints it.",
-      "invalid_backup_operator_key": "Not an Ed25519 public key in base64 (32 bytes), as `vordr-release public-key` prints it.",
+      "invalid_operator_key": "Not a public key in base64 as `vordr-release public-key` prints it: the hybrid key (1984 bytes) or the Ed25519 key alone (32 bytes).",
+      "hybrid_key_unsupported": "A hybrid key, but the cryptography library of this Home Assistant offers no ML-DSA-65, so no release could be checked against it. Update Home Assistant, or enter the Ed25519 key (`vordr-release public-key --ed25519`).",
+      "invalid_backup_operator_key": "Not a public key in base64 as `vordr-release public-key` prints it: the hybrid key (1984 bytes) or the Ed25519 key alone (32 bytes).",
       "backup_without_operator_key": "A backup key needs the operator key.",
-      "backup_equals_operator_key": "The backup key is the same as the operator key.",
+      "backup_equals_operator_key": "The backup key is the operator key, or the same key in its other form.",
       "ai_entity_invalid": "Choose an AI Task entity.",
       "ai_entity_missing": "This entity does not exist or is unavailable.",
       "ai_entity_unsupported": "This entity cannot generate data, or AI Task is not set up.",

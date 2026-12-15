@@ -35,7 +35,7 @@ func newAgentScript(version string) []byte {
 type updateFixture struct {
 	dir, exe     string
 	priv, backup ed25519.PrivateKey // the operator key and its offline backup
-	keys         []ed25519.PublicKey
+	keys         [][]byte
 	exits        int
 	exitJobs     []string // the job each exit was for
 	instances    int      // restarts of the proxy instances
@@ -49,7 +49,7 @@ func newUpdateFixture(t *testing.T) *updateFixture {
 	f := &updateFixture{dir: t.TempDir()}
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	bpub, bpriv, _ := ed25519.GenerateKey(rand.Reader)
-	f.priv, f.backup, f.keys = priv, bpriv, []ed25519.PublicKey{pub, bpub}
+	f.priv, f.backup, f.keys = priv, bpriv, [][]byte{pub, bpub}
 	f.exe = filepath.Join(f.dir, "vordr-agent")
 	if err := os.WriteFile(f.exe, []byte("old agent"), 0o755); err != nil {
 		t.Fatal(err)

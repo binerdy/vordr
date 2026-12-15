@@ -112,7 +112,8 @@ vordr-hub events <node> --since 24h             # events of a host in the last 2
 | `internal/versions` | order versions as their ecosystem does (PEP 440, SemVer, Debian, Alpine) |
 | `internal/target` | the proxy agent's drivers for appliances (Synology DSM, pfSense) |
 | `internal/runner` | start external commands; exit codes as data |
-| `internal/identity` | Ed25519 identity (Windows: DPAPI) |
+| `internal/identity` | the host's key: hybrid, Ed25519 and ML-DSA-65 (Windows: DPAPI) |
+| `internal/hybrid` | hybrid signatures of Ed25519 and ML-DSA-65 for every key (ADR-0223) |
 | `internal/facts` | OS, architecture, virtualisation |
 | `custom_components/vordr` | Home Assistant integration, at the root where HACS looks for it ([ha/README.md](ha/README.md)) |
 | `ha/` | the integration's tests and their pinned requirements |

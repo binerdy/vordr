@@ -2,12 +2,13 @@ package protocol
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/psewar/vordr/internal/hybrid"
 )
 
 // Manifest is an agent release as the operator signs it, away from the hub (design 7.6 and 10.4). The hub only
@@ -44,13 +45,62 @@ var (
 )
 
 // VerifyManifestWith verifies with each key in turn - the operator key and, where configured, its backup.
-func VerifyManifestWith(raw, sig []byte, keys []ed25519.PublicKey) (Manifest, bool) {
+func VerifyManifestWith(raw, sig []byte, keys [][]byte) (Manifest, bool) {
 	for _, k := range keys {
 		if m, ok := VerifyManifest(raw, sig, k); ok {
 			return m, true
 		}
 	}
 	return Manifest{}, false
+}
+
+// OperatorKey is an operator key an agent trusts for releases (ADR-0225): the key agent.yaml pins, and for an
+// Ed25519 key the hybrid key the agent learned for it from an earlier release.
+type OperatorKey struct {
+	Pinned  []byte // as agent.yaml names it: Ed25519 alone or hybrid
+	Learned []byte // the hybrid key whose Ed25519 part is Pinned, learned from a release; nil when none
+	// HybridOnly: the agent learned a hybrid key for Pinned but cannot read which (its record is damaged). Only a
+	// hybrid signature by an offered key that extends Pinned counts then, and it is learned again.
+	HybridOnly bool
+}
+
+// Expected is the hybrid key the agent knows for this operator key - Pinned when it is hybrid, else Learned - or nil
+// while it knows the Ed25519 key alone.
+func (k OperatorKey) Expected() []byte {
+	if hybrid.IsHybrid(k.Pinned) {
+		return k.Pinned
+	}
+	return k.Learned
+}
+
+// VerifyRelease checks a manifest as an agent does, with each operator key in turn (ADR-0225):
+//
+//   - an operator key whose hybrid key the agent knows takes only a hybrid signature by that key: once known, a
+//     signature of the Ed25519 half alone is a downgrade, refused;
+//   - an Ed25519 key alone takes its Ed25519 signature (not when HybridOnly), or a hybrid signature by offered when
+//     offered extends it. The agent then learns offered for it: learned is offered, to be remembered.
+//
+// matched is the operator key that holds the signature. ok=false for any doubt.
+func VerifyRelease(raw, sig, offered []byte, keys []OperatorKey) (m Manifest, matched OperatorKey, learned []byte, ok bool) {
+	for _, k := range keys {
+		if want := k.Expected(); want != nil {
+			if m, ok := VerifyManifest(raw, sig, want); ok {
+				return m, k, nil, true
+			}
+			continue
+		}
+		if !k.HybridOnly {
+			if m, ok := VerifyManifest(raw, sig, k.Pinned); ok {
+				return m, k, nil, true
+			}
+		}
+		if hybrid.Extends(offered, k.Pinned) {
+			if m, ok := VerifyManifest(raw, sig, offered); ok {
+				return m, k, offered, true
+			}
+		}
+	}
+	return Manifest{}, OperatorKey{}, nil, false
 }
 
 // ValidVersion reports whether v is a version a signed manifest may carry: up to 64 letters, digits, ".", "+" and "-",
@@ -84,10 +134,10 @@ func SignManifest(raw []byte, sign func([]byte) []byte) []byte {
 	return sign(append([]byte(manifestContext), raw...))
 }
 
-// VerifyManifest checks the operator's signature over raw, then decodes it strictly. ok=false for any doubt.
-func VerifyManifest(raw, sig []byte, key ed25519.PublicKey) (Manifest, bool) {
-	if len(key) != ed25519.PublicKeySize || len(sig) != ed25519.SignatureSize ||
-		!ed25519.Verify(key, append([]byte(manifestContext), raw...), sig) {
+// VerifyManifest checks the operator's signature over raw with key, in the key's own form (Ed25519 alone or hybrid,
+// internal/hybrid), then decodes it strictly. ok=false for any doubt.
+func VerifyManifest(raw, sig, key []byte) (Manifest, bool) {
+	if !hybrid.Verify(key, append([]byte(manifestContext), raw...), sig) {
 		return Manifest{}, false
 	}
 	var m Manifest

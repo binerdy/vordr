@@ -37,11 +37,14 @@ func otherKey(t *testing.T) string {
 }
 
 // signingHub answers the tunnel with a challenge whose hub_sig comes from sign (nil: none, as a hub before ADR-0170)
-// and reports every hello it gets, and the close code of every connection that ends without one.
+// and reports every hello it gets, and the close code of every connection that ends without one. With hybrid set it
+// answers an agent that asks for hybrid signatures as a hub from ADR-0223 on: the hybrid signature, its hybrid key and
+// the feature.
 type signingHub struct {
 	*testHub
 	hello  chan struct{}
 	closed chan int
+	hybrid atomic.Bool
 }
 
 func startSigningHub(t *testing.T, sign func(key *identity.Identity, nonce, agentNonce []byte) []byte) *signingHub {
@@ -54,6 +57,7 @@ func startSigningHub(t *testing.T, sign func(key *identity.Identity, nonce, agen
 	up := websocket.Upgrader{}
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		agentNonce, _ := wire.AgentNonce(r.Header)
+		asks := wire.AsksHybrid(r.Header)
 		ws, err := up.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -62,7 +66,11 @@ func startSigningHub(t *testing.T, sign func(key *identity.Identity, nonce, agen
 		defer conn.Close()
 		nonce := bytes.Repeat([]byte{1}, wire.NonceSize)
 		ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce}
-		if sign != nil {
+		switch {
+		case s.hybrid.Load() && asks:
+			ch.Features, ch.HubKey = []string{wire.FeatureHybrid}, key.Public()
+			ch.HubSig = key.Sign(wire.ChallengeSigned(nonce, agentNonce))
+		case sign != nil:
 			ch.HubSig = sign(key, nonce, agentNonce)
 		}
 		if conn.Send(ch) != nil {
@@ -102,7 +110,7 @@ func signsUnless(unsigned *atomic.Bool) func(key *identity.Identity, nonce, agen
 		if unsigned.Load() {
 			return nil
 		}
-		return key.Sign(wire.ChallengeSigned(nonce, agentNonce))
+		return key.SignClassical(wire.ChallengeSigned(nonce, agentNonce))
 	}
 }
 
@@ -181,13 +189,13 @@ func TestProbeWithAnOlderHub(t *testing.T) {
 func TestProbeRefusesAForeignSignature(t *testing.T) {
 	for name, sign := range map[string]func(key *identity.Identity, nonce, agentNonce []byte) []byte{
 		"tampered": func(key *identity.Identity, nonce, agentNonce []byte) []byte {
-			sig := key.Sign(wire.ChallengeSigned(nonce, agentNonce))
+			sig := key.SignClassical(wire.ChallengeSigned(nonce, agentNonce))
 			sig[0] ^= 0x80
 			return sig
 		},
 		"replayed": func(key *identity.Identity, nonce, _ []byte) []byte {
 			recorded, _ := wire.NewChallengeNonce()
-			return key.Sign(wire.ChallengeSigned(nonce, recorded))
+			return key.SignClassical(wire.ChallengeSigned(nonce, recorded))
 		},
 	} {
 		s := startSigningHub(t, sign)
@@ -266,7 +274,7 @@ func TestNoLoginToAHubWithAnotherKey(t *testing.T) {
 // A damaged signature counts as another key: no hello, and the close code says so.
 func TestNoLoginWithATamperedSignature(t *testing.T) {
 	s := startSigningHub(t, func(key *identity.Identity, nonce, agentNonce []byte) []byte {
-		sig := key.Sign(wire.ChallengeSigned(nonce, agentNonce))
+		sig := key.SignClassical(wire.ChallengeSigned(nonce, agentNonce))
 		sig[len(sig)-1] ^= 0x01
 		return sig
 	})

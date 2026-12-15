@@ -19,12 +19,12 @@ import ssl
 from typing import Any
 
 import aiohttp
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from yarl import URL
 
 from . import protocol as p
+from .hybrid import PrivateKey
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,6 +62,21 @@ class ProbeStage(StrEnum):
 
 
 @dataclass(frozen=True)
+class HubProbe:
+    """What reaching the hub without logging in found: the stage that failed (None: none did), and the features its
+    challenge names (FEATURE_HYBRID decides the form of the key, ADR-0225)."""
+
+    failed: ProbeStage | None
+    features: frozenset[str] = frozenset()
+
+
+def _features(data: dict[str, Any]) -> frozenset[str]:
+    """The features a challenge or status names; none for anything that is no list of texts."""
+    features = data.get("features")
+    return frozenset(f for f in features if isinstance(f, str)) if isinstance(features, list) else frozenset()
+
+
+@dataclass(frozen=True)
 class Status:
     """A status message of the hub."""
 
@@ -73,12 +88,11 @@ class Status:
 
     @classmethod
     def of(cls, data: dict[str, Any]) -> Status:
-        features = data.get("features")
         return cls(
             str(data.get("state", "")),
             str(data.get("reason", "")),
             str(data.get("fingerprint", "")),
-            frozenset(f for f in features if isinstance(f, str)) if isinstance(features, list) else frozenset(),
+            _features(data),
         )
 
 
@@ -121,7 +135,7 @@ def _nonce(data: dict[str, Any]) -> bytes | None:
     return nonce if len(nonce) == p.NONCE_SIZE else None
 
 
-async def probe(hass: HomeAssistant, url: str, ca_pem: str) -> ProbeStage | None:
+async def probe(hass: HomeAssistant, url: str, ca_pem: str) -> HubProbe:
     """Walk the stages of reaching the hub without logging in; the first that fails is the answer."""
     u = URL(url)
     host, port = u.host or "", u.port or 443
@@ -129,31 +143,31 @@ async def probe(hass: HomeAssistant, url: str, ca_pem: str) -> ProbeStage | None
     try:
         await loop.getaddrinfo(host, port)
     except OSError:
-        return ProbeStage.DNS
+        return HubProbe(ProbeStage.DNS)
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
     except (OSError, TimeoutError):
-        return ProbeStage.CONNECT
+        return HubProbe(ProbeStage.CONNECT)
     writer.close()
     ctx = await ssl_context(hass, ca_pem)
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx, server_hostname=host), 10)
     except ssl.SSLError:
-        return ProbeStage.TLS
+        return HubProbe(ProbeStage.TLS)
     except (OSError, TimeoutError):
-        return ProbeStage.CONNECT
+        return HubProbe(ProbeStage.CONNECT)
     writer.close()
     session = async_get_clientsession(hass)
     try:
         async with session.ws_connect(url, ssl=ctx, max_msg_size=p.MAX_MESSAGE) as ws:
             data = await _read(ws, p.HELLO_TIMEOUT)
     except aiohttp.WSServerHandshakeError:
-        return ProbeStage.WEBSOCKET
+        return HubProbe(ProbeStage.WEBSOCKET)
     except (aiohttp.ClientError, OSError, TimeoutError):
-        return ProbeStage.CONNECT
+        return HubProbe(ProbeStage.CONNECT)
     if data is None or data.get("t") != p.T_CHALLENGE or _nonce(data) is None:
-        return ProbeStage.CHALLENGE
-    return None
+        return HubProbe(ProbeStage.CHALLENGE)
+    return HubProbe(None, _features(data))
 
 
 class VordrClient:
@@ -165,7 +179,7 @@ class VordrClient:
         url: str,
         ca_pem: str,
         name: str,
-        key: Ed25519PrivateKey,
+        key: PrivateKey,
         version: str,
         on_message: Callable[[dict[str, Any]], None],
         on_connection: Callable[[Connection, str], None],
@@ -181,9 +195,12 @@ class VordrClient:
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._approved = False
         self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
-        self.fingerprint = p.fingerprint(p.public_key(key))
+        # The fingerprint of the key the last hello carried (ADR-0225): the hybrid key to a hub whose challenge names
+        # FEATURE_HYBRID, the Ed25519 key to an older one. Before any login, the form a current hub gets.
+        self.fingerprint = p.fingerprint(p.public_key(key, key.hybrid is not None))
         # The features of the hub's last status on the current connection; none without one.
         self.features: frozenset[str] = frozenset()
+        self._told_no_ml_dsa = False
 
     async def run(self) -> None:
         """Keep connecting until cancelled."""
@@ -210,9 +227,19 @@ class VordrClient:
         """Answer the challenge; None when the other side is no hub speaking this protocol."""
         data = await _read(ws, p.HELLO_TIMEOUT)
         nonce = _nonce(data) if data and data.get("t") == p.T_CHALLENGE else None
-        if nonce is None:
+        if data is None or nonce is None:
             return None
-        await ws.send_json(p.hello(nonce, self._name, self._key, self._version))
+        offered = _features(data)
+        hybrid = p.speaks_hybrid(offered, self._key)
+        if p.FEATURE_HYBRID in offered and not hybrid and not self._told_no_ml_dsa:
+            self._told_no_ml_dsa = True
+            _LOGGER.warning(
+                "the hub at %s takes hybrid signatures, but the cryptography library here offers no ML-DSA-65: "
+                "logging in with the Ed25519 key alone (ADR-0225)",
+                self._url,
+            )
+        self.fingerprint = p.fingerprint(p.public_key(self._key, hybrid))
+        await ws.send_json(p.hello(nonce, self._name, self._key, self._version, hybrid))
         data = await _read(ws, p.HELLO_TIMEOUT)
         if data is None or data.get("t") != p.T_STATUS:
             return None

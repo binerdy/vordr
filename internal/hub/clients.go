@@ -56,7 +56,8 @@ func (r *ClientRegistry) save() error {
 	return saveList(r.path, list)
 }
 
-// Admit decides about a hello whose signature is already verified, like Registry.Admit for hosts.
+// Admit decides about a hello whose signature is already verified, like Registry.Admit for hosts, with the same
+// upgrade to the hybrid key and refusal of its Ed25519 half alone (ADR-0225).
 func (r *ClientRegistry) Admit(h wire.HAHello, fingerprint string, now time.Time) (wire.NodeState, wire.StatusReason, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -76,7 +77,16 @@ func (r *ClientRegistry) Admit(h wire.HAHello, fingerprint string, now time.Time
 		r.clients[h.Name] = c
 	}
 	if c.Fingerprint != fingerprint {
-		return wire.StateRejected, wire.ReasonKeyMismatch, nil
+		switch compareKeys(c.PublicKey, h.PublicKey) {
+		case keyUpgrade:
+			if c.State != wire.StateRejected {
+				c.PublicKey, c.Fingerprint = h.PublicKey, fingerprint
+			}
+		case keyDowngrade:
+			return wire.StateRejected, wire.ReasonKeyDowngrade, nil
+		default:
+			return wire.StateRejected, wire.ReasonKeyMismatch, nil
+		}
 	}
 	if c.State == wire.StateRejected {
 		return wire.StateRejected, wire.ReasonRejected, nil

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
@@ -72,7 +73,7 @@ func (s *Server) serveHA(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.release(conn)
 
-	sess, ok := s.loginHA(conn, r.RemoteAddr)
+	sess, ok := s.loginHA(conn, r.RemoteAddr, keyExchange(r))
 	if !ok {
 		return
 	}
@@ -84,12 +85,16 @@ func (s *Server) serveHA(w http.ResponseWriter, r *http.Request) {
 }
 
 // loginHA runs challenge and hello. Pending and approved clients stay connected; only approved ones see anything.
-func (s *Server) loginHA(conn *wire.Conn, remote string) (*haSession, bool) {
+//
+// keyExchangeName is the TLS key exchange of the connection (keyExchange, ADR-0226), for the event log.
+func (s *Server) loginHA(conn *wire.Conn, remote, keyExchangeName string) (*haSession, bool) {
 	nonce := make([]byte, wire.NonceSize)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, false
 	}
-	if conn.Send(wire.Challenge{T: wire.TChallenge, Nonce: nonce}) != nil {
+	// Home Assistant proves its hybrid key when the challenge offers it (ADR-0223); an integration before it ignores
+	// the feature and proves its Ed25519 key, which an upgraded client may no longer do (key_downgrade, ADR-0225).
+	if conn.Send(wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureHybrid}}) != nil {
 		return nil, false
 	}
 	t, raw, err := conn.Receive(wire.HelloTimeout)
@@ -113,10 +118,16 @@ func (s *Server) loginHA(conn *wire.Conn, remote string) (*haSession, bool) {
 	}
 	dropped := boundHAHello(&h) // bounded before anything of it is kept (ADR-0195)
 	fp := identity.Fingerprint(h.PublicKey)
+	before, known := s.Clients.Get(h.Name)
 	state, reason, err := s.Clients.Admit(h, fp, s.Now())
 	if err != nil {
 		s.Log.Printf("client register: %v", err)
 		return nil, false
+	}
+	if state != wire.StateRejected && known && before.Fingerprint != fp {
+		// The register took the hybrid key around the Ed25519 key it had (ADR-0225).
+		s.Events.Log("", "ha_key_upgraded", map[string]any{"client": h.Name, "from": before.Fingerprint,
+			"fingerprint": fp})
 	}
 	if state == wire.StateApproved && len(dropped) > 0 {
 		// Only for an approved client, as for what an agent sends after its hello: a waiting one could double the log
@@ -125,7 +136,8 @@ func (s *Server) loginHA(conn *wire.Conn, remote string) (*haSession, bool) {
 			"fingerprint": fp})
 	}
 	s.Events.Log("", "ha_hello", map[string]any{"client": h.Name, "state": state, "reason": reason, "fingerprint": fp,
-		"integration_version": h.IntegrationVersion, "remote": remote})
+		"integration_version": h.IntegrationVersion, "remote": remote, "hybrid": hybrid.IsHybrid(h.PublicKey),
+		"key_exchange": keyExchangeName})
 	if state == wire.StateRejected {
 		_ = conn.Send(wire.Status{T: wire.TStatus, State: state, Reason: reason, Fingerprint: fp,
 			Features: s.haFeatures(h.Name, fp)})

@@ -43,6 +43,47 @@ func TestVerifyJobAcceptsValidJob(t *testing.T) {
 	}
 }
 
+// The agent's key decides the form (ADR-0223): a hybrid hub key takes only a hybrid signature - the Ed25519 half of a
+// hub key, signing alone, is refused - and an Ed25519 key only its Ed25519 signature. The same for vet statements.
+func TestHybridHubKeyTakesOnlyHybridSignatures(t *testing.T) {
+	k := hybridKey(t, 9)
+	j := job(VerbCheck)
+	hybridJob, err := SignJob(j, k.Sign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	classicalJob, _ := SignJob(j, k.SignClassical)
+	at := t0.Add(time.Minute)
+	if _, r := VerifyJob(hybridJob, k.Public(), "example-host", at, NewReplayGuard()); r != InvalidNone {
+		t.Fatalf("hybrid job, hybrid key: %q", r)
+	}
+	if _, r := VerifyJob(classicalJob, k.Public(), "example-host", at, NewReplayGuard()); r != InvalidBadSignature {
+		t.Fatalf("Ed25519 job, hybrid key: %q, want bad_signature", r)
+	}
+	if _, r := VerifyJob(classicalJob, k.Classical(), "example-host", at, NewReplayGuard()); r != InvalidNone {
+		t.Fatalf("Ed25519 job, Ed25519 key: %q", r)
+	}
+	if _, r := VerifyJob(hybridJob, k.Classical(), "example-host", at, NewReplayGuard()); r != InvalidBadSignature {
+		t.Fatalf("hybrid job, Ed25519 key: %q, want bad_signature", r)
+	}
+	if _, r := VerifyJob(hybridJob, k.Public()[:40], "example-host", at, NewReplayGuard()); r != InvalidNoHubKey {
+		t.Fatalf("a key of another length: %q, want no_hub_key", r)
+	}
+
+	v := Vet{JobID: "j-1", Node: "example-host", Ecosystem: "pypi", IssuedAt: t0, Packages: []VetPackage{}}
+	hv, _ := SignVet(v, k.Sign)
+	cv, _ := SignVet(v, k.SignClassical)
+	if _, ok := VerifyVet(hv, k.Public(), "example-host", "j-1", at); !ok {
+		t.Fatal("hybrid vet, hybrid key: refused")
+	}
+	if _, ok := VerifyVet(cv, k.Public(), "example-host", "j-1", at); ok {
+		t.Fatal("Ed25519 vet, hybrid key: taken")
+	}
+	if _, ok := VerifyVet(cv, k.Classical(), "example-host", "j-1", at); !ok {
+		t.Fatal("Ed25519 vet, Ed25519 key: refused")
+	}
+}
+
 func TestVerifyJobRejects(t *testing.T) {
 	pub, priv := keys(t)
 	_, otherPriv := keys(t)

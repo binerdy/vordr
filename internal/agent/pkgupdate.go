@@ -117,7 +117,7 @@ func (c *Client) vetter(jobID string) inventory.Vetter {
 		}
 		select {
 		case sv := <-ch:
-			return protocol.VerifyVet(sv, c.Cfg.HubKey(), c.Cfg.Node, jobID, c.Now())
+			return protocol.VerifyVet(sv, c.hubVerifyKey(), c.Cfg.Node, jobID, c.Now())
 		case <-ctx.Done():
 		case <-time.After(vetTimeout):
 		}

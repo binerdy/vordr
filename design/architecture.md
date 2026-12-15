@@ -81,7 +81,7 @@ Non-goals ([ADR-0013](../docs/adr/0013-scope-limits.md)):
 │ vordr-agent (Go, static binary)      │
 │  ├─ sources: apt | winupdate | …     │
 │  ├─ local policy (agent.yaml)        │
-│  └─ Ed25519 identity                 │
+│  └─ hybrid identity                  │
 └──────────────────┬───────────────────┘
                    │ outbound only: WebSocket over TLS
                    ▼
@@ -104,8 +104,8 @@ Operator key: signs the agent manifests, never on the hub
 
 Connections:
 
-- **Agent → hub:** outbound only, WebSocket over TLS (`/v1/tunnel`), login by Ed25519 challenge, which the hub signs
-  with its key (6.2). No port is open on the hosts, reconnect with backoff 1–30 s.
+- **Agent → hub:** outbound only, WebSocket over TLS (`/v1/tunnel`), login by a challenge, which the hub signs with
+  its key (6.2). No port is open on the hosts, reconnect with backoff 1–30 s.
 - **Home Assistant → hub:** the integration connects as an approved client over `/v1/ha`, on the same port and with
   the same certificate ([ha-integration.md](ha-integration.md),
   [ADR-0023](../docs/adr/0023-own-ha-integration.md)). The hub needs no path to HA.
@@ -116,9 +116,9 @@ Connections:
 
 | Key | Lives | Used for | Whoever steals it can |
 |---|---|---|---|
-| Agent identity (Ed25519) | every host; Linux as a file with 0600, Windows protected by DPAPI | login at the hub | impersonate this host and forge its state |
-| Hub key (Ed25519) | hub | signs every job and its challenge to every agent; every agent has the public key fixed in its configuration | trigger allowed jobs within the local policies, with a reason also outside the window |
-| Operator key (Ed25519) | at the operator, readable only by them; never on the hub. The replacement key is kept separately from it (10.4) | signs the manifest of the agent binaries | put code on all agents – hence never on the hub, plus a replacement key (10.4) |
+| Agent identity (hybrid: Ed25519 and ML-DSA-65) | every host; Linux as a file with 0600, Windows protected by DPAPI | login at the hub | impersonate this host and forge its state |
+| Hub key (hybrid) | hub | signs every job and its challenge to every agent; every agent has the public key fixed in its configuration | trigger allowed jobs within the local policies, with a reason also outside the window |
+| Operator key (hybrid) | at the operator, readable only by them; never on the hub. The replacement key is kept separately from it (10.4) | signs the manifest of the agent binaries | put code on all agents – hence never on the hub, plus a replacement key (10.4) |
 | Code-signing certificate (Authenticode) | none ([ADR-0084](../docs/adr/0084-windows-self-update-without-code-signing.md)) | only needed if Smart App Control blocks the swap of the Windows binary | nothing beyond the manifest signature |
 
 **Why jobs are signed although the tunnel is authenticated:** In the earlier agent, only the agent identifies itself.
@@ -134,7 +134,17 @@ another key (6.2, [ADR-0170](../docs/adr/0170-the-hub-signs-its-challenge-and-th
 the agent has seen its hub sign, it also refuses an unsigned challenge from the same `hub.url`. It does not replace the
 job signatures: as long as older hubs exist, an unsigned challenge passes at the very first contact.
 
-TLS secures confidentiality. Trust in jobs and binaries rests on the signatures
+**Why the keys are hybrid:** every key above is one seed with two halves: Ed25519, which a quantum computer would
+break, and ML-DSA-65, which it does not. A signature holds only when both halves hold, so a forgery needs a break of both
+([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md)). The ML-DSA half comes from the same seed: key files stay as they are, and so do the
+fingerprints of the Ed25519 keys ([ADR-0224](../docs/adr/0224-the-ml-dsa-key-is-derived-from-the-existing-seed.md)). Existing pins and approvals move on their own: an agent
+learns the hub's and the operator's hybrid key the first time it is proven, the hub's register takes the hybrid
+key of a known host or client, and from then on Ed25519 alone is refused
+([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md), 6.2).
+
+TLS secures confidentiality. Between agent and hub its key exchange is post-quantum (X25519MLKEM768), so a
+recording of the traffic cannot be read later; the hub logs the exchange of every connection
+([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)). Trust in jobs and binaries rests on the signatures
 ([ADR-0032](../docs/adr/0032-self-update-signed-by-operator.md), [ADR-0035](../docs/adr/0035-backup-operator-key.md)).
 
 ## 5. Threat model
@@ -190,7 +200,7 @@ arbitrary services.
 | `system_inventory` | the security inventory of a Windows host - .NET runtimes and their use, OpenSSL libraries, the uninstall list, winget's packages ([security-findings.md](security-findings.md) 6) - after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `system_inventory` |
 
 The hub answers `hello` with `status` (`pending_approval`, `approved` or `rejected` with reason `bad_hello`,
-`key_mismatch`, `too_many_pending`, `rejected`) and sends `status` again as soon as the state changes. It sends jobs
+`key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) and sends `status` again as soon as the state changes. It sends jobs
 only to approved hosts and only with verbs that the agent named in the `hello`.
 
 **Hub features** (since hub 0.18.0): Every `status` carries `features`, the message types this hub accepts beyond the
@@ -292,6 +302,24 @@ stays.
   the remote address. With `unsigned` the agent logs in as before; the session's log line names the fact.
 - An older agent sends no header and gets the challenge as before. Home Assistant's challenge (`/v1/ha`) is not signed:
   the integration does not know the hub key.
+
+**Hybrid keys** ([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md), [ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)):
+- An agent from ADR-0223 on also sends the header `Vordr-Signature-Scheme: ed25519+ml-dsa-65`. The hub then names
+  `hybrid_signatures` in the challenge's `features`, puts its hybrid key into `hub_key` and signs in the hybrid
+  form; in that session jobs, vet answers and the manifest signature of `agent_update` are hybrid too. An agent
+  without the header gets Ed25519 as before.
+- The agent takes a hybrid `hub_key` only when it extends `hub.public_key` (its first 32 bytes are that key) and
+  the signature holds. It records the key in `state_dir/hub-signed.json` (`hub_hybrid_key`, `hybrid_since`). From
+  then on an Ed25519 signature alone from that `hub.url` is the code `not_hybrid`: close code `4003`, the log line
+  `hub_key not_hybrid`, and `hub-check` names the file. A hub put back to a version before ADR-0223 on purpose is
+  let in again by removing it. With the hybrid key in `hub.public_key`, the hybrid signature is needed from the
+  first contact.
+- The `hello` carries the agent's hybrid key to such a hub. The register replaces a registered Ed25519 key with the
+  hybrid key that extends it and keeps the approval (event `key_upgraded`), except for a rejected host. An Ed25519
+  `hello` for a host registered with its hybrid key gets `key_downgrade`.
+- `hub-check` prints whether the hub key is hybrid and the TLS key exchange (`key exchange:`). The events `hello`
+  and `agent_refused_hub_key` carry `hybrid`, `hello` also `key_exchange`
+  ([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)).
 
 ### 6.3 Commands on the host itself
 
@@ -1022,11 +1050,13 @@ binary next to itself, checks the hash, has the new file say `version`, swaps it
 
 **Rules:**
 
-- **Publishing:** A release consists of `manifest.json`, its signature `manifest.sig` (context
-  `vordr/agent-manifest/v1`, operator key) and the binaries from `./build.sh`; everything lies in `<state_dir>/agent`
+- **Publishing:** A release consists of `manifest.json`, its signatures (context `vordr/agent-manifest/v1`,
+  operator key): `manifest.sig` with the Ed25519 key for agents before ADR-0223, `manifest.hybrid.sig` with the
+  hybrid key and that key in `manifest.hybrid.key` ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)), and the binaries from `./build.sh`; everything lies in `<state_dir>/agent`
   of the hub. Signing happens outside the hub, with `vordr-release sign`
-  ([ADR-0139](../docs/adr/0139-the-release-signer-is-part-of-the-repository.md)). The operator key never lies on the hub. The hub also checks the signature
-  (`agent_update.public_key` in `hub.yaml`), only to know the valid version.
+  ([ADR-0139](../docs/adr/0139-the-release-signer-is-part-of-the-repository.md)). The operator key never lies on the hub. The hub also checks the signatures
+  (`agent_update.public_key` in `hub.yaml`, in either form), only to know the valid version; with a hybrid key
+  there, it refuses a release without the hybrid files.
 - **Job** `agent_update` carries the manifest with its signature and a one-time token. With the token the agent downloads
   its binary over `https://<hub>/v1/agent/<file>`; the token is valid for 15 minutes.
 - **For a new host** ([ADR-0167](../docs/adr/0167-home-assistant-gets-one-time-downloads-of-the-signed-agent-release.md)):
@@ -2001,7 +2031,8 @@ entry in `install.allowed_scopes`, Vördr only reports and pulls, starts or chan
     up.
   - The backup check before installing applies at the time of the command.
   Results are fixed codes (`ok`, `unknown_node`, `fingerprint_mismatch`, `not_connected`, `not_approved`,
-  `verb_unsupported_by_agent`, `timeout`, …). `vordr-hub key` shows the public hub key for `agent.yaml`.
+  `verb_unsupported_by_agent`, `timeout`, …). `vordr-hub key` shows the public hub key for `agent.yaml`,
+  the hybrid key and the Ed25519 key; either may stand there (6.2).
 - Browser connections (with an `Origin` header) are rejected. At most `max_pending` hosts wait for approval; a known
   host with a different key is rejected until it is removed with `forget`. The register keeps the fields of a hello,
   a report, an inventory and a job status only within their bounds (6.2).

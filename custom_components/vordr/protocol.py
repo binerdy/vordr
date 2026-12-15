@@ -12,6 +12,8 @@ from typing import Any, Final
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from .hybrid import PrivateKey
+
 PROTOCOL: Final = 2  # 2: codes and limits instead of German texts (H5)
 ROLE: Final = "ha"
 PATH: Final = "/v1/ha"
@@ -49,6 +51,9 @@ FEATURE_APPROVE_HOST: Final = "approve_host"
 T_HOLD_RELEASE: Final = "hold_release"
 T_HOLD_RELEASE_RESULT: Final = "hold_release_result"
 FEATURE_HOLD_RELEASE: Final = "hold_release"
+# A challenge that names it comes from a hub that takes hybrid signatures, Ed25519 and ML-DSA-65 (ADR-0223): the
+# hello then carries the hybrid key and its hybrid signature; to an older hub, the Ed25519 key alone.
+FEATURE_HYBRID: Final = "hybrid_signatures"
 
 # Registration states and reasons of the status message.
 STATE_PENDING: Final = "pending_approval"
@@ -58,18 +63,26 @@ REASON_PROTOCOL_MISMATCH: Final = "protocol_mismatch"
 
 
 def new_private_key() -> str:
-    """A fresh Ed25519 key, as the base64 of its 32-byte seed (what the config entry stores)."""
+    """A fresh key, as the base64 of its 32-byte seed (what the config entry stores). The Ed25519 key is the seed's;
+    the ML-DSA-65 half of the hybrid key comes from the same seed (ADR-0224), so a key stored before keeps its Ed25519
+    key and its fingerprint."""
     return base64.b64encode(Ed25519PrivateKey.generate().private_bytes_raw()).decode()
 
 
-def load_private_key(seed_b64: str) -> Ed25519PrivateKey:
+def load_private_key(seed_b64: str) -> PrivateKey:
     """Load a key stored by new_private_key."""
-    return Ed25519PrivateKey.from_private_bytes(base64.b64decode(seed_b64))
+    return PrivateKey(base64.b64decode(seed_b64))
 
 
-def public_key(key: Ed25519PrivateKey) -> bytes:
-    """The raw 32-byte public key."""
-    return key.public_key().public_bytes_raw()
+def speaks_hybrid(features: frozenset[str], key: PrivateKey) -> bool:
+    """Whether a hello answers in the hybrid form: the hub's challenge names FEATURE_HYBRID and the key has a hybrid
+    form here (the cryptography library offers ML-DSA)."""
+    return FEATURE_HYBRID in features and key.hybrid is not None
+
+
+def public_key(key: PrivateKey, hybrid: bool) -> bytes:
+    """The public key a hello in that form carries: the hybrid key, or the 32-byte Ed25519 key alone."""
+    return key.hybrid if hybrid and key.hybrid is not None else key.classical
 
 
 def fingerprint(pub: bytes) -> str:
@@ -77,16 +90,18 @@ def fingerprint(pub: bytes) -> str:
     return hashlib.sha256(pub).hexdigest()
 
 
-def hello(nonce: bytes, name: str, key: Ed25519PrivateKey, version: str) -> dict[str, Any]:
-    """The signed hello answering a challenge."""
-    pub = public_key(key)
+def hello(nonce: bytes, name: str, key: PrivateKey, version: str, hybrid: bool) -> dict[str, Any]:
+    """The signed hello answering a challenge: in the hybrid form, or with the Ed25519 key alone."""
+    hybrid = hybrid and key.hybrid is not None
+    pub = public_key(key, hybrid)
     signed = HELLO_CONTEXT + nonce + b"\x00" + name.encode() + b"\x00" + pub
+    sig = key.sign(signed) if hybrid else key.sign_classical(signed)
     return {
         "t": T_HELLO,
         "role": ROLE,
         "name": name,
         "public_key": base64.b64encode(pub).decode(),
-        "signature": base64.b64encode(key.sign(signed)).decode(),
+        "signature": base64.b64encode(sig).decode(),
         "integration_version": version,
         "protocol": PROTOCOL,
     }

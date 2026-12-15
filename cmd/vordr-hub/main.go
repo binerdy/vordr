@@ -267,7 +267,10 @@ func showKey(cfg hub.Config) int {
 		fmt.Fprintf(os.Stderr, "no hub key in %s yet - the hub creates it on its first start (systemctl start vordr-hub)\n", keyPath(cfg))
 		return 2
 	}
-	fmt.Printf("public_key  %s\nfingerprint %s\n", id.PublicB64(), id.Fingerprint())
+	// The hybrid key for agent.yaml of agents from ADR-0223 on; the Ed25519 key for older ones, from which a newer agent
+	// learns the hybrid key at its first login (ADR-0225).
+	fmt.Printf("public_key  %s\nfingerprint %s\npublic_key_ed25519  %s\nfingerprint_ed25519 %s\n", id.PublicB64(),
+		id.Fingerprint(), id.ClassicalB64(), id.ClassicalFingerprint())
 	return 0
 }
 

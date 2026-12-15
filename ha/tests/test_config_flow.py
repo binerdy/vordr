@@ -76,7 +76,7 @@ async def test_wait_for_approval_then_entry(hass: HomeAssistant, fake_hub: FakeH
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_URL] == fake_hub.url
     key = p.load_private_key(result["data"]["private_key"])
-    assert p.fingerprint(p.public_key(key)) == fp
+    assert p.fingerprint(p.public_key(key, True)) == fp  # the hub names hybrid signatures
     await hass.async_block_till_done()
     await wait_until(
         lambda: (
@@ -105,7 +105,7 @@ async def test_setting_up_again_continues_the_waiting_request(
     await hass.async_block_till_done()
     await wait_until(lambda: not fake_hub.conns, describe=lambda: fake_hub.conns)
     key = hass_storage[config_flow.PENDING_KEYS_STORE]["data"][hub]["homeassistant"]
-    assert p.fingerprint(p.public_key(p.load_private_key(key))) == fp
+    assert p.fingerprint(p.public_key(p.load_private_key(key), True)) == fp
     # 2. Again, and nobody decides within the time.
     result = await start(hass, fake_hub.url, ca=fake_hub.cert_pem)
     assert result["type"] is FlowResultType.SHOW_PROGRESS

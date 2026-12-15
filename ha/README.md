@@ -186,7 +186,8 @@ What it needs:
 - this Home Assistant approved at the hub with role `admin`: `vordr-hub client-role <name> --role admin`;
 - the operator key (and its backup, if any), entered once under *Settings → Devices & services → Vördr → Configure →
   Operator keys*, as `vordr-release public-key` prints them. Home Assistant checks every release against them and
-  never takes a key from the hub;
+  never takes a key from the hub. A hybrid key takes only releases with the hybrid signature; it needs a Home
+  Assistant whose `cryptography` offers ML-DSA, which the options check;
 - on the host: SSH, `root` or a user with `sudo`, `curl` or `wget`, and the hub reachable at the address this
   integration uses;
 - optionally, for the approval in the same dialog: `ha_approves_hosts: true` in the hub's `hub.yaml`.

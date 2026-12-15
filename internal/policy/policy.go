@@ -4,7 +4,6 @@ package policy
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source/winget"
@@ -246,8 +246,11 @@ type Check struct {
 const MaxHealthChecks = 20
 
 type Hub struct {
-	URL       string `yaml:"url"`
-	PublicKey string `yaml:"public_key"` // base64 Ed25519 key; jobs without a valid signature are rejected
+	URL string `yaml:"url"`
+	// PublicKey: the hub's key in base64, hybrid (Ed25519 and ML-DSA-65, ADR-0223) or its Ed25519 key alone; jobs
+	// without a valid signature are rejected. With the Ed25519 key alone the agent learns the hybrid key at its first
+	// login to a hub from ADR-0223 on and keeps it in state_dir (ADR-0225).
+	PublicKey string `yaml:"public_key"`
 	// CAFile: PEM with the CA(s) the hub certificate must chain to, instead of the system roots (internal PKI).
 	CAFile string `yaml:"ca_file"`
 }
@@ -326,20 +329,22 @@ type Reboot struct {
 const MaxIdleCheckArgs = 16
 
 type AgentUpdate struct {
-	Enabled   bool   `yaml:"enabled"`
-	PublicKey string `yaml:"public_key"` // base64 operator key that signs agent manifests
+	Enabled bool `yaml:"enabled"`
+	// PublicKey: the base64 operator key that signs agent manifests, hybrid or its Ed25519 key alone (as with
+	// hub.public_key; ADR-0223, ADR-0225).
+	PublicKey string `yaml:"public_key"`
 	// BackupPublicKey: a second operator key whose private half lies offline. If the first is lost or compromised,
 	// releases signed with this one still reach every host - no visit to each machine to change agent.yaml.
 	BackupPublicKey string `yaml:"backup_public_key"`
 }
 
-// Keys returns the operator keys that may sign a release: the key, then its backup if set. Invalid ones are left
-// out (check-config reports them).
-func (a AgentUpdate) Keys() []ed25519.PublicKey {
-	var out []ed25519.PublicKey
+// Keys returns the operator keys that may sign a release, raw, each hybrid or Ed25519 alone: the key, then its backup
+// if set. Invalid ones are left out (check-config reports them).
+func (a AgentUpdate) Keys() [][]byte {
+	var out [][]byte
 	for _, k := range []string{a.PublicKey, a.BackupPublicKey} {
-		if raw, err := base64.StdEncoding.DecodeString(k); err == nil && len(raw) == ed25519.PublicKeySize {
-			out = append(out, ed25519.PublicKey(raw))
+		if raw := decodeKey(k); raw != nil {
+			out = append(out, raw)
 		}
 	}
 	return out
@@ -479,7 +484,8 @@ func (c *Config) Validate() []Issue {
 			add("hub.url", "must be a wss:// URL")
 		}
 		if !validKey(c.Hub.PublicKey) {
-			add("hub.public_key", "missing or not a base64 Ed25519 public key - every job would be rejected")
+			add("hub.public_key", "missing or not a base64 public key, hybrid or Ed25519 (vordr-hub key prints both) "+
+				"- every job would be rejected")
 		}
 	}
 	if c.Hub.CAFile != "" {
@@ -639,10 +645,12 @@ func (c *Config) Validate() []Issue {
 	}
 
 	if c.AgentUpdate.Enabled && !validKey(c.AgentUpdate.PublicKey) {
-		add("agent_update.public_key", "missing or not a base64 Ed25519 public key")
+		add("agent_update.public_key", "missing or not a base64 public key, hybrid or Ed25519 "+
+			"(vordr-release public-key prints it)")
 	}
-	if b := c.AgentUpdate.BackupPublicKey; b != "" && (!validKey(b) || b == c.AgentUpdate.PublicKey) {
-		add("agent_update.backup_public_key", "not a base64 Ed25519 public key, or the same as public_key")
+	if b := c.AgentUpdate.BackupPublicKey; b != "" && (!validKey(b) || sameHolder(b, c.AgentUpdate.PublicKey)) {
+		add("agent_update.backup_public_key", "not a base64 public key, hybrid or Ed25519, or the same key as "+
+			"public_key")
 	}
 
 	if d := c.Packages.MinAgeDays; d < 1 || d > MaxMinAgeDays {
@@ -868,19 +876,27 @@ func (h Check) String() string {
 	return "http " + h.HTTP
 }
 
-func validKey(b64 string) bool {
+// decodeKey reads a base64 key in either form Vördr takes: hybrid or Ed25519 alone (internal/hybrid). nil for
+// anything else.
+func decodeKey(b64 string) []byte {
 	raw, err := base64.StdEncoding.DecodeString(b64)
-	return err == nil && len(raw) == ed25519.PublicKeySize
-}
-
-// HubKey returns the pinned hub key, or nil if none is configured (then every job is rejected).
-func (c *Config) HubKey() ed25519.PublicKey {
-	raw, err := base64.StdEncoding.DecodeString(c.Hub.PublicKey)
-	if err != nil || len(raw) != ed25519.PublicKeySize {
+	if err != nil || !hybrid.IsKey(raw) {
 		return nil
 	}
-	return ed25519.PublicKey(raw)
+	return raw
 }
+
+func validKey(b64 string) bool { return decodeKey(b64) != nil }
+
+// sameHolder reports whether two valid keys are the same operator's: equal Ed25519 parts, whichever form each has.
+func sameHolder(a, b string) bool {
+	ka, kb := decodeKey(a), decodeKey(b)
+	return ka != nil && kb != nil && bytes.Equal(hybrid.Classical(ka), hybrid.Classical(kb))
+}
+
+// HubKey returns the pinned hub key, raw - hybrid or Ed25519 alone - or nil if none is configured (then every job is
+// rejected).
+func (c *Config) HubKey() []byte { return decodeKey(c.Hub.PublicKey) }
 
 // Window is a weekly time window in the host's local time. If start is after end, the window runs past midnight
 // and belongs to the day it starts on.

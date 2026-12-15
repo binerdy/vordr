@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/runner"
@@ -42,7 +42,7 @@ const confirmWindow = 10 * time.Minute
 type SelfUpdate struct {
 	Exe      string                                                           // the running binary, symlinks resolved
 	Config   string                                                           // agent.yaml, for the new binary's check-config
-	Keys     []ed25519.PublicKey                                              // the operator key, then its backup if set
+	Keys     [][]byte                                                         // the operator key, then its backup if set
 	Run      runner.Runner                                                    // smoke test of the new binary
 	Download func(ctx context.Context, url string, max int64) ([]byte, error) // from the hub, with the tunnel's TLS
 	Guard    func(ctx context.Context, job string) error                      // starts the update guard from Exe, before the swap
@@ -63,7 +63,7 @@ func NewSelfUpdate(cfg policy.Config, cfgPath string) (*SelfUpdate, string) {
 	}
 	keys := cfg.AgentUpdate.Keys()
 	if len(keys) == 0 {
-		return nil, "agent_update.public_key is not an Ed25519 key"
+		return nil, "agent_update.public_key is not a public key, hybrid or Ed25519"
 	}
 	exe, err := os.Executable()
 	if err == nil {
@@ -154,11 +154,26 @@ func (c *Client) agentUpdate(j protocol.Job, send func(any) error) {
 		answer(wire.JobStatus{Code: protocol.CodeRejectedUnsupported})
 		return
 	}
-	m, ok := protocol.VerifyManifestWith(j.Manifest, j.ManifestSig, u.Keys)
+	// The operator keys of agent.yaml, with the hybrid keys this agent learned for them (ADR-0225): once a release
+	// proved one, a release signed with the Ed25519 half alone is refused.
+	m, key, learned, ok := protocol.VerifyRelease(j.Manifest, j.ManifestSig, j.ManifestKey,
+		operatorKeys(c.Cfg.StateDir, u.Keys))
 	if !ok {
 		// Signed by the hub, but not by the operator: worth seeing (design 7.3, rejected_invalid_job).
 		answer(wire.JobStatus{Code: protocol.CodeRejectedInvalidJob, Reason: protocol.InvalidBadManifest})
 		return
+	}
+	if learned != nil {
+		// Kept whatever happens to this update: the operator signed a release with it. Not kept: the next hybrid
+		// release teaches it again.
+		if err := rememberOperatorKey(c.Cfg.StateDir, key.Pinned, learned, c.Now()); err != nil {
+			c.Log.Printf("job %s agent_update: the release is signed with the operator's hybrid key, but %s could not "+
+				"be written: %v", j.ID, operatorKeysPath(c.Cfg.StateDir), err)
+		} else {
+			c.Log.Printf("job %s agent_update: the operator signs releases with its hybrid key (fingerprint %s); kept "+
+				"in %s, from now on every release must be signed with it", j.ID, hybrid.Fingerprint(learned),
+				operatorKeysPath(c.Cfg.StateDir))
+		}
 	}
 	if m.Version == c.Version {
 		answer(wire.JobStatus{Code: protocol.CodeOK, Detail: "already running " + m.Version})

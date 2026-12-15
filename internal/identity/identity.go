@@ -1,26 +1,27 @@
-// Package identity holds the agent's Ed25519 key pair (taken over from an earlier agent, ADR-0012). The public key is the
-// agent's identity towards the hub; the hub admits a host by its fingerprint. The private key is DPAPI-protected on
-// Windows and a 0600 file elsewhere.
+// Package identity holds the key of an agent or of the hub (taken over from an earlier agent, ADR-0012). It is stored
+// as one 32-byte seed, DPAPI-protected on Windows and a 0600 file elsewhere. From ADR-0223 on the key is hybrid: the
+// seed's Ed25519 key and the ML-DSA-65 key derived from the same seed (internal/hybrid, ADR-0224); the stored file
+// stays as it is. The hybrid public key is the identity towards a hub from ADR-0223 on, the Ed25519 key alone towards
+// an older one; the hub admits a host by the fingerprint of the key it presents.
 package identity
 
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/psewar/vordr/internal/hybrid"
 )
 
 const keyFile = "agent-identity.key"
 
 type Identity struct {
-	priv ed25519.PrivateKey
-	pub  ed25519.PublicKey
+	key *hybrid.PrivateKey
 }
 
 // LoadOrCreate reads the agent key pair from dir, or creates one if dir holds none. created tells which happened.
@@ -66,19 +67,24 @@ func load(path string) (*Identity, error) {
 	if err != nil {
 		return nil, fmt.Errorf("identity %s: %w", path, err)
 	}
-	if len(seed) != ed25519.SeedSize {
+	if len(seed) != hybrid.SeedSize {
 		return nil, fmt.Errorf("identity %s: invalid length %d", path, len(seed))
 	}
-	priv := ed25519.NewKeyFromSeed(seed)
-	return &Identity{priv: priv, pub: priv.Public().(ed25519.PublicKey)}, nil
+	key, err := hybrid.NewPrivateKey(seed)
+	if err != nil {
+		return nil, fmt.Errorf("identity %s: %w", path, err)
+	}
+	return &Identity{key: key}, nil
 }
 
 func create(path string) (*Identity, error) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	seed := make([]byte, hybrid.SeedSize)
+	_, _ = rand.Read(seed) // since Go 1.24 it never returns an error: it ends the program instead
+	key, err := hybrid.NewPrivateKey(seed)
 	if err != nil {
 		return nil, err
 	}
-	blob, err := protect(priv.Seed())
+	blob, err := protect(seed)
 	if err != nil {
 		return nil, err
 	}
@@ -94,20 +100,32 @@ func create(path string) (*Identity, error) {
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	return &Identity{priv: priv, pub: pub}, nil
+	return &Identity{key: key}, nil
 }
 
-// Fingerprint is the SHA-256 of the raw public key, hex - what the hub shows for approval.
-func (i *Identity) Fingerprint() string { return Fingerprint(i.pub) }
+// Fingerprint is the SHA-256 of the hybrid public key, hex - what a hub from ADR-0223 on shows for approval.
+func (i *Identity) Fingerprint() string { return Fingerprint(i.key.Public()) }
 
-// Fingerprint of any raw public key, the same way.
-func Fingerprint(pub []byte) string {
-	sum := sha256.Sum256(pub)
-	return hex.EncodeToString(sum[:])
-}
+// ClassicalFingerprint is the SHA-256 of the Ed25519 key alone - what a hub before ADR-0223 shows.
+func (i *Identity) ClassicalFingerprint() string { return Fingerprint(i.key.Classical()) }
 
-func (i *Identity) Public() ed25519.PublicKey { return i.pub }
+// Fingerprint of any raw public key, Ed25519 alone or hybrid, the same way.
+func Fingerprint(pub []byte) string { return hybrid.Fingerprint(pub) }
 
-func (i *Identity) PublicB64() string { return base64.StdEncoding.EncodeToString(i.pub) }
+// Public is the hybrid public key (internal/hybrid).
+func (i *Identity) Public() []byte { return i.key.Public() }
 
-func (i *Identity) Sign(msg []byte) []byte { return ed25519.Sign(i.priv, msg) }
+// Classical is the Ed25519 public key alone: what peers before ADR-0223 know, and what agent.yaml may still pin.
+func (i *Identity) Classical() ed25519.PublicKey { return i.key.Classical() }
+
+// PublicB64 is the hybrid public key in standard base64, as agent.yaml and hub.yaml take it from ADR-0223 on.
+func (i *Identity) PublicB64() string { return base64.StdEncoding.EncodeToString(i.key.Public()) }
+
+// ClassicalB64 is the Ed25519 public key alone in standard base64, for agents before ADR-0223.
+func (i *Identity) ClassicalB64() string { return base64.StdEncoding.EncodeToString(i.key.Classical()) }
+
+// Sign makes the hybrid signature of msg (internal/hybrid).
+func (i *Identity) Sign(msg []byte) []byte { return i.key.Sign(msg) }
+
+// SignClassical makes the Ed25519 signature of msg alone, for a peer before ADR-0223.
+func (i *Identity) SignClassical(msg []byte) []byte { return i.key.SignClassical(msg) }

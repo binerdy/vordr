@@ -86,7 +86,7 @@ Nicht-Ziele ([ADR-0013](../docs/adr/0013-scope-limits.md)):
 │ vordr-agent (Go, statische Binary)   │
 │  ├─ Quellen: apt | winupdate | …     │
 │  ├─ lokale Richtlinie (agent.yaml)   │
-│  └─ Ed25519-Identität                │
+│  └─ hybride Identität                │
 └──────────────────┬───────────────────┘
                    │ nur ausgehend: WebSocket über TLS
                    ▼
@@ -109,8 +109,8 @@ Betreiber-Schlüssel: signiert die Agent-Manifeste, nie auf der Leitstelle
 
 Verbindungen:
 
-- **Agent → Hub:** nur ausgehend, WebSocket über TLS (`/v1/tunnel`), Anmeldung per Ed25519-Challenge, die der Hub mit
-  seinem Schlüssel signiert (6.2). Auf den Hosts ist kein Port offen, Reconnect mit Backoff 1–30 s.
+- **Agent → Hub:** nur ausgehend, WebSocket über TLS (`/v1/tunnel`), Anmeldung per Challenge, die der Hub mit seinem
+  Schlüssel signiert (6.2). Auf den Hosts ist kein Port offen, Reconnect mit Backoff 1–30 s.
 - **Home Assistant → Hub:** die Integration verbindet sich als freigegebener Client über `/v1/ha`, auf demselben Port
   und mit demselben Zertifikat ([ha-integration.de.md](ha-integration.de.md),
   [ADR-0023](../docs/adr/0023-own-ha-integration.md)). Die Leitstelle braucht keinen Weg zu HA.
@@ -121,9 +121,9 @@ Verbindungen:
 
 | Schlüssel | Liegt | Wofür | Wer ihn stiehlt, kann |
 |---|---|---|---|
-| Agent-Identität (Ed25519) | jeder Host; Linux als Datei mit 0600, Windows DPAPI-geschützt | Anmeldung am Hub | sich als dieser Host ausgeben und dessen Zustand fälschen |
-| Hub-Schlüssel (Ed25519) | Hub | signiert jeden Auftrag und seine Challenge an jeden Agenten; jeder Agent hat den öffentlichen Schlüssel fest in seiner Konfiguration | erlaubte Aufträge innerhalb der lokalen Richtlinien auslösen, mit Grund auch ausserhalb des Fensters |
-| Betreiber-Schlüssel (Ed25519) | beim Betreiber, nur für ihn lesbar; nie auf dem Hub. Der Ersatzschlüssel liegt getrennt davon (10.4) | signiert das Manifest der Agent-Binaries | Code auf alle Agenten bringen – darum nie auf dem Hub, dazu ein Ersatzschlüssel (10.4) |
+| Agent-Identität (hybrid: Ed25519 und ML-DSA-65) | jeder Host; Linux als Datei mit 0600, Windows DPAPI-geschützt | Anmeldung am Hub | sich als dieser Host ausgeben und dessen Zustand fälschen |
+| Hub-Schlüssel (hybrid) | Hub | signiert jeden Auftrag und seine Challenge an jeden Agenten; jeder Agent hat den öffentlichen Schlüssel fest in seiner Konfiguration | erlaubte Aufträge innerhalb der lokalen Richtlinien auslösen, mit Grund auch ausserhalb des Fensters |
+| Betreiber-Schlüssel (hybrid) | beim Betreiber, nur für ihn lesbar; nie auf dem Hub. Der Ersatzschlüssel liegt getrennt davon (10.4) | signiert das Manifest der Agent-Binaries | Code auf alle Agenten bringen – darum nie auf dem Hub, dazu ein Ersatzschlüssel (10.4) |
 | Code-Signing-Zertifikat (Authenticode) | keins ([ADR-0084](../docs/adr/0084-windows-self-update-without-code-signing.md)) | erst nötig, falls Smart App Control den Tausch der Windows-Binary blockt | nichts über die Manifest-Signatur hinaus |
 
 **Warum Aufträge signiert werden, obwohl der Tunnel authentifiziert ist:** Im Vorbild-Projekt weist sich nur der Agent aus.
@@ -141,7 +141,17 @@ einmal signieren sehen, lehnt er auch eine unsignierte Challenge von derselben `
 Aufträge ersetzt das nicht: Solange es ältere Hubs gibt, geht eine unsignierte Challenge beim allerersten Kontakt
 durch.
 
-TLS sichert die Vertraulichkeit. Das Vertrauen in Aufträge und Binaries hängt an den Signaturen
+**Warum die Schlüssel hybrid sind:** Jeder Schlüssel oben ist ein Seed mit zwei Hälften: Ed25519, das ein
+Quantencomputer brechen würde, und ML-DSA-65, das er nicht bricht. Eine Signatur gilt nur, wenn beide Hälften gelten; eine Fälschung muss also
+beide brechen ([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md)). Die ML-DSA-Hälfte kommt aus demselben Seed: Schlüsseldateien bleiben, wie sie
+sind, und ebenso die Fingerprints der Ed25519-Schlüssel ([ADR-0224](../docs/adr/0224-the-ml-dsa-key-is-derived-from-the-existing-seed.md)). Bestehende Pins und Freigaben
+ziehen von selbst um: Ein Agent lernt den hybriden Schlüssel der Leitstelle und des Betreibers, sobald er ihn
+zum ersten Mal beweist, das Register der Leitstelle übernimmt den hybriden Schlüssel eines bekannten Hosts oder
+Clients, und danach wird Ed25519 allein abgelehnt ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md), 6.2).
+
+TLS sichert die Vertraulichkeit. Zwischen Agent und Leitstelle ist sein Schlüsselaustausch gegen Quantencomputer
+gesichert (X25519MLKEM768), ein Mitschnitt lässt sich also auch später nicht lesen; die Leitstelle schreibt den Austausch jeder
+Verbindung ins Log ([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)). Das Vertrauen in Aufträge und Binaries hängt an den Signaturen
 ([ADR-0032](../docs/adr/0032-self-update-signed-by-operator.md), [ADR-0035](../docs/adr/0035-backup-operator-key.md)).
 
 ## 5. Bedrohungsmodell
@@ -198,7 +208,7 @@ entfernen, beliebige Dienste neu starten.
 | `system_inventory` | das Sicherheitsinventar eines Windows-Hosts – .NET-Runtimes und ihre Nutzung, OpenSSL-Bibliotheken, die Deinstallationsliste, die Pakete von winget ([security-findings.de.md](security-findings.de.md) 6) – nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `system_inventory` nennt |
 
 Der Hub antwortet auf `hello` mit `status` (`pending_approval`, `approved` oder `rejected` mit Grund `bad_hello`,
-`key_mismatch`, `too_many_pending`, `rejected`) und schickt `status` erneut, sobald sich der Zustand ändert. Aufträge
+`key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) und schickt `status` erneut, sobald sich der Zustand ändert. Aufträge
 schickt er nur an freigegebene Hosts und nur mit Verben, die der Agent im `hello` genannt hat.
 
 **Merkmale der Leitstelle** (seit Leitstelle 0.18.0): Jeder `status` trägt `features`, die Nachrichtenarten, die diese
@@ -313,6 +323,26 @@ Betriebsregel „Leitstelle vor Agent“ bleibt trotzdem.
   `unsigned` meldet sich der Agent an wie bisher; die Logzeile der Sitzung nennt den Fakt.
 - Ein älterer Agent schickt keinen Header und bekommt die Challenge wie bisher. Die Challenge für Home Assistant
   (`/v1/ha`) ist nicht signiert: Die Integration kennt den Hub-Schlüssel nicht.
+
+**Hybride Schlüssel** ([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md), [ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)):
+- Ein Agent ab ADR-0223 schickt zusätzlich den Header `Vordr-Signature-Scheme: ed25519+ml-dsa-65`. Die Leitstelle
+  nennt dann `hybrid_signatures` in den `features` der Challenge, setzt ihren hybriden Schlüssel in `hub_key` und
+  signiert in der hybriden Form; in dieser Sitzung sind auch Aufträge, Vet-Antworten und die Manifest-Signatur von
+  `agent_update` hybrid. Ein Agent ohne den Header bekommt Ed25519 wie bisher.
+- Der Agent nimmt einen hybriden `hub_key` nur, wenn er `hub.public_key` erweitert (seine ersten 32 Bytes sind
+  dieser Schlüssel) und die Signatur gilt. Er hält den Schlüssel in `state_dir/hub-signed.json` fest
+  (`hub_hybrid_key`, `hybrid_since`). Danach ist eine Ed25519-Signatur allein von dieser `hub.url` der Code
+  `not_hybrid`: Close-Code `4003`, die Logzeile `hub_key not_hybrid`, und `hub-check` nennt die Datei. Eine
+  Leitstelle, die bewusst auf eine Version vor ADR-0223 zurückgesetzt wurde, lässt man durch Löschen der Datei
+  wieder herein. Steht der hybride Schlüssel in `hub.public_key`, braucht es die hybride Signatur vom ersten
+  Kontakt an.
+- Das `hello` trägt den hybriden Schlüssel des Agenten zu einer solchen Leitstelle. Das Register ersetzt einen
+  registrierten Ed25519-Schlüssel durch den hybriden, der ihn erweitert, und behält die Freigabe (Ereignis
+  `key_upgraded`), ausser bei einem abgelehnten Host. Ein Ed25519-`hello` für einen Host, der mit seinem hybriden
+  Schlüssel registriert ist, bekommt `key_downgrade`.
+- `hub-check` zeigt, ob der Hub-Schlüssel hybrid ist, und den TLS-Schlüsselaustausch (`key exchange:`). Die
+  Ereignisse `hello` und `agent_refused_hub_key` tragen `hybrid`, `hello` auch `key_exchange`
+  ([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)).
 
 ### 6.3 Befehle am Host selbst
 
@@ -1067,11 +1097,14 @@ startet neu (systemd `Restart=always` bzw. Windows-Dienst). Rollout in denselben
 
 **Festlegungen:**
 
-- **Veröffentlichen:** Ein Release besteht aus `manifest.json`, seiner Signatur `manifest.sig` (Kontext
-  `vordr/agent-manifest/v1`, Betreiber-Schlüssel) und den Binaries aus `./build.sh`; alles liegt in `<state_dir>/agent`
+- **Veröffentlichen:** Ein Release besteht aus `manifest.json`, seinen Signaturen (Kontext
+  `vordr/agent-manifest/v1`, Betreiber-Schlüssel): `manifest.sig` mit dem Ed25519-Schlüssel für Agenten vor
+  ADR-0223, `manifest.hybrid.sig` mit dem hybriden Schlüssel und dieser Schlüssel in `manifest.hybrid.key`
+  ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)), und den Binaries aus `./build.sh`; alles liegt in `<state_dir>/agent`
   der Leitstelle. Signiert wird ausserhalb der Leitstelle, mit `vordr-release sign`
-  ([ADR-0139](../docs/adr/0139-the-release-signer-is-part-of-the-repository.md)). Der Betreiber-Schlüssel liegt nie auf der Leitstelle. Die Leitstelle prüft die Signatur ebenfalls
-  (`agent_update.public_key` in `hub.yaml`), nur um die gültige Version zu kennen.
+  ([ADR-0139](../docs/adr/0139-the-release-signer-is-part-of-the-repository.md)). Der Betreiber-Schlüssel liegt nie auf der Leitstelle. Die Leitstelle prüft die Signaturen ebenfalls
+  (`agent_update.public_key` in `hub.yaml`, in beiden Formen), nur um die gültige Version zu kennen; mit
+  einem hybriden Schlüssel dort lehnt sie ein Release ohne die hybriden Dateien ab.
 - **Auftrag** `agent_update` trägt das Manifest samt Signatur und ein Einmal-Token. Mit dem Token lädt der Agent seine
   Binary über `https://<leitstelle>/v1/agent/<datei>`; das Token gilt 15 Minuten.
 - **Für einen neuen Host** ([ADR-0167](../docs/adr/0167-home-assistant-gets-one-time-downloads-of-the-signed-agent-release.md)):
@@ -2073,7 +2106,7 @@ Aktualisieren von Compose-Diensten auf den Neubau ihres Tags per Knopf
   - Die Backup-Prüfung vor dem Installieren gilt zum Zeitpunkt des Befehls.
   Ergebnisse als feste Codes (`ok`, `unknown_node`, `fingerprint_mismatch`, `not_connected`, `not_approved`,
   `verb_unsupported_by_agent`, `timeout`, …). `vordr-hub key` zeigt den öffentlichen Hub-Schlüssel für
-  `agent.yaml`.
+  `agent.yaml`, den hybriden und den Ed25519-Schlüssel; dort darf jeder der beiden stehen (6.2).
 - Browser-Verbindungen (mit `Origin`-Kopfzeile) werden abgewiesen. Höchstens `max_pending` Hosts warten auf Freigabe;
   ein bekannter Host mit anderem Schlüssel wird abgewiesen, bis er mit `forget` entfernt ist. Das Register behält die
   Felder eines Hello, eines Berichts, eines Inventars und eines Auftragsstatus nur innerhalb ihrer Grenzen (6.2).

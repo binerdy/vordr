@@ -1,10 +1,11 @@
 package hub
 
 import (
-	"crypto/ed25519"
+	"bytes"
 	"regexp"
 
 	"github.com/psewar/vordr/internal/facts"
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -60,17 +61,45 @@ var (
 	zonePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._+/-]*$`)
 )
 
-// helloIdentityHolds: the hello names a valid node and a key, and proves the key over this connection's challenge.
+// helloIdentityHolds: the hello names a valid node and a key, and proves the key over this connection's challenge. The
+// key is hybrid (ADR-0223) or, from an agent before it or with a hub that did not offer hybrid signatures, Ed25519
+// alone; the signature must be of the key's form (hybrid.Verify).
 func helloIdentityHolds(h wire.Hello, nonce []byte) bool {
-	return nodePattern.MatchString(h.Node) && len(h.PublicKey) == ed25519.PublicKeySize &&
-		ed25519.Verify(h.PublicKey, wire.HelloSigned(nonce, h.Node, h.PublicKey), h.Signature)
+	return nodePattern.MatchString(h.Node) && hybrid.IsKey(h.PublicKey) &&
+		hybrid.Verify(h.PublicKey, wire.HelloSigned(nonce, h.Node, h.PublicKey), h.Signature)
 }
 
 // haHelloIdentityHolds: the hello of a Home Assistant client (ADR-0195) has the role ha, names a valid client and a key,
-// and proves the key over this connection's challenge. Out of bounds, the hub refuses it with bad_hello.
+// and proves the key over this connection's challenge, as helloIdentityHolds. Out of bounds, the hub refuses it with
+// bad_hello.
 func haHelloIdentityHolds(h wire.HAHello, nonce []byte) bool {
-	return h.Role == wire.RoleHA && nodePattern.MatchString(h.Name) && len(h.PublicKey) == ed25519.PublicKeySize &&
-		ed25519.Verify(h.PublicKey, wire.HAHelloSigned(nonce, h.Name, h.PublicKey), h.Signature)
+	return h.Role == wire.RoleHA && nodePattern.MatchString(h.Name) && hybrid.IsKey(h.PublicKey) &&
+		hybrid.Verify(h.PublicKey, wire.HAHelloSigned(nonce, h.Name, h.PublicKey), h.Signature)
+}
+
+// keyChange is how the key a hello proves relates to the key registered for its name (ADR-0225).
+type keyChange int
+
+const (
+	keySame      keyChange = iota
+	keyUpgrade             // the hybrid key whose Ed25519 part is the registered key: taken, it replaces it
+	keyDowngrade           // the Ed25519 part alone of the registered hybrid key: refused as key_downgrade
+	keyOther               // any other key: refused as key_mismatch
+)
+
+// compareKeys compares a registered key with the one a hello proved. An upgrade is safe to take: the hello's hybrid
+// signature holds, and its Ed25519 half - by the key the operator approved - signs the hash of the whole hybrid key,
+// so nobody but the holder of the registered key can put an ML-DSA key next to it.
+func compareKeys(registered, offered []byte) keyChange {
+	switch {
+	case bytes.Equal(registered, offered):
+		return keySame
+	case hybrid.Extends(offered, registered):
+		return keyUpgrade
+	case hybrid.Extends(registered, offered):
+		return keyDowngrade
+	}
+	return keyOther
 }
 
 // boundHAHello drops each field of a Home Assistant client's hello whose identity holds that is out of its bound, and

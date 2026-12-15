@@ -37,8 +37,14 @@ type ProbeResult struct {
 	Detail    string     `json:"detail,omitempty"`
 	Addresses []string   `json:"addresses,omitempty"`
 	Chain     []string   `json:"chain,omitempty"` // subjects of the verified chain, leaf first
+	// KeyExchange: the TLS key exchange the handshake settled on, as Go names it (X25519MLKEM768 and the like).
+	// PostQuantum says whether it is one of the hybrid post-quantum ones (ADR-0226).
+	KeyExchange string `json:"key_exchange,omitempty"`
+	PostQuantum bool   `json:"post_quantum,omitempty"`
 	// HubKey: what the challenge says about hub.public_key, once the challenge stage passed (ADR-0170).
 	HubKey wire.HubKeyCheck `json:"hub_key,omitempty"`
+	// HubKeyHybrid: the challenge was signed with the hub's hybrid key (ADR-0223), not with Ed25519 alone.
+	HubKeyHybrid bool `json:"hub_key_hybrid,omitempty"`
 }
 
 // Probe checks whether this host can reach its hub, stage by stage, without logging in. The last stage checks
@@ -80,7 +86,9 @@ func Probe(ctx context.Context, cfg policy.Config) ProbeResult {
 		conn.Close()
 		return fail(StageTLS, err)
 	}
-	if chains := tc.ConnectionState().VerifiedChains; len(chains) > 0 {
+	state := tc.ConnectionState()
+	r.KeyExchange, r.PostQuantum = state.CurveID.String(), wire.PostQuantumKeyExchange(state.CurveID)
+	if chains := state.VerifiedChains; len(chains) > 0 {
 		for _, c := range chains[0] {
 			r.Chain = append(r.Chain, c.Subject.String())
 		}
@@ -102,12 +110,18 @@ func Probe(ctx context.Context, cfg policy.Config) ProbeResult {
 	}
 	// What state_dir remembers counts here as at login, so that hub-check finds a downgrade too. Read only: hub-check
 	// changes nothing, the record is written by the agent's own login.
-	rec := readHubSigned(cfg)
-	if r.HubKey = judgeHubKey(ch.CheckHubKey(nonce, cfg.HubKey()), rec); r.HubKey.Refused() {
+	rec := readHubRecord(cfg)
+	pinned := cfg.HubKey()
+	check, proven := ch.CheckHubKey(nonce, pinned, rec.expected(pinned))
+	r.HubKey, r.HubKeyHybrid = rec.judge(check, proven), proven != nil
+	if r.HubKey.Refused() {
 		_ = c.CloseWith(r.HubKey.CloseCode()) // the hub logs the refusal, as at login
 		r.Failed = StageHubKey
-		if r.HubKey == wire.HubKeyDowngrade {
-			r.Detail = hubSignedNote(cfg, rec)
+		switch r.HubKey {
+		case wire.HubKeyDowngrade:
+			r.Detail = hubSignedNote(cfg, rec.state)
+		case wire.HubKeyNotHybrid:
+			r.Detail = hybridNote(cfg)
 		}
 		return r
 	}

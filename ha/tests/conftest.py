@@ -20,13 +20,14 @@ from aiohttp import WSMsgType, web
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.vordr import protocol as p
+from custom_components.vordr import hybrid, protocol as p
 from custom_components.vordr.const import CONF_CA_PEM, CONF_NAME, CONF_PRIVATE_KEY, CONF_URL, DOMAIN
+from custom_components.vordr.hybrid import PrivateKey
 
 from .fake_ssh_host import FakeHost
 
@@ -98,22 +99,27 @@ def host_view(node: str, **over: Any) -> dict[str, Any]:
 @dataclass
 class FakeRelease:
     """An agent release as vordr-release signs it: manifest.json, its signature, the binaries by file. served is what
-    the hub hands out for each file (another content tests the host's check), hub_key the hub's job key."""
+    the hub hands out for each file (another content tests the host's check), hub_key the hub's job key. hybrid_sig
+    and hybrid_key: manifest.hybrid.sig and manifest.hybrid.key of a release signed with a hybrid key (ADR-0225),
+    empty for one before."""
 
     version: str
     manifest: bytes
     sig: bytes
     served: dict[str, bytes]
     hub_key: bytes
+    hybrid_sig: bytes = b""
+    hybrid_key: bytes = b""
 
 
 MANIFEST_CONTEXT = b"vordr/agent-manifest/v1\x00"  # internal/protocol/manifest.go
 
 
 def make_release(
-    signer: Ed25519PrivateKey, binaries: dict[tuple[str, str], bytes], version: str = "1.4.0"
+    signer: Ed25519PrivateKey | PrivateKey, binaries: dict[tuple[str, str], bytes], version: str = "1.4.0"
 ) -> FakeRelease:
-    """A release signed by signer, one binary per platform, named as build.sh names them."""
+    """A release signed by signer, one binary per platform, named as build.sh names them. A hybrid key signs as
+    vordr-release sign does: the Ed25519 signature and the hybrid one with its key."""
     entries = [
         {
             "os": os_name,
@@ -125,12 +131,20 @@ def make_release(
         for (os_name, arch), data in binaries.items()
     ]
     manifest = json.dumps({"version": version, "issued": "2030-01-01T00:00:00Z", "binaries": entries}).encode()
+    signed = MANIFEST_CONTEXT + manifest
+    hybrid_sig, hybrid_key = b"", b""
+    if isinstance(signer, PrivateKey):
+        sig, hybrid_sig, hybrid_key = signer.sign_classical(signed), signer.sign(signed), signer.hybrid or b""
+    else:
+        sig = signer.sign(signed)
     return FakeRelease(
         version=version,
         manifest=manifest,
-        sig=signer.sign(MANIFEST_CONTEXT + manifest),
+        sig=sig,
         served={e["file"]: binaries[(e["os"], e["arch"])] for e in entries},
         hub_key=Ed25519PrivateKey.generate().public_key().public_bytes_raw(),
+        hybrid_sig=hybrid_sig,
+        hybrid_key=hybrid_key,
     )
 
 
@@ -144,6 +158,9 @@ class FakeHub:
         self.clients: dict[str, dict[str, str]] = {}  # name -> {"fp", "state"}
         self.auto_approve = False
         self.protocol = p.PROTOCOL
+        # A hub from ADR-0223 on names hybrid signatures in its challenge; False: a hub before.
+        self.hybrid = True
+        self.client_keys: dict[str, bytes] = {}  # name -> the public key the register holds
         self.hub: dict[str, Any] = {
             "version": "test",
             "protocol": p.PROTOCOL,
@@ -270,14 +287,17 @@ class FakeHub:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         nonce = os.urandom(p.NONCE_SIZE)
-        await ws.send_json({"t": "challenge", "nonce": base64.b64encode(nonce).decode()})
+        challenge: dict[str, Any] = {"t": "challenge", "nonce": base64.b64encode(nonce).decode()}
+        if self.hybrid:
+            challenge["features"] = [p.FEATURE_HYBRID]
+        await ws.send_json(challenge)
         hello = await ws.receive_json(timeout=5)
         pub = base64.b64decode(hello["public_key"])
         name = hello["name"]
         signed = p.HELLO_CONTEXT + nonce + b"\x00" + name.encode() + b"\x00" + pub
-        try:
-            Ed25519PublicKey.from_public_bytes(pub).verify(base64.b64decode(hello["signature"]), signed)
-        except Exception:
+        # As internal/hub: the signature in the form of the key; a hub before ADR-0223 knows Ed25519 alone.
+        known_form = self.hybrid or len(pub) == hybrid.CLASSICAL_KEY_SIZE
+        if not known_form or not hybrid.verify(pub, signed, base64.b64decode(hello["signature"])):
             await ws.send_json({"t": "status", "state": "rejected", "reason": "bad_hello"})
             await ws.close()
             return ws
@@ -290,10 +310,22 @@ class FakeHub:
         client = self.clients.setdefault(
             name, {"fp": fp, "state": "approved" if self.auto_approve else "pending_approval"}
         )
+        if client["fp"] == fp:
+            self.client_keys[name] = pub
+        known = self.client_keys.get(name, b"")
         if client["fp"] != fp:
-            await ws.send_json({"t": "status", "state": "rejected", "reason": "key_mismatch"})
-            await ws.close()
-            return ws
+            # As internal/hub compareKeys (ADR-0225): the hybrid key of a registered Ed25519 key replaces it, unless
+            # the client is rejected; the Ed25519 half of a registered hybrid key is a downgrade.
+            upgrade = len(pub) == hybrid.PUBLIC_KEY_SIZE and known == pub[:32]
+            if upgrade and client["state"] != "rejected":
+                client["fp"], self.client_keys[name] = fp, pub
+            elif not upgrade:
+                reason = (
+                    "key_downgrade" if len(known) == hybrid.PUBLIC_KEY_SIZE and known[:32] == pub else "key_mismatch"
+                )
+                await ws.send_json({"t": "status", "state": "rejected", "reason": reason})
+                await ws.close()
+                return ws
         await ws.send_json({"t": "status", "state": client["state"], "fingerprint": fp, "features": self.features})
         if client["state"] == "rejected":
             await ws.close()
@@ -351,12 +383,21 @@ class FakeHub:
                 self.tokens[token] = {"file": b["file"], "used": False}
                 downloads.append({"file": b["file"], "path": f"/v1/agent-download/{b['file']}?token={token}"})
         expires = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=15)
+        hybrid_files = (
+            {
+                "manifest_hybrid_sig": base64.b64encode(r.hybrid_sig).decode(),
+                "manifest_hybrid_key": base64.b64encode(r.hybrid_key).decode(),
+            }
+            if r.hybrid_sig
+            else {}
+        )
         return {
             **answer,
             "code": "ok",
             "version": r.version,
             "manifest": base64.b64encode(r.manifest).decode(),
             "manifest_sig": base64.b64encode(r.sig).decode(),
+            **hybrid_files,
             "hub_key": base64.b64encode(r.hub_key).decode(),
             "expires_at": expires.isoformat().replace("+00:00", "Z"),
             "downloads": downloads,

@@ -7,7 +7,7 @@ node: example-host                  # default: hostname (lowercase)
 # The hub section is needed for "vordr-agent run". Without public_key every job is rejected.
 # hub:
 #   url: wss://vordr-hub.example:8443/v1/tunnel
-#   public_key: "<base64 Ed25519 public key of the hub, from: vordr-hub key>"
+#   public_key: "<base64 public key of the hub, hybrid or Ed25519, from: vordr-hub key>"
 #   ca_file: /etc/vordr/hub-ca.pem    # optional: trust only these CAs instead of the system roots
 
 install:
@@ -33,7 +33,7 @@ reboot:
 
 # agent_update:
 #   enabled: true
-#   public_key: "<base64 Ed25519 public key of the operator>"
+#   public_key: "<base64 public key of the operator, hybrid or Ed25519, from: vordr-release public-key>"
 #   backup_public_key: "<base64>"   # optional: a second operator key, kept in an external password manager;
 #                                   # releases signed with it install too
 # The agent takes only releases (X.Y.Z) newer than its own; going back to old code means publishing it anew.

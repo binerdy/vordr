@@ -16,6 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/versions"
@@ -97,6 +98,10 @@ type session struct {
 	waiters  map[string]chan wire.JobStatus
 	// acks: the agent named its runs in the hello and takes an ack for every final status (ADR-0114).
 	acks bool
+	// hybrid: the agent asked for hybrid signatures (ADR-0223). Its challenge, jobs and vet answers are signed with the
+	// hub's hybrid key, and an agent_update carries the release's hybrid signature with the operator key that made it.
+	// An agent before ADR-0223 gets Ed25519 signatures alone, the only ones it can check.
+	hybrid bool
 	// claimed: the jobs its hello named as running or as results it holds; claimedRunning: those named as running
 	// whose result has not come yet. Both under Server.mu.
 	claimed        []string
@@ -166,7 +171,8 @@ func (s *Server) serveTunnel(w http.ResponseWriter, r *http.Request) {
 	defer s.release(conn)
 
 	agentNonce, _ := wire.AgentNonce(r.Header) // nil from an agent before ADR-0170: its challenge goes unsigned
-	sess, ok := s.login(conn, r.RemoteAddr, agentNonce)
+	sess, ok := s.login(conn, connInfo{remote: r.RemoteAddr, agentNonce: agentNonce, hybrid: wire.AsksHybrid(r.Header),
+		keyExchange: keyExchange(r)})
 	if !ok {
 		return
 	}
@@ -174,10 +180,30 @@ func (s *Server) serveTunnel(w http.ResponseWriter, r *http.Request) {
 	s.loop(sess)
 }
 
+// connInfo is what the hub knows of a tunnel connection before its first message.
+type connInfo struct {
+	remote     string
+	agentNonce []byte // nil from an agent before ADR-0170
+	hybrid     bool   // the agent asked for hybrid signatures (wire.AsksHybrid, ADR-0223)
+	// keyExchange: the TLS key exchange of the connection, as Go names it; "" without TLS (ADR-0226).
+	keyExchange string
+}
+
+// keyExchange names the TLS key exchange a request came over (ADR-0226), for the event log.
+func keyExchange(r *http.Request) string {
+	if r.TLS == nil {
+		return ""
+	}
+	return r.TLS.CurveID.String()
+}
+
 // login runs challenge and hello and answers with the registration state. Only pending and approved hosts stay.
 // For an agent that sent its own nonce the challenge carries the hub key's signature over both nonces (ADR-0170): the
-// agent checks hub.public_key with it before it sends anything about its host.
-func (s *Server) login(conn *wire.Conn, remote string, agentNonce []byte) (*session, bool) {
+// agent checks hub.public_key with it before it sends anything about its host. An agent that asked for hybrid
+// signatures gets the hybrid signature and the hub's hybrid key with it (ADR-0223, ADR-0225); an older one the Ed25519
+// signature alone.
+func (s *Server) login(conn *wire.Conn, ci connInfo) (*session, bool) {
+	remote := ci.remote
 	nonce := make([]byte, wire.NonceSize)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, false
@@ -185,8 +211,12 @@ func (s *Server) login(conn *wire.Conn, remote string, agentNonce []byte) (*sess
 	// The hello comes before the status: what it may carry beyond the base protocol is announced here (ADR-0114,
 	// ADR-0187).
 	ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureAck, wire.FeatureRebootWindow}}
-	if agentNonce != nil {
-		ch.HubSig = s.Key.Sign(wire.ChallengeSigned(nonce, agentNonce))
+	switch {
+	case ci.hybrid:
+		ch.Features = append(ch.Features, wire.FeatureHybrid)
+		ch.HubSig, ch.HubKey = s.Key.Sign(wire.ChallengeSigned(nonce, ci.agentNonce)), s.Key.Public()
+	case ci.agentNonce != nil:
+		ch.HubSig = s.Key.SignClassical(wire.ChallengeSigned(nonce, ci.agentNonce))
 	}
 	if conn.Send(ch) != nil {
 		return nil, false
@@ -196,7 +226,8 @@ func (s *Server) login(conn *wire.Conn, remote string, agentNonce []byte) (*sess
 		// An agent that refuses this hub's key ends with a close code instead of a hello (ADR-0170). It names no host,
 		// so the event has only the code and the address: hosts going offline after a new hub key show here.
 		if hubKey, refused := wire.HubKeyRefusal(wire.CloseCode(err)); refused {
-			s.Events.Log("", "agent_refused_hub_key", map[string]any{"hub_key": hubKey, "remote": remote})
+			s.Events.Log("", "agent_refused_hub_key", map[string]any{"hub_key": hubKey, "remote": remote,
+				"hybrid": ci.hybrid})
 		}
 		return nil, false
 	}
@@ -210,6 +241,7 @@ func (s *Server) login(conn *wire.Conn, remote string, agentNonce []byte) (*sess
 	}
 	drops := takeHello(&h) // bounded before anything of it is kept (ADR-0187, ADR-0191)
 	fp := identity.Fingerprint(h.PublicKey)
+	before, known := s.Reg.Get(h.Node)
 	state, reason, err := s.Reg.Admit(h, fp, s.Now(), s.MaxPending)
 	if err != nil {
 		s.Log.Printf("register: %v", err)
@@ -217,11 +249,16 @@ func (s *Server) login(conn *wire.Conn, remote string, agentNonce []byte) (*sess
 	}
 	if state != wire.StateRejected {
 		s.logDrops(h.Node, fp, drops) // a refused hello names a node that is not its own
+		if known && before.Fingerprint != fp {
+			// The register took the hybrid key around the Ed25519 key it had (ADR-0225).
+			s.Events.Log(h.Node, "key_upgraded", map[string]any{"from": before.Fingerprint, "fingerprint": fp})
+		}
 	}
 	s.Events.Log(h.Node, "hello", map[string]any{"state": state, "reason": reason, "fingerprint": fp,
-		"agent_version": h.AgentVersion, "remote": remote})
+		"agent_version": h.AgentVersion, "remote": remote, "hybrid": hybrid.IsHybrid(h.PublicKey),
+		"key_exchange": ci.keyExchange})
 	sess := &session{node: h.Node, conn: conn, lastSeen: s.Now(), waiters: map[string]chan wire.JobStatus{},
-		acks: h.Runs != nil, connected: time.Now()}
+		acks: h.Runs != nil, connected: time.Now(), hybrid: ci.hybrid}
 	if state == wire.StateApproved && h.Runs != nil {
 		// Before any job can reach the host: what the agent says about its runs replaces the hub's guess.
 		s.claim(sess, *h.Runs)
@@ -271,14 +308,16 @@ func (s *Server) features() []string {
 // installed dependencies have findings); anything else gets "no_running_update" - the agent then refuses. A request out
 // of bounds is refused whole before anything else (refuseVet, ADR-0196). A host that is not approved has no run: it
 // gets "no_running_update" and logs nothing, as none of its messages does.
-func (s *Server) vet(node string, req wire.Vet) wire.VetResult {
+//
+// sign is the hub key's signature the host's agent checks (signer).
+func (s *Server) vet(node string, req wire.Vet, sign func([]byte) []byte) wire.VetResult {
 	e, known := s.Reg.Get(node)
 	approved := known && e.State == wire.StateApproved
 	if bounds := boundVet(&req); !bounds.taken() {
 		if approved {
 			s.logBounds(node, e.Fingerprint, "vet", bounds)
 		}
-		return s.refuseVet(node, req, bounds)
+		return s.refuseVet(node, req, bounds, sign)
 	}
 	v := protocol.Vet{JobID: req.JobID, Node: node, Ecosystem: req.Ecosystem, IssuedAt: s.Now().UTC(),
 		Packages: []protocol.VetPackage{}}
@@ -300,7 +339,7 @@ func (s *Server) vet(node string, req wire.Vet) wire.VetResult {
 		s.Events.Log(node, "vet", map[string]any{"job_id": req.JobID, "ecosystem": req.Ecosystem,
 			"packages": len(req.Packages), "flagged": flagged, "unavailable": v.Unavailable})
 	}
-	sv, err := protocol.SignVet(v, s.Key.Sign)
+	sv, err := protocol.SignVet(v, sign)
 	if err != nil {
 		s.Log.Printf("vet: %v", err)
 	}
@@ -310,14 +349,14 @@ func (s *Server) vet(node string, req wire.Vet) wire.VetResult {
 // refuseVet answers a vet request out of bounds with a signed statement that vouches for nothing
 // (protocol.VetOutOfBounds): the agent stops its update. Nothing of the request is echoed but a job id in bounds, so
 // that the agent's waiting run gets the answer at once.
-func (s *Server) refuseVet(node string, req wire.Vet, bounds *outOfBounds) wire.VetResult {
+func (s *Server) refuseVet(node string, req wire.Vet, bounds *outOfBounds, sign func([]byte) []byte) wire.VetResult {
 	jobID := req.JobID
 	if _, bad := bounds.refused["job_id"]; bad {
 		jobID = "" // the agent waiting for it, if any, runs into its timeout: fail-closed as well
 	}
 	v := protocol.Vet{JobID: jobID, Node: node, IssuedAt: s.Now().UTC(), Packages: []protocol.VetPackage{},
 		Unavailable: protocol.VetOutOfBounds}
-	sv, err := protocol.SignVet(v, s.Key.Sign)
+	sv, err := protocol.SignVet(v, sign)
 	if err != nil {
 		s.Log.Printf("vet: %v", err)
 	}
@@ -440,7 +479,7 @@ func (s *Server) loop(sess *session) {
 				return // without OSV data the hub never announced FeatureVet
 			}
 			// Out of bounds otherwise, it is answered as refused (ADR-0196) and the connection stays.
-			if sess.conn.Send(s.vet(sess.node, req)) != nil {
+			if sess.conn.Send(s.vet(sess.node, req, s.signer(sess))) != nil {
 				return
 			}
 		case wire.TInventory:
@@ -769,11 +808,36 @@ func (s *Server) sendable(node string, verb protocol.Verb) (*session, AdminCode)
 	return sess, AdminOK
 }
 
+// signer is the hub key's signature the agent of a session checks (ADR-0223): hybrid for an agent that asked for it,
+// Ed25519 alone for an older one, which knows no other.
+func (s *Server) signer(sess *session) func([]byte) []byte {
+	if sess != nil && sess.hybrid {
+		return s.Key.Sign
+	}
+	return s.Key.SignClassical
+}
+
+// fitManifest gives an agent_update job the release signature the session's agent checks (ADR-0225): to an agent that
+// asked for hybrid signatures the hybrid one with the operator key that made it, so that it learns that key; to an
+// older agent the Ed25519 one the job already carries. A release without a hybrid signature, or one replaced since the
+// job was made, keeps the Ed25519 signature: an agent that learned the hybrid key then refuses it as bad_manifest.
+func (s *Server) fitManifest(sess *session, job protocol.Job) protocol.Job {
+	if job.Verb != protocol.VerbAgentUpdate || sess == nil || !sess.hybrid || s.Releases == nil {
+		return job
+	}
+	rel := s.Releases.Loaded()
+	if rel == nil || rel.HybridSig == nil || !bytes.Equal(rel.Raw, job.Manifest) {
+		return job
+	}
+	job.ManifestSig, job.ManifestKey = rel.HybridSig, rel.HybridKey
+	return job
+}
+
 // signAndSend signs job for node and sends it over sess; the returned channel gets its final status.
 func (s *Server) signAndSend(sess *session, node string, job protocol.Job) (protocol.Job, chan wire.JobStatus, AdminCode) {
 	now := s.Now()
 	job.Node, job.IssuedAt, job.ExpiresAt = node, now, now.Add(JobLifetime)
-	sj, err := protocol.SignJob(job, s.Key.Sign)
+	sj, err := protocol.SignJob(s.fitManifest(sess, job), s.signer(sess))
 	if err != nil {
 		return job, nil, AdminSendFailed
 	}

@@ -119,7 +119,7 @@ func (h *testHub) client(t *testing.T, node string, checker Checker) *Client {
 	t.Helper()
 	dir := t.TempDir()
 	cfg, issues := policy.Parse([]byte("node: " + node + "\nstate_dir: " + dir + "\nhub: {url: '" + h.url +
-		"', public_key: " + h.key.PublicB64() + ", ca_file: '" + h.caFile + "'}\n"))
+		"', public_key: " + h.key.ClassicalB64() + ", ca_file: '" + h.caFile + "'}\n"))
 	if len(issues) > 0 {
 		t.Fatalf("agent config: %v", issues)
 	}
@@ -384,7 +384,7 @@ func TestHandleJob(t *testing.T) {
 		return protocol.Job{ID: id, Node: "host-a", Verb: verb, Scope: scope, IssuedAt: now, ExpiresAt: now.Add(time.Minute)}
 	}
 	signed := func(j protocol.Job, by *identity.Identity) protocol.SignedJob {
-		sj, err := protocol.SignJob(j, by.Sign)
+		sj, err := protocol.SignJob(j, by.SignClassical) // no session yet: hub.public_key, the Ed25519 key, checks it
 		if err != nil {
 			t.Fatal(err)
 		}

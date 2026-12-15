@@ -357,7 +357,8 @@ func (s *Server) haAgentDownload(sess *haSession, a wire.AgentDownload) wire.Age
 		logged = append(logged, map[string]string{"file": d.file, "download_id": d.id})
 	}
 	res.Code, res.Version, res.ExpiresAt = string(AdminOK), rel.Manifest.Version, &until
-	res.Manifest, res.ManifestSig, res.HubKey = rel.Raw, rel.Sig, s.Key.Public()
+	res.Manifest, res.ManifestSig, res.HubKey = rel.Raw, rel.Sig, s.Key.Classical()
+	res.ManifestHybridSig, res.ManifestHybridKey = rel.HybridSig, rel.HybridKey
 	fields["downloads"], fields["expires_at"] = logged, until.Format(time.RFC3339)
 	s.Events.Log("", "agent_download_issued", fields)
 	return res

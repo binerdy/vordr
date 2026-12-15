@@ -20,7 +20,6 @@
 package wire
 
 import (
-	"crypto/ed25519"
 	"time"
 
 	"github.com/psewar/vordr/internal/facts"
@@ -101,6 +100,11 @@ const (
 	// FeatureSystemInventory: the hub keeps the security inventory of Windows hosts and checks the findings lists of
 	// clients against it (ADR-0216). An agent sends system_inventory only to a hub that announced it.
 	FeatureSystemInventory = "system_inventory"
+	// FeatureHybrid: in a challenge, the hub signed it with its hybrid key and takes a hello signed with a hybrid key
+	// (ADR-0223). To an agent only when it asked (SignatureSchemeHeader), to Home Assistant always: a hub before it
+	// refuses a hello whose key is not Ed25519 alone. From then on it signs this agent's jobs, vet answers and
+	// release signatures hybrid.
+	FeatureHybrid = "hybrid_signatures"
 )
 
 // SystemInventory is the security inventory of a Windows host (design/security-findings.md 3.1 and 6): the report of
@@ -183,7 +187,12 @@ type Challenge struct {
 	Features []string `json:"features,omitempty"`
 	// HubSig: the hub key's signature over ChallengeSigned(nonce, the agent's nonce), sent only to an agent that gave
 	// its own nonce in the upgrade request (ADR-0170). Hubs before it send none; agents before it ignore the field.
+	// Hybrid (internal/hybrid) to an agent that asked for it (SignatureSchemeHeader); Features then names
+	// FeatureHybrid (ADR-0223).
 	HubSig []byte `json:"hub_sig,omitempty"`
+	// HubKey: the hub's hybrid public key, with a hybrid HubSig. An agent whose agent.yaml pins the Ed25519 key alone
+	// learns the ML-DSA half from it (ADR-0225).
+	HubKey []byte `json:"hub_key,omitempty"`
 }
 
 // PolicySummary is what the local policy allows; the hub offers only matching buttons in Home Assistant.
@@ -228,10 +237,13 @@ type AppInfo struct {
 // Hello is the agent's first message. The hub takes each field only within its bound, before it keeps anything of it
 // (internal/hub/hello.go, ADR-0191); a new field gets its bound there.
 type Hello struct {
-	T            string          `json:"t"`
-	Node         string          `json:"node"`
+	T    string `json:"t"`
+	Node string `json:"node"`
+	// PublicKey and Signature: the agent's hybrid key and its hybrid signature over HelloSigned(nonce, node,
+	// public_key) to a hub whose challenge named FeatureHybrid; the Ed25519 key alone and its signature to an older
+	// one (ADR-0223).
 	PublicKey    []byte          `json:"public_key"`
-	Signature    []byte          `json:"signature"` // over HelloSigned(nonce, node, public_key)
+	Signature    []byte          `json:"signature"`
 	AgentVersion string          `json:"agent_version"`
 	Facts        facts.Host      `json:"facts"`
 	Verbs        []protocol.Verb `json:"verbs"` // what this agent version can do
@@ -247,8 +259,8 @@ type Hello struct {
 const helloContext = "vordr/hello/v1\x00"
 
 // HelloSigned is what the agent signs to prove its key for this connection. The nonce binds it to the challenge,
-// node and key bind it to the claimed identity.
-func HelloSigned(nonce []byte, node string, pub ed25519.PublicKey) []byte {
+// node and key bind it to the claimed identity. pub is the key the hello carries, Ed25519 alone or hybrid.
+func HelloSigned(nonce []byte, node string, pub []byte) []byte {
 	b := append([]byte(helloContext), nonce...)
 	b = append(b, 0)
 	b = append(b, node...)
@@ -274,6 +286,9 @@ const (
 	ReasonKeyMismatch    StatusReason = "key_mismatch"     // the node is registered with another key
 	ReasonTooManyPending StatusReason = "too_many_pending" // the hub holds no more unapproved hosts
 	ReasonRejected       StatusReason = "rejected"         // the operator rejected this host
+	// ReasonKeyDowngrade: the hub holds the hybrid key of this host or client, and the hello proves its Ed25519 key
+	// alone - an agent or integration before ADR-0223 put back, or someone who has the Ed25519 key only (ADR-0225).
+	ReasonKeyDowngrade StatusReason = "key_downgrade"
 )
 
 type Status struct {

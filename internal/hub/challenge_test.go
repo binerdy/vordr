@@ -1,9 +1,12 @@
 package hub
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,19 +34,35 @@ func challengeFor(t *testing.T, ts *httptest.Server, header http.Header) wire.Ch
 }
 
 // The hub signs its challenge with its job key over its nonce and the agent's (ADR-0170); every connection gets a
-// signature of its own.
+// signature of its own. An agent that asks for hybrid signatures gets the hybrid one with the hub's hybrid key and the
+// feature (ADR-0223, ADR-0225); one that does not, an agent before ADR-0223, the Ed25519 signature alone.
 func TestHubSignsTheChallengeForTheAgentsNonce(t *testing.T) {
 	f := newViewFixture(t)
 	ts := httptest.NewServer(f.srv.Handler())
 	t.Cleanup(ts.Close)
 	nonce, header := wire.NewChallengeNonce()
 	ch := challengeFor(t, ts, header)
-	if got := ch.CheckHubKey(nonce, f.srv.Key.Public()); got != wire.HubKeyMatches {
-		t.Fatalf("hub key: %s (%+v)", got, ch)
+	got, proven := ch.CheckHubKey(nonce, f.srv.Key.Classical(), nil)
+	if got != wire.HubKeyMatches || !bytes.Equal(proven, f.srv.Key.Public()) ||
+		!slices.Contains(ch.Features, wire.FeatureHybrid) {
+		t.Fatalf("hybrid: hub key %s, proven %v (%+v)", got, proven != nil, ch)
+	}
+	if got, _ := ch.CheckHubKey(nonce, f.srv.Key.Public(), f.srv.Key.Public()); got != wire.HubKeyMatches {
+		t.Fatalf("hybrid pin: hub key %s", got)
 	}
 	again := challengeFor(t, ts, header)
 	if string(again.Nonce) == string(ch.Nonce) || string(again.HubSig) == string(ch.HubSig) {
 		t.Fatal("two connections, the same challenge")
+	}
+
+	older := http.Header{wire.ChallengeNonceHeader: header[wire.ChallengeNonceHeader]}
+	classic := challengeFor(t, ts, older)
+	if slices.Contains(classic.Features, wire.FeatureHybrid) || classic.HubKey != nil ||
+		!ed25519.Verify(f.srv.Key.Classical(), wire.ChallengeSigned(classic.Nonce, nonce), classic.HubSig) {
+		t.Fatalf("an agent before ADR-0223 does not get the Ed25519 signature alone: %+v", classic)
+	}
+	if got, proven := classic.CheckHubKey(nonce, f.srv.Key.Classical(), nil); got != wire.HubKeyMatches || proven != nil {
+		t.Fatalf("Ed25519: hub key %s, proven %v", got, proven != nil)
 	}
 }
 
@@ -99,7 +118,8 @@ func TestHubLogsAnAgentThatRefusesItsKey(t *testing.T) {
 	for i, tc := range []struct {
 		code int
 		want wire.HubKeyCheck
-	}{{wire.CloseHubKeyMismatch, wire.HubKeyMismatch}, {wire.CloseHubKeyDowngrade, wire.HubKeyDowngrade}} {
+	}{{wire.CloseHubKeyMismatch, wire.HubKeyMismatch}, {wire.CloseHubKeyDowngrade, wire.HubKeyDowngrade},
+		{wire.CloseHubKeyNotHybrid, wire.HubKeyNotHybrid}} {
 		endWith(tc.code)
 		deadline := time.Now().Add(5 * time.Second)
 		for len(refusals()) <= i && time.Now().Before(deadline) {
@@ -115,9 +135,9 @@ func TestHubLogsAnAgentThatRefusesItsKey(t *testing.T) {
 		}
 	}
 	endWith(websocket.CloseNormalClosure)
-	endWith(4003)
+	endWith(4004)
 	time.Sleep(200 * time.Millisecond) // the hub has read both closes by now; logged, they would show
-	if got := refusals(); len(got) != 2 {
+	if got := refusals(); len(got) != 3 {
 		t.Fatalf("a close without a refusal code was logged: %v", got)
 	}
 }

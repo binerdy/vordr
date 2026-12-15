@@ -23,7 +23,7 @@ func receiveJobID(t *testing.T, f *viewFixture, agent *wire.Conn, node string) s
 		if typ != wire.TJob || json.Unmarshal(raw, &m) != nil {
 			continue
 		}
-		j, why := protocol.VerifyJob(m.Job, f.srv.Key.Public(), node, f.srv.Now(), protocol.NewReplayGuard())
+		j, why := protocol.VerifyJob(m.Job, f.srv.Key.Classical(), node, f.srv.Now(), protocol.NewReplayGuard())
 		if why != protocol.InvalidNone {
 			t.Fatalf("job: %s", why)
 		}

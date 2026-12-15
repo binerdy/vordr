@@ -143,16 +143,22 @@ class VordrConfigFlow(ConfigFlow, domain=DOMAIN):
                 except ssl.SSLError:  # only parsing tells whether a PEM holds a certificate
                     errors[CONF_CA_PEM] = "invalid_ca"
             hub = f"{u.host}:{u.port}"
+            offered: frozenset[str] = frozenset()
             if not errors:
                 await self.async_set_unique_id(hub)
                 self._abort_if_unique_id_configured()
-                if (stage := await probe(self.hass, url, ca_pem)) is not None:
-                    errors["base"] = f"probe_{stage.value}"
+                probed = await probe(self.hass, url, ca_pem)
+                if probed.failed is not None:
+                    errors["base"] = f"probe_{probed.failed.value}"
+                offered = probed.features
             if not errors:
                 # The same key as any earlier attempt for this hub and name: the hub keeps that request (ADR-0156).
                 key = await pending_keys(self.hass).key(hub, name)
                 self._data = {CONF_URL: url, CONF_NAME: name, CONF_CA_PEM: ca_pem, CONF_PRIVATE_KEY: key}
-                self._fingerprint = p.fingerprint(p.public_key(p.load_private_key(key)))
+                # The fingerprint of the key the hello will carry: the hybrid key to a hub whose challenge names
+                # hybrid signatures, the Ed25519 key to an older one (ADR-0225).
+                loaded = p.load_private_key(key)
+                self._fingerprint = p.fingerprint(p.public_key(loaded, p.speaks_hybrid(offered, loaded)))
                 return await self.async_step_approval()
         schema = vol.Schema(
             {
@@ -214,7 +220,7 @@ class VordrConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-_REJECT_REASONS = {"key_mismatch", "too_many_pending", "rejected", "protocol_mismatch", "bad_hello"}
+_REJECT_REASONS = {"key_mismatch", "key_downgrade", "too_many_pending", "rejected", "protocol_mismatch", "bad_hello"}
 
 # The items of the options menu, the integration's settings; each keeps its options under its own key of the entry's
 # options. Installing the agent is no setting: it is the button "Add host" (ADR-0185).

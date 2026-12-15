@@ -1,9 +1,9 @@
 // vordr-release signs agent releases on the operator's machine, away from the hub (ADR-0032, ADR-0139). The hub
-// only passes a release on; agents install it only when the operator key in their own agent.yaml signed it.
+// only passes a release on; agents install it only when the operator key in their own agent.yaml signed it. From
+// ADR-0223 on the operator key is hybrid, Ed25519 and ML-DSA-65 from one seed; a release carries both signatures.
 package main
 
 import (
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -22,23 +22,27 @@ import (
 	"strings"
 	"time"
 
+	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/protocol"
 )
 
 var version = "dev"
 
-const usageText = `vordr-release %s - sign agent releases away from the hub (ADR-0032, ADR-0139)
+const usageText = `vordr-release %s - sign agent releases away from the hub (ADR-0032, ADR-0139, ADR-0223)
 
   vordr-release keygen <key-file>
-        create the operator key (base64 Ed25519 seed, file mode 0600) and print its public key.
+        create the operator key (a base64 seed of 32 bytes, file mode 0600) and print its public keys.
         Refuses when <key-file> exists: every agent trusts exactly this key, so it is never replaced.
-  vordr-release public-key <key-file>
-        print the public key for agent_update.public_key in agent.yaml and hub.yaml
+  vordr-release public-key [--ed25519] <key-file>
+        print the public key for agent_update.public_key in agent.yaml and hub.yaml: the hybrid key
+        (Ed25519 and ML-DSA-65), or with --ed25519 its Ed25519 part alone, as agents before ADR-0223
+        take it. Both come from the same seed; a key file from before ADR-0223 keeps its Ed25519 key.
   vordr-release sign <key-file> <X.Y.Z> <dist-dir> <out-dir> [--skip-version-check "<reason>"]
         sign every vordr-agent-<os>-<arch>[.exe] in <dist-dir> as release X.Y.Z and write the binaries,
-        manifest.json and manifest.sig to <out-dir> (new or empty). Copy its content to <state_dir>/agent
-        on the hub, the manifest last. Before signing, the binary for this machine's platform must answer
-        "version" with X.Y.Z; without one, only --skip-version-check with a reason signs.
+        manifest.json, manifest.sig (Ed25519), manifest.hybrid.sig and manifest.hybrid.key to <out-dir>
+        (new or empty). Copy its content to <state_dir>/agent on the hub, manifest.json last. Before
+        signing, the binary for this machine's platform must answer "version" with X.Y.Z; without one,
+        only --skip-version-check with a reason signs.
   vordr-release version
 
 Exit 0 done, 1 failed, 2 refused (nothing written).
@@ -53,6 +57,13 @@ func (r refused) Error() string { return r.msg }
 
 func refuse(format string, a ...any) error { return refused{fmt.Sprintf(format, a...)} }
 
+// The files of a release beside the binaries and manifest.json (internal/hub reads the same names).
+const (
+	manifestSigFile       = "manifest.sig"        // Ed25519 signature, for every agent release
+	manifestHybridSigFile = "manifest.hybrid.sig" // hybrid signature (ADR-0223), raw bytes
+	manifestHybridKeyFile = "manifest.hybrid.key" // the hybrid key that made it, raw bytes
+)
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -63,7 +74,7 @@ func main() {
 	case "keygen":
 		err = needArgs(os.Args[2:], 1, func(a []string) error { return keygen(a[0], os.Stdout) })
 	case "public-key":
-		err = needArgs(os.Args[2:], 1, func(a []string) error { return printPublic(a[0], os.Stdout) })
+		err = publicKeyCommand(os.Args[2:], os.Stdout)
 	case "sign":
 		err = signCommand(os.Args[2:], os.Stdout)
 	case "version":
@@ -98,6 +109,19 @@ func needArgs(args []string, n int, f func([]string) error) error {
 	return f(args)
 }
 
+func publicKeyCommand(args []string, out io.Writer) error {
+	classical := false
+	var pos []string
+	for _, a := range args {
+		if a == "--ed25519" {
+			classical = true
+			continue
+		}
+		pos = append(pos, a)
+	}
+	return needArgs(pos, 1, func(a []string) error { return printPublic(a[0], classical, out) })
+}
+
 func signCommand(args []string, out io.Writer) error {
 	var pos []string
 	skipReason := ""
@@ -124,7 +148,9 @@ func keygen(path string, out io.Writer) error {
 	if _, err := os.Lstat(path); err == nil {
 		return refuse("%s exists; the operator key is never replaced (every agent trusts exactly this key)", path)
 	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	seed := make([]byte, hybrid.SeedSize)
+	_, _ = rand.Read(seed) // since Go 1.24 it never returns an error: it ends the program instead
+	key, err := hybrid.NewPrivateKey(seed)
 	if err != nil {
 		return err
 	}
@@ -133,7 +159,7 @@ func keygen(path string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(f, base64.StdEncoding.EncodeToString(priv.Seed())); err != nil {
+	if _, err := fmt.Fprintln(f, base64.StdEncoding.EncodeToString(seed)); err != nil {
 		f.Close()
 		return err
 	}
@@ -141,21 +167,33 @@ func keygen(path string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "operator key written to %s; keep a backup apart from the hub (ADR-0035)\n", path)
-	fmt.Fprintf(out, "public key: %s\n", base64.StdEncoding.EncodeToString(pub))
+	printKeys(out, key)
 	return nil
 }
 
-func printPublic(path string, out io.Writer) error {
-	priv, err := readKey(path)
+// printKeys names both public forms of an operator key.
+func printKeys(out io.Writer, key *hybrid.PrivateKey) {
+	fmt.Fprintf(out, "public key: %s\n", base64.StdEncoding.EncodeToString(key.Public()))
+	fmt.Fprintf(out, "public key (Ed25519 alone, for agents before ADR-0223): %s\n",
+		base64.StdEncoding.EncodeToString(key.Classical()))
+}
+
+func printPublic(path string, classical bool, out io.Writer) error {
+	key, err := readKey(path)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(out, base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey)))
+	pub := key.Public()
+	if classical {
+		pub = key.Classical()
+	}
+	fmt.Fprintln(out, base64.StdEncoding.EncodeToString(pub))
 	return nil
 }
 
-// readKey reads a base64 Ed25519 seed (32 bytes). On Unix the file must not be readable by group or others.
-func readKey(path string) (ed25519.PrivateKey, error) {
+// readKey reads a base64 seed of 32 bytes - an Ed25519 seed before ADR-0223, from which the hybrid key is derived
+// (ADR-0224). On Unix the file must not be readable by group or others.
+func readKey(path string) (*hybrid.PrivateKey, error) {
 	st, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, refuse("%s does not exist (create it once with: vordr-release keygen %s)", path, path)
@@ -171,10 +209,10 @@ func readKey(path string) (ed25519.PrivateKey, error) {
 		return nil, err
 	}
 	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, refuse("%s holds no base64 Ed25519 seed of %d bytes", path, ed25519.SeedSize)
+	if err != nil || len(seed) != hybrid.SeedSize {
+		return nil, refuse("%s holds no base64 seed of %d bytes", path, hybrid.SeedSize)
 	}
-	return ed25519.NewKeyFromSeed(seed), nil
+	return hybrid.NewPrivateKey(seed)
 }
 
 var agentFile = regexp.MustCompile(`^vordr-agent-(linux|windows)-(amd64|arm64|arm)(\.exe)?$`)
@@ -183,7 +221,7 @@ func sign(keyPath, ver, distDir, outDir, skipReason string, out io.Writer) error
 	if !protocol.IsRelease(ver) {
 		return refuse("%q is no release version X.Y.Z; agents take only releases (ADR-0034)", ver)
 	}
-	priv, err := readKey(keyPath)
+	key, err := readKey(keyPath)
 	if err != nil {
 		return err
 	}
@@ -212,10 +250,16 @@ func sign(keyPath, ver, distDir, outDir, skipReason string, out io.Writer) error
 	if err != nil {
 		return err
 	}
-	sig := protocol.SignManifest(raw, func(b []byte) []byte { return ed25519.Sign(priv, b) })
-	// The agent's own check, before anything is written.
-	if _, ok := protocol.VerifyManifest(raw, sig, priv.Public().(ed25519.PublicKey)); !ok {
-		return fmt.Errorf("the signed manifest does not verify; nothing written")
+	// Both signatures: the Ed25519 one for agents before ADR-0223 and for those that pin and have not yet learned the
+	// hybrid key, the hybrid one for the others (ADR-0225).
+	sig := protocol.SignManifest(raw, key.SignClassical)
+	hsig := protocol.SignManifest(raw, key.Sign)
+	// The agent's own checks, before anything is written.
+	if _, ok := protocol.VerifyManifest(raw, sig, key.Classical()); !ok {
+		return fmt.Errorf("the Ed25519 signature of the manifest does not verify; nothing written")
+	}
+	if _, ok := protocol.VerifyManifest(raw, hsig, key.Public()); !ok {
+		return fmt.Errorf("the hybrid signature of the manifest does not verify; nothing written")
 	}
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -228,17 +272,20 @@ func sign(keyPath, ver, distDir, outDir, skipReason string, out io.Writer) error
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(outDir, "manifest.sig"), sig, 0o644); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(outDir, "manifest.json"), raw, 0o644); err != nil {
-		return err
+	for _, f := range []struct {
+		name string
+		data []byte
+	}{{manifestSigFile, sig}, {manifestHybridSigFile, hsig}, {manifestHybridKeyFile, key.Public()},
+		{"manifest.json", raw}} {
+		if err := os.WriteFile(filepath.Join(outDir, f.name), f.data, 0o644); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(out, "release %s signed into %s (issued %s)\n", ver, outDir, m.Issued.Format(time.RFC3339))
 	for _, b := range m.Binaries {
 		fmt.Fprintf(out, "  %-34s %10d  %s\n", b.File, b.Size, b.SHA256)
 	}
-	fmt.Fprintf(out, "public key: %s\n", base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey)))
+	printKeys(out, key)
 	return nil
 }
 

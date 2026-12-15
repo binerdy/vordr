@@ -199,7 +199,9 @@ Was es braucht:
   admin`;
 - den Betreiberschlüssel (und seinen Ersatz, falls es einen gibt), einmal eingegeben unter *Einstellungen → Geräte &
   Dienste → Vördr → Konfigurieren → Betreiberschlüssel*, wie `vordr-release public-key` sie ausgibt. Home Assistant
-  prüft jedes Release dagegen und nimmt nie einen Schlüssel von der Leitstelle;
+  prüft jedes Release dagegen und nimmt nie einen Schlüssel von der Leitstelle. Ein hybrider Schlüssel nimmt nur
+  Releases mit der hybriden Signatur; er braucht einen Home Assistant, dessen `cryptography` ML-DSA bietet, was die
+  Optionen prüfen;
 - auf dem Host: SSH, `root` oder einen Benutzer mit `sudo`, `curl` oder `wget`, und die Leitstelle erreichbar unter der
   Adresse, die diese Integration verwendet;
 - freiwillig, für die Freigabe im selben Dialog: `ha_approves_hosts: true` in der `hub.yaml` der Leitstelle.

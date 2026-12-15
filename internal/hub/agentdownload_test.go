@@ -195,7 +195,7 @@ func TestAgentDownloadForAnAdmin(t *testing.T) {
 	if !ok || m.Version != "0.9.0" || res.Version != "0.9.0" {
 		t.Fatalf("manifest does not verify with the operator key: %v %q", ok, res.Version)
 	}
-	if !bytes.Equal(res.HubKey, f.srv.Key.Public()) {
+	if !bytes.Equal(res.HubKey, f.srv.Key.Classical()) { // the Ed25519 key, as every agent release takes it
 		t.Fatal("hub key is not the key that signs jobs")
 	}
 	if res.ExpiresAt == nil || !res.ExpiresAt.Equal(f.now.Add(15*time.Minute)) {

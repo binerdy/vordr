@@ -128,7 +128,7 @@ func TestAVetRequestOutOfBoundsIsRefusedWhole(t *testing.T) {
 		return v
 	}
 	plan := []protocol.VetPackage{{Name: "debug", Version: "4.4.2"}, {Name: "ms", Version: "2.1.3"}}
-	if v := verify(f.srv.vet("echo", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan}), "echo",
+	if v := verify(f.srv.vet("echo", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan}, f.srv.Key.Sign), "echo",
 		"j1"); v.Unavailable != "" || !v.Covers(plan) || !v.Packages[0].Malicious {
 		t.Fatalf("in bounds: %+v", v)
 	}
@@ -140,21 +140,21 @@ func TestAVetRequestOutOfBoundsIsRefusedWhole(t *testing.T) {
 			Flagged: []string{"none-at-all"}}}},
 		{T: wire.TVet, JobID: "j1", Ecosystem: "Maven", Packages: plan},
 	} {
-		if v := verify(f.srv.vet("echo", req), "echo", "j1"); v.Unavailable != protocol.VetOutOfBounds ||
+		if v := verify(f.srv.vet("echo", req, f.srv.Key.Sign), "echo", "j1"); v.Unavailable != protocol.VetOutOfBounds ||
 			len(v.Packages) != 0 || v.Ecosystem != "" || v.Covers(req.Packages) {
 			t.Errorf("%+v: %+v", req, v)
 		}
 	}
 	if v := verify(f.srv.vet("echo", wire.Vet{T: wire.TVet, JobID: "../" + strings.Repeat("j", 100), Ecosystem: "npm",
-		Packages: plan}), "echo", ""); v.Unavailable != protocol.VetOutOfBounds {
+		Packages: plan}, f.srv.Key.Sign), "echo", ""); v.Unavailable != protocol.VetOutOfBounds {
 		t.Errorf("job id out of bounds: %+v", v)
 	}
-	if v := verify(f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: withBad}),
-		"waiting", "j1"); v.Unavailable != protocol.VetOutOfBounds {
+	if v := verify(f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: withBad},
+		f.srv.Key.Sign), "waiting", "j1"); v.Unavailable != protocol.VetOutOfBounds {
 		t.Errorf("waiting host: %+v", v)
 	}
 	f.now = f.now.Add(time.Hour)
-	verify(f.srv.vet("echo", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: withBad}), "echo", "j1")
+	verify(f.srv.vet("echo", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: withBad}, f.srv.Key.Sign), "echo", "j1")
 
 	refused := eventsOf(t, f, "vet_refused", "echo")
 	if len(refused) != 2 || refused[0]["fingerprint"] != fp || refused[0]["unlogged"] != nil ||
@@ -195,7 +195,7 @@ func TestAHostNotApprovedHasNoRunToVet(t *testing.T) {
 	f.srv.storeRun("waiting", Run{JobID: "j1", Verb: protocol.VerbInstall, Scope: "pkg:npm-global", Started: f.now})
 	plan := []protocol.VetPackage{{Name: "debug", Version: "4.4.2"}}
 	for range 3 {
-		r := f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan})
+		r := f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan}, f.srv.Key.Sign)
 		if v, ok := protocol.VerifyVet(r.Vet, f.srv.Key.Public(), "waiting", "j1", f.now); !ok ||
 			v.Unavailable != "no_running_update" || len(v.Packages) != 0 {
 			t.Fatalf("waiting host: %+v %v", v, ok)
@@ -208,7 +208,7 @@ func TestAHostNotApprovedHasNoRunToVet(t *testing.T) {
 	}
 	// Approved, the same request is vetted and logged.
 	f.srv.Reg.Decide("waiting", wire.StateApproved, mustGet(t, f.srv.Reg, "waiting").Fingerprint, f.now)
-	r := f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan})
+	r := f.srv.vet("waiting", wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan}, f.srv.Key.Sign)
 	if v, ok := protocol.VerifyVet(r.Vet, f.srv.Key.Public(), "waiting", "j1", f.now); !ok || v.Unavailable != "" ||
 		!v.Packages[0].Malicious || len(eventLines(t, f, "vet")) != 1 {
 		t.Fatalf("approved: %+v", v)
@@ -239,7 +239,7 @@ func TestARefusedVetRequestKeepsTheConnection(t *testing.T) {
 		if json.Unmarshal(raw, &r) != nil {
 			t.Fatal("unreadable answer")
 		}
-		if v, ok := protocol.VerifyVet(r.Vet, f.srv.Key.Public(), "alpha", "j1", f.now); !ok ||
+		if v, ok := protocol.VerifyVet(r.Vet, f.srv.Key.Classical(), "alpha", "j1", f.now); !ok ||
 			v.Unavailable != protocol.VetOutOfBounds {
 			t.Fatalf("answer: %+v", v)
 		}

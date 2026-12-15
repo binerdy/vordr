@@ -49,7 +49,9 @@ Leitstelle braucht keinen Weg zu HA. MQTT ist ganz entfallen (Abschnitt 8).
 
 ## 4. Vertrauen und Rechte
 
-- Die Integration erzeugt beim Einrichten ein eigenes Ed25519-Schlüsselpaar (gespeichert im Config-Entry). Bis der
+- Die Integration erzeugt beim Einrichten einen eigenen Schlüssel, einen Seed von 32 Bytes (gespeichert im
+  Config-Entry); sein öffentlicher Schlüssel ist hybrid, Ed25519 und ML-DSA-65, wo die Bibliothek `cryptography`
+  ML-DSA bietet, und Ed25519 allein, wo nicht ([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md)). Bis der
   Entry besteht, wartet der Schlüssel in der Speicherdatei `vordr.pending_keys` der Integration (Modus 0600), je
   Leitstelle und Name des Clients: Erneutes Einrichten nach Zeitablauf, geschlossenem Dialog oder Neustart nimmt
   denselben Schlüssel und setzt so die Anfrage fort, die die Leitstelle behält; der Entry übernimmt den Schlüssel, und
@@ -80,8 +82,8 @@ JSON-Nachrichten über WebSocket, wie der Agenten-Tunnel; `protocol: 1` im Hello
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| Hub → HA | `challenge` | Nonce |
-| HA → Hub | `hello` | `role: "ha"`, Name, öffentlicher Schlüssel, Signatur (Kontext `vordr/ha-hello/v1`), Integrationsversion, `protocol` |
+| Hub → HA | `challenge` | Nonce; `features` mit `hybrid_signatures` von einer Leitstelle ab ADR-0223 |
+| HA → Hub | `hello` | `role: "ha"`, Name, öffentlicher Schlüssel, Signatur (Kontext `vordr/ha-hello/v1`), Integrationsversion, `protocol`; Schlüssel und Signatur hybrid, wenn die Challenge `hybrid_signatures` nannte und ML-DSA da ist, sonst Ed25519 ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)) |
 | Hub → HA | `status` | `pending_approval` / `approved` / `rejected` mit Grund; erneut bei Änderung und nach einem Rollenwechsel; `features`: was die Leitstelle über das Grundprotokoll hinaus annimmt (`agent_download`; `approve_host` nur, wo 5c es erlaubt; `hold_release` für die Rolle `operate` oder `admin`; `findings`, solange die Leitstelle Sicherheitsinventare hält) |
 | Hub → HA | `snapshot` | Leitstelle (Version, `protocol`, wartende Hosts) und alle Hosts als `HostView`; nach jeder Freigabe und jedem Verbindungsaufbau |
 | Hub → HA | `host` / `host_removed` | ein `HostView` bei jeder Änderung / Host vergessen oder abgelehnt |
@@ -123,8 +125,12 @@ Reparaturhinweis („Leitstelle zu alt/zu neu“) statt halb zu funktionieren.
   mit einem Buchstaben oder einer Ziffer). Sonst lässt die Leitstelle sie weg, und der Client verbindet sich; bei einem
   freigegebenen Client nennt das Ereignis `ha_hello_fields_dropped` sie mit ihrem Code und dem `fingerprint` des
   Schlüssels (nicht bei einem wartenden, der das Protokoll mit jeder neuen Verbindung verdoppeln könnte).
-- **Im Register abgewiesen:** anderer Schlüssel unter bekanntem Namen (`key_mismatch`), abgelehnter Client
+- **Im Register abgewiesen:** anderer Schlüssel unter bekanntem Namen (`key_mismatch`), der Ed25519-Schlüssel eines
+  Clients, den die Leitstelle mit seinem hybriden Schlüssel kennt (`key_downgrade`), abgelehnter Client
   (`rejected`), mehr als 5 wartende Clients (`too_many_pending`).
+- **Im Register erweitert:** Ein hybrider Schlüssel, der den registrierten Ed25519-Schlüssel erweitert, ersetzt
+  ihn; die Freigabe bleibt, das Ereignis `ha_key_upgraded` nennt beide Fingerprints ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)). Das
+  Ereignis `ha_hello` trägt `hybrid` und den TLS-Schlüsselaustausch `key_exchange` ([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)).
 - **Wartender Client:** bekommt nur seinen `status` und Antworten auf Heartbeats. Ein `command` von ihm wird mit
   `client_not_approved` beantwortet. Entschieden wird bei jedem Befehl nach dem Register, wie es gerade ist (Zustand
   und Schlüssel), nicht nach dem Stand bei der Anmeldung.
@@ -168,24 +174,28 @@ Geräts nie.
 
   ```json
   {"t": "agent_download_result", "request_id": "add-1", "code": "ok", "version": "1.4.0",
-   "manifest": "<base64 von manifest.json>", "manifest_sig": "<base64 von manifest.sig>", "hub_key": "<base64>",
+   "manifest": "<base64 von manifest.json>", "manifest_sig": "<base64 von manifest.sig>",
+   "manifest_hybrid_sig": "<base64 von manifest.hybrid.sig>", "manifest_hybrid_key": "<base64>", "hub_key": "<base64>",
    "expires_at": "2030-01-01T12:15:00Z",
    "downloads": [{"file": "vordr-agent-linux-arm64",
                   "path": "/v1/agent-download/vordr-agent-linux-arm64?token=<hex>"}]}
   ```
 
-  `manifest` und `manifest_sig` sind genau die Bytes, die der Betreiber signiert hat. `hub_key` ist der öffentliche
-  Schlüssel der Leitstelle, der jeden Auftrag signiert, in der Form von `hub.public_key` in `agent.yaml` und von
-  `--hub-key`. Jeder Pfad öffnet seine Datei einmal, bis `expires_at` (15 Minuten).
+  `manifest` und `manifest_sig` sind genau die Bytes, die der Betreiber signiert hat; `manifest_hybrid_sig` und
+  `manifest_hybrid_key` kommen mit einem Release, das mit einem hybriden Schlüssel signiert ist. `hub_key` ist der
+  Ed25519-Schlüssel der Leitstelle, die jeden Auftrag signiert, in der Form von `hub.public_key` in `agent.yaml`
+  und von `--hub-key`; der neue Agent erweitert ihn bei seiner ersten Anmeldung ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)). Jeder Pfad öffnet seine Datei einmal, bis `expires_at` (15 Minuten).
 - **Codes:** `ok`, `client_not_approved` (und die Leitstelle beendet die Verbindung), `role_forbids` (nur Rolle
   `admin`), `bad_request` (nur eins von `os`/`arch`, oder nicht `[a-z0-9]{1,16}`), `no_release`,
   `no_binary_for_platform`, `release_incomplete` (ein Binary des Manifests fehlt auf der Leitstelle, hat eine andere
   Grösse oder andere Bytes als sein Hash), `too_many_downloads` (8 Pfade bestehen, oder 4 dieses Clients; ein Pfad
   zählt, bis er abläuft, benutzt oder nicht).
 - **Was die Integration mit der Antwort tut**, bevor etwas den neuen Host erreicht:
-  1. Sie prüft `manifest_sig` über `vordr/agent-manifest/v1`, ein Null-Byte und `manifest` mit dem Betreiberschlüssel
-     (und dem Ersatzschlüssel), den die Person eingegeben hat. Nie mit einem Schlüssel der Leitstelle: Die sendet
-     keinen. Ohne einen solchen Schlüssel keine Installation.
+  1. Sie prüft die Signatur über `vordr/agent-manifest/v1`, ein Null-Byte und `manifest` mit dem Betreiberschlüssel
+     (und dem Ersatzschlüssel), den die Person eingegeben hat, in der Form des Schlüssels: `manifest_hybrid_sig` für
+     einen hybriden Schlüssel, `manifest_sig` für einen Ed25519-Schlüssel. Nie mit einem Schlüssel der Leitstelle:
+     `manifest_hybrid_key` wird nicht benutzt. Ein hybrider Schlüssel ohne `manifest_hybrid_sig` endet mit
+     `manifest_not_hybrid`. Ohne einen solchen Schlüssel keine Installation.
   2. Plattform, `sha256` und `size` liest sie nur aus dem geprüften Manifest; aus `downloads` nimmt sie nur den `path`
      dieser `file`.
   3. Auf dem neuen Host holt sie die Adresse der Leitstelle (Schema `https`, Host und Port ihrer `wss://`-Adresse),
@@ -248,8 +258,10 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
   (höchstens eine Stunde). Prüft vorher selbst die Erreichbarkeit (die Stufen von `vordr-agent hub-check` bis zur
   Challenge; den Hub-Schlüssel kennt sie nicht, eine Stufe `hub_key` gibt es darum nicht) und nennt die scheiternde
   Stufe. Ein späterer Versuch für dieselbe Leitstelle und denselben Namen nimmt den behaltenen Schlüssel (Abschnitt 4).
-  Eine Ablehnung nennt den Client und den Fingerprint dieses Home Assistant; `key_mismatch` nennt dazu
-  `vordr-hub forget-client <name>` als Ausweg, für einen Namen, der keinem anderen Home Assistant gehört.
+  Der gezeigte Fingerprint ist der des Schlüssels, den das Hello tragen wird: Die Prüfung liest, ob die Challenge
+  `hybrid_signatures` nennt. Eine Ablehnung nennt den Client und den Fingerprint dieses Home Assistant;
+  `key_mismatch` und `key_downgrade` nennen dazu `vordr-hub forget-client <name>` als Ausweg, für einen Namen, der
+  keinem anderen Home Assistant gehört.
 - **Verbindung:** ein Hintergrund-Task je Config-Entry, Backoff 1–30 s, Push statt Polling
   (`DataUpdateCoordinator` ohne Intervall, `async_set_updated_data`). Ohne Verbindung sind alle Entitäten nicht
   verfügbar.
@@ -287,7 +299,7 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
   Text (`outside_window`, `exempt`) werden geschwärzt, Feldnamen und Codes bleiben. Die Reparaturhinweise, die Home
   Assistant selbst beilegt, nennen die Hosts weiter in ihren IDs ([ADR-0189](../docs/adr/0189-the-diagnostics-download-names-no-site.md)).
 - **Übersetzungen:** en und de für Config-Flow, Entitäten und Hinweise.
-- **Abhängigkeiten:** was HA mitbringt (`aiohttp` für den WebSocket, `cryptography` für Ed25519), und `asyncssh` für
+- **Abhängigkeiten:** was HA mitbringt (`aiohttp` für den WebSocket, `cryptography` für Ed25519 und ML-DSA-65), und `asyncssh` für
   das Installieren des Agenten über SSH (6d), als Bereich (`>=2.24.0,<3`), der die Version enthält, die HA für seine
   eigene Integration `sftp_storage` festlegt. Nur der Installationspunkt importiert es; alles andere lädt ohne.
 
@@ -577,8 +589,9 @@ Bedrohungsvergleich), ausser die Leitstelle lässt dieses Home Assistant Hosts f
 mit systemd und apt.
 
 - **Betreiberschlüssel**, ein Punkt des Options-Menüs (Schlüssel `operator_keys`): der Betreiberschlüssel und ein
-  optionaler Ersatz, Base64-Ed25519, wie `vordr-release public-key` sie ausgibt. Geprüft (32 Bytes, der Ersatz ungleich
-  dem Schlüssel und nur mit ihm), gespeichert wie jede Option: Sie sind öffentlich. Leer entfernt sie. Nie von der
+  optionaler Ersatz, in Base64, wie `vordr-release public-key` sie ausgibt: hybrid oder Ed25519 allein. Geprüft
+  (1984 oder 32 Bytes, der Ersatz nicht derselbe Halter wie der Schlüssel und nur mit ihm, ein hybrider Schlüssel
+  nur, wo ML-DSA da ist), gespeichert wie jede Option: Sie sind öffentlich. Leer entfernt sie. Nie von der
   Leitstelle übernommen.
 - **Der Knopf „Host hinzufügen“** auf der Seite der Integration startet die Installation
   ([ADR-0185](../docs/adr/0185-the-agent-install-starts-from-an-add-host-button-and-stores-no-subentry.md)): Der
@@ -597,7 +610,7 @@ mit systemd und apt.
 | Host-Schlüssel (`host_key`) | ohne Anmeldung geholt (`asyncssh.get_server_host_key`), gefragt nach ED25519, dann ECDSA, dann RSA mit SHA-2-Signaturen, nie `ssh-rsa` mit SHA-1-Signaturen ([ADR-0186](../docs/adr/0186-the-ssh-install-asks-for-the-ed25519-host-key-first-and-never-for-sha-1-signatures.md)); gezeigt als Algorithmus und SHA256-Fingerprint mit der Datei des Hosts zum Vergleich (`ssh-keygen -lf /etc/ssh/ssh_host_<typ>_key.pub`); die Anmeldung fragt nach denselben Typen und nimmt nur den bestätigten Schlüssel an; ein Menü: gleich (`login`), oder abbrechen (`host_key_rejected`) | `host_key_rejected` |
 | Anmeldung (`login`) | Passwort oder eingefügter privater Schlüssel mit Passphrase, Passwort für sudo (leer: das der Anmeldung); die Anmeldung nimmt nur den bestätigten Schlüssel an, in keine `known_hosts`-Datei wird geschrieben | Formularfehler `ssh_auth_failed`, `ssh_key_invalid`, `sudo_failed`, `sudo_needs_password`; `ssh_host_key_changed` |
 | Erkundung | als Benutzer, Fakten als `key=value`: `uname -s`, `uname -m`, `id -u`, systemd, `apt-get`, `curl`/`wget`, `sha256sum`, `base64`, `mktemp`, `timeout`, `systemd-run`, `sudo`; dann `sudo -k -n true`, sonst `sudo -k -S` mit dem Passwort auf stdin | `not_linux`, `unknown_arch`, `no_systemd`, `no_apt`, `no_download_tool`, `missing_tools`, `no_sudo`, `probe_failed` |
-| Release | `agent_download` für `linux/<arch>` (`x86_64` → `amd64`, `aarch64` → `arm64`, `armv7l`/`armv8l` → `arm`); die Signatur des Betreibers über `vordr/agent-manifest/v1\0` + Manifest mit den gespeicherten Schlüsseln; das Manifest so streng gelesen wie `VerifyManifest` des Agenten; Datei, SHA-256 und Grösse nur daraus; der Download-Pfad muss genau diese Datei öffnen; nicht älter als das neuste Release, das eine Installation dieses Eintrags genommen hat (gehalten in `.storage/vordr.agent_release.<entry_id>`, verglichen wie `NewerRelease` des Agenten) | die Codes der Leitstelle (`role_forbids` mit `vordr-hub client-role <client> --role admin`, `no_release`, `too_many_downloads`, …), `hub_refused`, `manifest_signature_invalid`, `manifest_invalid`, `no_binary_for_platform`, `release_too_old`, `download_invalid` |
+| Release | `agent_download` für `linux/<arch>` (`x86_64` → `amd64`, `aarch64` → `arm64`, `armv7l`/`armv8l` → `arm`); die Signatur des Betreibers über `vordr/agent-manifest/v1\0` + Manifest mit den gespeicherten Schlüsseln, jeder in seiner Form; das Manifest so streng gelesen wie `VerifyManifest` des Agenten; Datei, SHA-256 und Grösse nur daraus; der Download-Pfad muss genau diese Datei öffnen; nicht älter als das neuste Release, das eine Installation dieses Eintrags genommen hat (gehalten in `.storage/vordr.agent_release.<entry_id>`, verglichen wie `NewerRelease` des Agenten) | die Codes der Leitstelle (`role_forbids` mit `vordr-hub client-role <client> --role admin`, `no_release`, `too_many_downloads`, …), `hub_refused`, `manifest_signature_invalid`, `manifest_invalid`, `no_binary_for_platform`, `release_too_old`, `download_invalid` |
 | Installation (`install`, Fortschritt) | als root, als eigener vorübergehender Dienst (`systemd-run --pipe --wait --collect`), ausserhalb der Anmeldesitzung; ein Skript, ohne `${…}` und `$$` in ihm und seinen Werten, da systemd sie in der Befehlszeile eines Dienstes ersetzt; ein privater temporärer Ordner (`mktemp -d`, umask 077, abgelehnt, wenn daraus nichts laufen darf); Download über HTTPS von Host und Port der Integration, mit der CA der Leitstelle, falls sie eine hat, die URL aus einer Datei in diesem Ordner gelesen (`curl -K`, `wget -i`), begrenzt auf die signierte Grösse (`curl --max-filesize`, `ulimit -f` für beide) und in der Zeit (`curl --max-time 900`, `timeout 900 wget`); beide geben eine Verbindung nach 20 s auf (`--connect-timeout`, wget mit `--tries=1`); curl ohne zustande gekommene Verbindung (`%{num_connects}` ist 0) endet mit `download_unreachable`, jeder andere Fehler und jeder Fehler von wget (sein Exit 4 unterscheidet eine abgewiesene Verbindung nicht von einem gescheiterten TLS-Handshake) mit `download_failed`; Grösse und SHA-256 verglichen, bevor etwas läuft; die CA der Leitstelle nach `/etc/vordr/hub-ca.pem` (verglichen, wenn sie schon da ist, nach einer Ablehnung wieder entfernt); `vordr-agent install --hub wss://<host>:<port>/v1/tunnel --hub-key <aus der Antwort> --operator-key … [--backup-operator-key] [--node] [--ca-file]`; der Ordner in jedem Fall per trap entfernt | `size_mismatch`, `hash_mismatch`, `download_failed`, `download_unreachable`, `download_refused`, `download_too_large`, `ca_differs`, `ca_failed`, `temp_noexec`, `temp_failed`, `bad_input`; die Codes des Agenten als `agent_<code>`, andere als `agent_refused`/`agent_failed`; `agent_no_result`, `install_no_result`, `ssh_lost`, `ssh_timeout` |
 | Freigabe (`install`, Fortschritt) | nur nach `agent_installed` und solange der Status der Leitstelle `approve_host` nennt (5c), und wo die Person den Knoten genannt hat, nur wenn der Agent diesen Knoten meldet; die SSH-Verbindung und alles Geheime sind dann schon weg. Wartet bis zu 60 s und schaut jede Sekunde in die Sicht der Leitstelle, bis deren Warteliste den Knoten mit genau dem Fingerprint hat, den die Installation auf dem Host gelesen hat, dann sendet es `approve_host`. Dieser Fingerprint kam über die Verbindung, deren Host-Schlüssel die Person bestätigt hat: Der Vergleich ist durch den Ablauf gemacht | `agent_installed_approved`; `agent_installed_not_approved` mit dem Code der Leitstelle; ohne das Merkmal, für einen anderen als den genannten Knoten oder wenn der Host nicht rechtzeitig erscheint, `agent_installed` |
 | Ende (`result`) | die letzte Zeile des Agenten `result=installed node=<n> fingerprint=<hex>`; ein Abbruch, auch beim Erfolg: Kein Subentry wird gespeichert | `agent_installed` mit Knoten, Fingerprint und Version; der Reparaturhinweis `waiting_<node>` nennt dann den Befehl zur Freigabe, und nach der Freigabe ist der Host ein Gerät des Eintrags; `agent_installed_approved`: Der Host ist freigegeben und erscheint in Kürze als Gerät |

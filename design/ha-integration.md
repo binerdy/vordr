@@ -48,7 +48,9 @@ path to HA. MQTT is gone entirely (section 8).
 
 ## 4. Trust and rights
 
-- On setup, the integration generates its own Ed25519 key pair (stored in the config entry). Until the entry exists,
+- On setup, the integration generates its own key, a 32-byte seed (stored in the config entry); its public key is
+  hybrid, Ed25519 and ML-DSA-65, where the `cryptography` library offers ML-DSA, and Ed25519 alone where it does
+  not ([ADR-0223](../docs/adr/0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md)). Until the entry exists,
   the key waits in the integration's storage file `vordr.pending_keys` (mode 0600), per hub and client name: setting up
   again after a timeout, a closed dialog or a restart uses the same key and so continues the request the hub keeps; the
   entry takes the key over and the file forgets that hub
@@ -76,8 +78,8 @@ JSON messages over WebSocket, like the agent tunnel; `protocol: 1` in the hello.
 
 | Direction | Message | Content |
 |---|---|---|
-| Hub → HA | `challenge` | nonce |
-| HA → Hub | `hello` | `role: "ha"`, name, public key, signature (context `vordr/ha-hello/v1`), integration version, `protocol` |
+| Hub → HA | `challenge` | nonce; `features` with `hybrid_signatures` from a hub of ADR-0223 on |
+| HA → Hub | `hello` | `role: "ha"`, name, public key, signature (context `vordr/ha-hello/v1`), integration version, `protocol`; key and signature hybrid when the challenge named `hybrid_signatures` and ML-DSA is there, else Ed25519 ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)) |
 | Hub → HA | `status` | `pending_approval` / `approved` / `rejected` with reason; again on change and after a role change; `features`: what the hub accepts beyond the base protocol (`agent_download`; `approve_host` only where 5c allows it; `hold_release` for role `operate` or `admin`; `findings` while the hub keeps security inventories) |
 | Hub → HA | `snapshot` | hub (version, `protocol`, waiting hosts) and all hosts as `HostView`; after every approval and every connection setup |
 | Hub → HA | `host` / `host_removed` | one `HostView` on every change / host forgotten or rejected |
@@ -118,8 +120,12 @@ If the integration cannot handle the hub's `protocol` version, it does not conne
   or a digit). Otherwise the hub drops it and the client connects; for an approved client the event
   `ha_hello_fields_dropped` names it with its code and the key's `fingerprint` (not for a waiting one, which could
   double the log with every reconnect).
-- **Rejected in the registry:** a different key under a known name (`key_mismatch`), a rejected client (`rejected`),
-  more than 5 waiting clients (`too_many_pending`).
+- **Rejected in the registry:** a different key under a known name (`key_mismatch`), the Ed25519 key of a client the
+  hub holds with its hybrid key (`key_downgrade`), a rejected client (`rejected`), more than 5 waiting clients
+  (`too_many_pending`).
+- **Upgraded in the registry:** a hybrid key that extends the registered Ed25519 key replaces it; the approval stays,
+  the event `ha_key_upgraded` names both fingerprints ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)). The event `ha_hello` carries `hybrid` and
+  the TLS key exchange `key_exchange` ([ADR-0226](../docs/adr/0226-the-tls-key-exchange-is-post-quantum-and-reported.md)).
 - **Waiting client:** gets only its `status` and answers to heartbeats. A `command` from it is answered with
   `client_not_approved`. It is decided at every command after the registry, as it is right now (state and key), not
   by the status at login.
@@ -161,23 +167,27 @@ runs `vordr-agent install`. The hub has nothing to do with SSH and never sees th
 
   ```json
   {"t": "agent_download_result", "request_id": "add-1", "code": "ok", "version": "1.4.0",
-   "manifest": "<base64 of manifest.json>", "manifest_sig": "<base64 of manifest.sig>", "hub_key": "<base64>",
+   "manifest": "<base64 of manifest.json>", "manifest_sig": "<base64 of manifest.sig>",
+   "manifest_hybrid_sig": "<base64 of manifest.hybrid.sig>", "manifest_hybrid_key": "<base64>", "hub_key": "<base64>",
    "expires_at": "2030-01-01T12:15:00Z",
    "downloads": [{"file": "vordr-agent-linux-arm64",
                   "path": "/v1/agent-download/vordr-agent-linux-arm64?token=<hex>"}]}
   ```
 
-  `manifest` and `manifest_sig` are the exact bytes the operator signed. `hub_key` is the hub's public key that signs
-  every job, in the form of `hub.public_key` in `agent.yaml` and of `--hub-key`. Each path opens its file once, until
+  `manifest` and `manifest_sig` are the exact bytes the operator signed; `manifest_hybrid_sig` and
+  `manifest_hybrid_key` come with a release signed with a hybrid key. `hub_key` is the Ed25519 key of the hub that
+  signs every job, in the form of `hub.public_key` in `agent.yaml` and of `--hub-key`; the new agent extends it at
+  its first login ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)). Each path opens its file once, until
   `expires_at` (15 minutes).
 - **Codes:** `ok`, `client_not_approved` (and the hub ends the connection), `role_forbids` (only role `admin`),
   `bad_request` (only one of `os`/`arch`, or not `[a-z0-9]{1,16}`), `no_release`, `no_binary_for_platform`,
   `release_incomplete` (a binary of the manifest is missing on the hub, has another size or other bytes than its
   hash), `too_many_downloads` (8 paths exist, or 4 of this client; a path counts until it expires, used or not).
 - **What the integration does with the answer**, before anything reaches the new host:
-  1. It checks `manifest_sig` over `vordr/agent-manifest/v1`, a zero byte and `manifest` with the operator key (and
-     the backup key) the person entered. Never with a key from the hub: the hub sends none. Without such a key, no
-     install.
+  1. It checks the signature over `vordr/agent-manifest/v1`, a zero byte and `manifest` with the operator key (and
+     the backup key) the person entered, in the key's form: `manifest_hybrid_sig` for a hybrid key, `manifest_sig`
+     for an Ed25519 key. Never with a key from the hub: `manifest_hybrid_key` is not used. A hybrid key without
+     `manifest_hybrid_sig` ends with `manifest_not_hybrid`. Without such a key, no install.
   2. It reads platform, `sha256` and `size` only from the manifest it checked, and takes from `downloads` only the
      `path` of that `file`.
   3. On the new host it fetches the hub's address (scheme `https`, host and port of its `wss://` address) followed by
@@ -237,8 +247,10 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
   client. Generates the key, shows the fingerprint and the approval command, waits as a progress step (at most an
   hour). Checks reachability beforehand itself (the stages of `vordr-agent hub-check` up to the challenge; it does not
   know the hub key, so there is no stage `hub_key`) and names the failing stage. A later attempt for the same hub and
-  name takes the kept key (section 4). A refusal names the client and this Home Assistant's fingerprint; `key_mismatch`
-  adds `vordr-hub forget-client <name>` as the way out, for a name that belongs to no other Home Assistant.
+  name takes the kept key (section 4). The fingerprint shown is that of the key the hello will carry: the probe reads
+  whether the challenge names `hybrid_signatures`. A refusal names the client and this Home Assistant's fingerprint;
+  `key_mismatch` and `key_downgrade` add `vordr-hub forget-client <name>` as the way out, for a name that belongs
+  to no other Home Assistant.
 - **Connection:** one background task per config entry, backoff 1–30 s, push instead of polling
   (`DataUpdateCoordinator` without an interval, `async_set_updated_data`). Without a connection, all entities are
   unavailable.
@@ -276,7 +288,7 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
   are redacted, field names and codes stay. The repair issues that Home Assistant adds to the download still name
   the hosts in their ids ([ADR-0189](../docs/adr/0189-the-diagnostics-download-names-no-site.md)).
 - **Translations:** en and de for the config flow, entities and issues.
-- **Dependencies:** what HA brings (`aiohttp` for the WebSocket, `cryptography` for Ed25519), and `asyncssh` for
+- **Dependencies:** what HA brings (`aiohttp` for the WebSocket, `cryptography` for Ed25519 and ML-DSA-65), and `asyncssh` for
   installing the agent over SSH (6d), as a range (`>=2.24.0,<3`) that holds the version HA pins for its own
   `sftp_storage` integration. Only the install item imports it; everything else loads without it.
 
@@ -538,8 +550,8 @@ threat comparison), unless the hub lets this Home Assistant approve hosts: then 
 with systemd and apt only.
 
 - **Operator keys**, an item of the options menu (key `operator_keys`): the operator key and an optional backup,
-  base64 Ed25519 as `vordr-release public-key` prints them. Checked (32 bytes, the backup not equal to the key and only
-  with it), stored like any option: they are public. Empty removes them. Never taken from the hub.
+  base64 as `vordr-release public-key` prints them: hybrid, or Ed25519 alone. Checked (1,984 or 32 bytes, the backup
+  not the same holder as the key and only with it, a hybrid key only where ML-DSA is there), stored like any option: they are public. Empty removes them. Never taken from the hub.
 - **The button "Add host"** on the integration's page starts the install
   ([ADR-0185](../docs/adr/0185-the-agent-install-starts-from-an-add-host-button-and-stores-no-subentry.md)): the
   config flow names the subentry type `host` (`async_get_supported_subentry_types`), and the button opens its subentry
@@ -557,7 +569,7 @@ with systemd and apt only.
 | Host key (`host_key`) | fetched without logging in (`asyncssh.get_server_host_key`), asking for ED25519, then ECDSA, then RSA with SHA-2 signatures, never `ssh-rsa` with SHA-1 signatures ([ADR-0186](../docs/adr/0186-the-ssh-install-asks-for-the-ed25519-host-key-first-and-never-for-sha-1-signatures.md)); shown as algorithm and SHA256 fingerprint with the host's file to compare it with (`ssh-keygen -lf /etc/ssh/ssh_host_<type>_key.pub`); the login asks for the same types and accepts only the confirmed key; a menu: the same (`login`), or stop (`host_key_rejected`) | `host_key_rejected` |
 | Login (`login`) | password or pasted private key with its passphrase, sudo's password (empty: the login password); the login accepts only the confirmed key, nothing goes to a `known_hosts` file | form errors `ssh_auth_failed`, `ssh_key_invalid`, `sudo_failed`, `sudo_needs_password`; `ssh_host_key_changed` |
 | Probe | as the user, `key=value` facts: `uname -s`, `uname -m`, `id -u`, systemd, `apt-get`, `curl`/`wget`, `sha256sum`, `base64`, `mktemp`, `timeout`, `systemd-run`, `sudo`; then `sudo -k -n true`, else `sudo -k -S` with the password on stdin | `not_linux`, `unknown_arch`, `no_systemd`, `no_apt`, `no_download_tool`, `missing_tools`, `no_sudo`, `probe_failed` |
-| Release | `agent_download` for `linux/<arch>` (`x86_64` → `amd64`, `aarch64` → `arm64`, `armv7l`/`armv8l` → `arm`); the operator's signature over `vordr/agent-manifest/v1\0` + manifest with the stored keys; the manifest read as strictly as the agent's `VerifyManifest`; file, SHA-256 and size only from it; the download path must open that file; not older than the newest release an install of this entry took (kept in `.storage/vordr.agent_release.<entry_id>`, compared as the agent's `NewerRelease`) | the hub's codes (`role_forbids` with `vordr-hub client-role <client> --role admin`, `no_release`, `too_many_downloads`, …), `hub_refused`, `manifest_signature_invalid`, `manifest_invalid`, `no_binary_for_platform`, `release_too_old`, `download_invalid` |
+| Release | `agent_download` for `linux/<arch>` (`x86_64` → `amd64`, `aarch64` → `arm64`, `armv7l`/`armv8l` → `arm`); the operator's signature over `vordr/agent-manifest/v1\0` + manifest with the stored keys, each in its form; the manifest read as strictly as the agent's `VerifyManifest`; file, SHA-256 and size only from it; the download path must open that file; not older than the newest release an install of this entry took (kept in `.storage/vordr.agent_release.<entry_id>`, compared as the agent's `NewerRelease`) | the hub's codes (`role_forbids` with `vordr-hub client-role <client> --role admin`, `no_release`, `too_many_downloads`, …), `hub_refused`, `manifest_signature_invalid`, `manifest_invalid`, `no_binary_for_platform`, `release_too_old`, `download_invalid` |
 | Install (`install`, progress) | as root, as a transient service of its own (`systemd-run --pipe --wait --collect`), outside the login session; one script, with no `${…}` and no `$$` in it or its values, as systemd expands them in a service's command line; a private temporary folder (`mktemp -d`, umask 077, refused if nothing may run from it); download over HTTPS from the integration's host and port with the hub's CA if it has one, the URL read from a file in that folder (`curl -K`, `wget -i`), bounded by the signed size (`curl --max-filesize`, `ulimit -f` for both) and in time (`curl --max-time 900`, `timeout 900 wget`); both give up on a connection after 20 s (`--connect-timeout`, wget with `--tries=1`); curl without a connection made (`%{num_connects}` is 0) stops with `download_unreachable`, every other failure, and every wget failure (wget's exit 4 does not tell a refused connection from a failed TLS handshake), with `download_failed`; size and SHA-256 compared before anything runs; the hub's CA to `/etc/vordr/hub-ca.pem` (compared if there, removed again after a refusal); `vordr-agent install --hub wss://<host>:<port>/v1/tunnel --hub-key <from the answer> --operator-key … [--backup-operator-key] [--node] [--ca-file]`; the folder removed by a trap in every case | `size_mismatch`, `hash_mismatch`, `download_failed`, `download_unreachable`, `download_refused`, `download_too_large`, `ca_differs`, `ca_failed`, `temp_noexec`, `temp_failed`, `bad_input`; the agent's codes as `agent_<code>`, others as `agent_refused`/`agent_failed`; `agent_no_result`, `install_no_result`, `ssh_lost`, `ssh_timeout` |
 | Approval (`install`, progress) | only after `agent_installed` and while the hub's status names `approve_host` (5c), and, where the person named the node, only if the agent reports that node; the SSH connection and every secret are gone by then. Waits up to 60 s, looking at the hub's view every second, until its waiting list has the node with exactly the fingerprint the install read on the host, then sends `approve_host`. That fingerprint came over the connection whose host key the person confirmed: the comparison is made by construction | `agent_installed_approved`; `agent_installed_not_approved` with the hub's code; without the feature, for another node than the one named, or when the host does not show up in time, `agent_installed` |
 | End (`result`) | the agent's last line `result=installed node=<n> fingerprint=<hex>`; an abort, also on success: no subentry is stored | `agent_installed` with node, fingerprint and version; the repair `waiting_<node>` then names the approval command, and once approved the host is a device of the entry; `agent_installed_approved`: the host is approved and shows as a device shortly |

@@ -455,7 +455,7 @@ func TestVetAndUpdatable(t *testing.T) {
 	f.host(t, "echo", []protocol.Verb{protocol.VerbCheck, protocol.VerbInstall}, wire.PolicySummary{}, true)
 	req := wire.Vet{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: plan}
 	verify := func() protocol.Vet {
-		r := f.srv.vet("echo", req)
+		r := f.srv.vet("echo", req, f.srv.Key.Sign)
 		v, ok := protocol.VerifyVet(r.Vet, f.srv.Key.Public(), "echo", "j1", clk.now())
 		if !ok {
 			t.Fatal("unsigned or wrong answer")

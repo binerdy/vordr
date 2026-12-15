@@ -18,7 +18,8 @@ sudo deploy/install-hub.sh dist/vordr-hub-linux-amd64 hub.yaml
 `install-hub.sh` creates the system user `vordr-hub` and uses `check-config` **as that user** to check that it can read
 `hub.yaml`, the certificate and the key. Then the service starts; on first start it creates the hub key
 (`/var/lib/vordr-hub/hub.key`, owned by `vordr-hub`). At the end the script shows the public key for `hub.public_key`
-in every `agent.yaml`. `vordr-hub key` never creates a key itself: a key created by root would belong to the wrong
+in every `agent.yaml`: the hybrid key and the Ed25519 key, either works; an agent that pins the Ed25519 key
+learns the hybrid one at its first login. `vordr-hub key` never creates a key itself: a key created by root would belong to the wrong
 user.
 
 The hub reloads a renewed certificate by itself at the next connection setup; no restart needed.
@@ -96,7 +97,8 @@ hub: name resolution, connection, TLS chain, tunnel, challenge, and whether the 
 `hub.public_key` from `agent.yaml`. If a stage fails, nothing is installed; a wrong hub key is named as such, with the
 next step: take the key from `vordr-hub key` on the hub. An older hub that does not sign its challenge passes, and
 `hub-check` says that the key was not checked, unless this host has seen that hub sign before: then it is refused as
-a downgrade (design 6.2). Its exit codes are those of `install`. At the end both print the approval command for the
+a downgrade (design 6.2). `hub-check` also shows whether the hub signs with its hybrid key, and which TLS key
+exchange the connection used. Its exit codes are those of `install`. At the end both print the approval command for the
 hub:
 
 ```bash
@@ -199,13 +201,20 @@ machine, never on the hub:
 ```bash
 vordr-release keygen operator.key                   # once: create the key (0600), shows the public key
 vordr-release public-key operator.key               # -> agent_update.public_key in agent.yaml and hub.yaml
+                                                    #    (hybrid; --ed25519 prints the Ed25519 key alone)
 ./build.sh 1.2.3                                    # binaries with exactly this version
-vordr-release sign operator.key 1.2.3 dist release-1.2.3   # binaries, manifest.sig, manifest.json
+vordr-release sign operator.key 1.2.3 dist release-1.2.3   # binaries, manifest.sig, manifest.hybrid.sig,
+                                                           # manifest.hybrid.key, manifest.json
 ```
 
 Copy the contents of `release-1.2.3` to `<state_dir>/agent` of the hub, `manifest.json` last. A backup of the key
 belongs stored separately from the hub; a replacement key (`backup_public_key`) separately from the main key
 ([ADR-0035](../docs/adr/0035-backup-operator-key.md)). An existing key is never replaced.
+
+The key is hybrid, Ed25519 and ML-DSA-65, derived from the same key file; a key file from before keeps its Ed25519
+key. `agent_update.public_key` may hold either form. An agent that pins the Ed25519 key learns the hybrid key from
+the first release that carries it and from then on takes only releases with `manifest.hybrid.sig`; so sign every
+release with a `vordr-release` that writes it ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)).
 
 ## Isolation of the services
 
