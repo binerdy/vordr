@@ -106,7 +106,8 @@ type session struct {
 	connected time.Time
 	reported  bool
 	// sending: held from the moment a job goes out until its run is recorded (sendJob). The agent may report its first
-	// phase at once; progress waits for it, so that phase is not dropped for want of a run to put it in.
+	// phase, or even its result, at once; deliver waits for it, so that a phase is not dropped for want of a run to put
+	// it in and a result settles the run that was sent.
 	sending sync.Mutex
 }
 
@@ -563,6 +564,9 @@ func (s *Server) deliver(sess *session, st wire.JobStatus) {
 		}
 	}
 	settled := false
+	// A job sent just now records its run first, as for progress. An install that waited for its backup has a run
+	// under the same ID already: without the wait its result would settle that one, which sendJob then replaces.
+	sess.sending.Lock()
 	if run, ok := s.currentRun(sess.node, st.JobID); ok {
 		finished := s.Now()
 		run.Phase, run.Code, run.Reason, run.Detail, run.Finished = "", st.Code, st.Reason, st.Detail, &finished
@@ -575,6 +579,7 @@ func (s *Server) deliver(sess *session, st wire.JobStatus) {
 		s.changed(sess.node)
 		settled = true
 	}
+	sess.sending.Unlock()
 	if stored {
 		s.acknowledge(sess, st.JobID)
 	}
@@ -786,8 +791,8 @@ func (s *Server) signAndSend(sess *session, node string, job protocol.Job) (prot
 }
 
 // sendJob sends job and records it as the host's run. started: when the run began, if before now (an install that
-// waited for its backup keeps the moment it was asked for); zero means now. The session's progress waits until the run
-// is recorded: the agent can report its first phase before this function gets there.
+// waited for its backup keeps the moment it was asked for); zero means now. What the session delivers of the job waits
+// until the run is recorded: the agent can report its first phase, or its result, before this function gets there.
 func (s *Server) sendJob(node string, job protocol.Job, by string, started time.Time) (*SentJob, AdminCode) {
 	sess, code := s.sendable(node, job.Verb)
 	if code != AdminOK {

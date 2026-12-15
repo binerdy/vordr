@@ -277,12 +277,18 @@ func dialHA(t *testing.T, url, name string, priv ed25519.PrivateKey) (*haConn, w
 // next reads until a message of type typ and decodes it into v; false: the connection ended.
 func (c *haConn) next(typ string, v any) bool {
 	c.t.Helper()
+	return c.nextWithin(typ, v, 5*time.Second)
+}
+
+// nextWithin is next with its own wait for each message, for an answer the hub takes long to give.
+func (c *haConn) nextWithin(typ string, v any, wait time.Duration) bool {
+	c.t.Helper()
 	for {
-		c.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+		c.ws.SetReadDeadline(time.Now().Add(wait))
 		_, data, err := c.ws.ReadMessage()
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {
-			c.t.Fatalf("no %s within 5 s", typ)
+			c.t.Fatalf("no %s within %s", typ, wait)
 		}
 		if err != nil {
 			return false
