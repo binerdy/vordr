@@ -129,6 +129,13 @@ func TestSystemInventoryOneAtATime(t *testing.T) {
 		t.Fatalf("searches %d, checks %d", fake.calls(), checker.calls())
 	}
 	close(fake.hold)
+	// The read returning is not yet the end of the search: it still sends the inventory, and a check before it ends
+	// starts none. The next check comes after the end.
+	waitFor(t, "the first search to end", func() bool {
+		c.stateMu.Lock()
+		defer c.stateMu.Unlock()
+		return !c.secinvRunning
+	})
 	if _, code := h.srv.SendJob(jctx, "india", "check", ""); code != hub.AdminOK {
 		t.Fatalf("third check: %s", code)
 	}
