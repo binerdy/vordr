@@ -245,7 +245,9 @@ type haConn struct {
 	ws *websocket.Conn
 }
 
-// dialHA logs in as name with priv and returns the connection and the first status.
+// dialHA logs in as name with priv and returns the connection and the first status. An approved client is also past
+// its snapshot: the hub pushes it after the login and puts into it whatever changed until then, so a change the test
+// makes before the snapshot went out would never come as a host message of its own.
 func dialHA(t *testing.T, url, name string, priv ed25519.PrivateKey) (*haConn, wire.Status) {
 	t.Helper()
 	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(url, "http")+wire.HAPath, nil)
@@ -264,7 +266,12 @@ func dialHA(t *testing.T, url, name string, priv ed25519.PrivateKey) (*haConn, w
 	if err := ws.WriteJSON(hello); err != nil || ws.ReadJSON(&st) != nil {
 		t.Fatalf("login: %v", err)
 	}
-	return &haConn{t: t, ws: ws}, st
+	c := &haConn{t: t, ws: ws}
+	var snap wire.Snapshot
+	if st.State == wire.StateApproved && !c.next(wire.TSnapshot, &snap) {
+		t.Fatal("login: the connection ended before the snapshot")
+	}
+	return c, st
 }
 
 // next reads until a message of type typ and decodes it into v; false: the connection ended.

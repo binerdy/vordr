@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ type haTestClient struct {
 	ws   *websocket.Conn
 	msgs chan haMsg
 	fp   string
+	held []haMsg // read while waiting for a command's result; the next reads take them first, in order
 }
 
 func newHAKey(t *testing.T) ed25519.PrivateKey {
@@ -96,33 +98,48 @@ func dialHA(t *testing.T, h *testHub, path, name string, priv ed25519.PrivateKey
 	return c, st
 }
 
+// receive returns the next message, those held back first; open is false once the connection ended, and timedOut
+// says that nothing came before timeout.
+func (c *haTestClient) receive(timeout <-chan time.Time) (m haMsg, open, timedOut bool) {
+	if len(c.held) > 0 {
+		m, c.held = c.held[0], c.held[1:]
+		return m, true, false
+	}
+	select {
+	case m, open = <-c.msgs:
+		return m, open, false
+	case <-timeout:
+		return haMsg{}, true, true
+	}
+}
+
 // until skips messages until one of type want satisfies cond, and decodes it into v.
 func (c *haTestClient) until(want string, v any, cond func() bool) {
 	c.t.Helper()
 	c.within(5*time.Second, want, v, cond)
 }
 
-// within is until with its own time limit (live runs against a real package manager take minutes).
+// within is until with its own time limit (live runs against a real package manager take minutes). Each message is
+// decoded into a zero v: a field the message leaves out must not keep the value of the one before.
 func (c *haTestClient) within(d time.Duration, want string, v any, cond func() bool) {
 	c.t.Helper()
 	timeout := time.After(d)
 	for {
-		select {
-		case m, open := <-c.msgs:
-			if !open {
-				c.t.Fatalf("connection ended while waiting for %s", want)
-			}
-			if m.t != want {
-				continue
-			}
-			if err := json.Unmarshal(m.raw, v); err != nil {
-				c.t.Fatal(err)
-			}
-			if cond == nil || cond() {
-				return
-			}
-		case <-timeout:
+		m, open, timedOut := c.receive(timeout)
+		switch {
+		case timedOut:
 			c.t.Fatalf("timed out waiting for %s", want)
+		case !open:
+			c.t.Fatalf("connection ended while waiting for %s", want)
+		case m.t != want:
+			continue
+		}
+		reflect.ValueOf(v).Elem().SetZero()
+		if err := json.Unmarshal(m.raw, v); err != nil {
+			c.t.Fatal(err)
+		}
+		if cond == nil || cond() {
+			return
 		}
 	}
 }
@@ -132,13 +149,12 @@ func (c *haTestClient) quiet(d time.Duration) {
 	c.t.Helper()
 	timeout := time.After(d)
 	for {
-		select {
-		case m, open := <-c.msgs:
-			if open && m.t != wire.THeartbeat {
-				c.t.Fatalf("unexpected %s: %s", m.t, m.raw)
-			}
-		case <-timeout:
+		m, open, timedOut := c.receive(timeout)
+		if timedOut {
 			return
+		}
+		if open && m.t != wire.THeartbeat {
+			c.t.Fatalf("unexpected %s: %s", m.t, m.raw)
 		}
 	}
 }
@@ -149,18 +165,16 @@ func (c *haTestClient) closed() []wire.Status {
 	var sts []wire.Status
 	timeout := time.After(5 * time.Second)
 	for {
-		select {
-		case m, open := <-c.msgs:
-			if !open {
-				return sts
-			}
-			if m.t == wire.TStatus {
-				var st wire.Status
-				_ = json.Unmarshal(m.raw, &st)
-				sts = append(sts, st)
-			}
-		case <-timeout:
+		m, open, timedOut := c.receive(timeout)
+		switch {
+		case timedOut:
 			c.t.Fatal("hub kept the connection open")
+		case !open:
+			return sts
+		case m.t == wire.TStatus:
+			var st wire.Status
+			_ = json.Unmarshal(m.raw, &st)
+			sts = append(sts, st)
 		}
 	}
 }
@@ -177,9 +191,25 @@ func (c *haTestClient) commandWithReason(id, node, cmd, reason string) wire.Comm
 		Reason: reason}); err != nil {
 		c.t.Fatal(err)
 	}
-	var res wire.CommandResult
-	c.until(wire.TCommandResult, &res, func() bool { return res.RequestID == id })
-	return res
+	// The answer comes from the hub's read loop, the host's views from its push: a quick run's view can come before
+	// the answer. What comes before the answer is held for the next wait.
+	var read []haMsg
+	timeout := time.After(5 * time.Second)
+	for {
+		m, open, timedOut := c.receive(timeout)
+		switch {
+		case timedOut:
+			c.t.Fatalf("no answer to %s", id)
+		case !open:
+			c.t.Fatalf("connection ended while waiting for the answer to %s", id)
+		}
+		var res wire.CommandResult
+		if m.t == wire.TCommandResult && json.Unmarshal(m.raw, &res) == nil && res.RequestID == id {
+			c.held = append(read, c.held...)
+			return res
+		}
+		read = append(read, m)
+	}
 }
 
 func TestHomeAssistantClientEndToEnd(t *testing.T) {
