@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -56,5 +57,48 @@ func TestRunProgressAndLateResult(t *testing.T) {
 	}
 	if waitTimeout(protocol.VerbInstall) <= 24*time.Hour || waitTimeout(protocol.VerbCheck) != checkTimeout {
 		t.Fatal("wait timeouts")
+	}
+}
+
+// WaitJob wakes after deliver has recorded the result, and the views show it: the next command can be sent before
+// WaitJob records the end of its job, and that end does not replace the run that started since. Without a run since,
+// WaitJob records the end, also of a run whose result deliver could not record.
+func TestTheEndOfARunKeepsTheNextRun(t *testing.T) {
+	f := newViewFixture(t)
+	f.host(t, "h", []protocol.Verb{protocol.VerbCheck, protocol.VerbInstall}, wire.PolicySummary{}, true)
+	queued := func(id string) Run {
+		return Run{JobID: id, Verb: protocol.VerbInstall, Scope: "all", Phase: protocol.PhaseQueued, Started: f.now}
+	}
+	wait := func(sess *session, id string, ch chan wire.JobStatus) {
+		t.Helper()
+		j := &SentJob{ID: id, node: "h", sess: sess, run: queued(id), ch: ch}
+		if st, code := f.srv.WaitJob(context.Background(), j); code != AdminOK || st.Code != protocol.CodeOK {
+			t.Fatalf("WaitJob %s: %+v %s", id, st, code)
+		}
+	}
+
+	if err := f.srv.Reg.SetRun("h", queued("j1")); err != nil {
+		t.Fatal(err)
+	}
+	ch := make(chan wire.JobStatus, 1)
+	sess := &session{node: "h", waiters: map[string]chan wire.JobStatus{"j1": ch}}
+	f.srv.deliver(sess, wire.JobStatus{JobID: "j1", Code: protocol.CodeOK})
+	if run := f.view(t, "h", f.now).LastRun; run.JobID != "j1" || run.Finished == nil {
+		t.Fatalf("deliver did not record the result: %+v", run)
+	}
+	if err := f.srv.Reg.SetRun("h", queued("j2")); err != nil { // the next command, sent before WaitJob woke
+		t.Fatal(err)
+	}
+	wait(sess, "j1", ch)
+	if run := f.view(t, "h", f.now).LastRun; run.JobID != "j2" || run.Finished != nil {
+		t.Fatalf("the end of j1 replaced j2: %+v", run)
+	}
+
+	ch = make(chan wire.JobStatus, 1)
+	ch <- wire.JobStatus{JobID: "j2", Code: protocol.CodeOK} // as deliver hands it on when the run was not current
+	wait(sess, "j2", ch)
+	if run := f.view(t, "h", f.now).LastRun; run.JobID != "j2" || run.State != string(protocol.CodeOK) ||
+		run.Finished == nil {
+		t.Fatalf("the end of j2: %+v", run)
 	}
 }

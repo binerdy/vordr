@@ -912,13 +912,21 @@ func (s *Server) awaitSuccessor(ctx context.Context, j *SentJob, event string) (
 	}
 }
 
-// finishRun records a job's final status as the host's last run.
+// finishRun records a job's final status as the host's last run, unless another run has started since. WaitJob wakes
+// after deliver has recorded the result and the views show it, so the next command can be sent before this; its run
+// stays the host's run.
 func (s *Server) finishRun(j *SentJob, st wire.JobStatus) {
 	finished := s.Now()
 	run := j.run
 	run.Phase, run.Code, run.Reason, run.Detail, run.Finished = "", st.Code, st.Reason, st.Detail, &finished
 	run.Summary = st.Summary
-	s.storeRun(j.node, run)
+	stored, err := s.Reg.SetRunIfLast(j.node, run)
+	if err != nil {
+		s.Log.Printf("register: %v", err)
+	}
+	if stored {
+		s.changed(j.node)
+	}
 }
 
 func (s *Server) storeRun(node string, run Run) {

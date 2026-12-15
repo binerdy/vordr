@@ -442,6 +442,23 @@ func wentThrough(c protocol.Code) bool {
 func (r *Registry) SetRun(node string, run Run) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.setRunLocked(node, run)
+}
+
+// SetRunIfLast stores run as SetRun does, but only while it is the host's last run or the host has none; false: a
+// run that started since is the host's last run, and nothing was stored. Checked and stored under one lock, so that
+// a run started in between is never replaced by the end of the one before.
+func (r *Registry) SetRunIfLast(node string, run Run) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.nodes[node]; e != nil && e.LastRun != nil && e.LastRun.JobID != run.JobID {
+		return false, nil
+	}
+	return true, r.setRunLocked(node, run)
+}
+
+// setRunLocked is SetRun; the caller holds r.mu.
+func (r *Registry) setRunLocked(node string, run Run) error {
 	e := r.nodes[node]
 	if e == nil {
 		return nil
