@@ -76,7 +76,8 @@ func (w *Winget) Install(ctx context.Context, req source.InstallRequest, install
 		if !IDPattern.MatchString(p.ID) || unknownVersion(p.Installed) {
 			continue
 		}
-		if req.Scope.Kind == protocol.ScopeAll || (req.Scope.Kind == protocol.ScopeApp && strings.EqualFold(p.ID, req.Package)) {
+		if req.Scope.Kind == protocol.ScopeAll || req.Scope.Kind == protocol.ScopePrograms ||
+			(req.Scope.Kind == protocol.ScopeApp && strings.EqualFold(p.ID, req.Package)) {
 			plan = append(plan, p.ID)
 		}
 	}

@@ -116,7 +116,7 @@ func (w *Winget) list(ctx context.Context) (listed, runner.Result, protocol.Code
 
 // Check reports what winget would upgrade. Pending packages carry no security flag: winget does not classify them.
 func (w *Winget) Check(ctx context.Context) source.Report {
-	rep := source.Report{Source: "winget", State: protocol.SourceUnknown, CheckedAt: w.Now(), Facts: map[string]string{}}
+	rep := source.Report{Source: source.Winget, State: protocol.SourceUnknown, CheckedAt: w.Now(), Facts: map[string]string{}}
 	rep.Facts["install_context"] = w.context()
 	if w.needsPowerShell7() {
 		rep.Facts["winget_client"] = ClientNeedsPowerShell7

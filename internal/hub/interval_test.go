@@ -29,7 +29,7 @@ func TestNextInstallFromTheAgentsInterval(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
-	for scope, want := range map[string]bool{"all": true, "security": true, "app:example": true,
+	for scope, want := range map[string]bool{"all": true, "security": true, "programs": true, "app:example": true,
 		"pkg:npm-global": false, "pkg:npm-global/example-lib": false, "deps:npm-global": false, "nonsense:": false,
 		"image:stack/web": false, "images": false} {
 		if got := intervalApplies(protocol.Job{Verb: protocol.VerbInstall, Scope: scope}); got != want {

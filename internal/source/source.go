@@ -26,6 +26,10 @@ const (
 	FactConfigBackupSH = "config_backup_sha256"
 )
 
+// Winget is the Report.Source of winget on Windows: its pending updates are what an install of scope programs takes
+// (ADR-0227).
+const Winget = "winget"
+
 // The system as a source found it at this check, in the form of the hello's facts: a proxy instance names the device's
 // product and firmware at every check the device answered, and the hub takes them for the host (ADR-0210).
 const (
@@ -77,7 +81,7 @@ func leadingNumber(v string) (int, bool) {
 
 // Report is the result of one check of one source.
 type Report struct {
-	Source   string               `json:"source"`
+	Source   string               `json:"source"` // "apt", Winget, ...
 	State    protocol.SourceState `json:"state"`
 	Code     protocol.Code        `json:"code,omitempty"` // set with check_failed
 	Pending  int                  `json:"pending"`

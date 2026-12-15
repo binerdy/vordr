@@ -548,7 +548,10 @@ func (c *Config) Validate() []Issue {
 		sc, ok := protocol.ParseScope(s)
 		switch {
 		case !ok:
-			add("install.allowed_scopes", "%q is not a scope (security, all, app:<id>, image:<project>/<service>)", s)
+			add("install.allowed_scopes", "%q is not a scope (security, all, programs, app:<id>, image:<project>/<service>)", s)
+		case sc.Kind == protocol.ScopePrograms && goos != "windows":
+			// apt does not tell programs from the system, so nothing there could carry it out (ADR-0227).
+			add("install.allowed_scopes", "%q: only on Windows, where winget manages the programs", s)
 		case sc.Kind == protocol.ScopeApp && !apps[sc.App]:
 			add("install.allowed_scopes", "%q names no app from apps", s)
 		case sc.Kind == protocol.ScopePkg:

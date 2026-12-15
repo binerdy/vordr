@@ -172,9 +172,25 @@ func install(w *Winget, scope protocol.Scope, pkg string) (source.InstallResult,
 }
 
 var (
-	all = protocol.Scope{Kind: protocol.ScopeAll}
-	jq  = protocol.Scope{Kind: protocol.ScopeApp, App: "jq"}
+	all      = protocol.Scope{Kind: protocol.ScopeAll}
+	programs = protocol.Scope{Kind: protocol.ScopePrograms}
+	jq       = protocol.Scope{Kind: protocol.ScopeApp, App: "jq"}
 )
+
+// Scope programs takes every program winget would upgrade, as all does here, and like all only with elevation.
+func TestInstallPrograms(t *testing.T) {
+	w, _, l := newWinget(true, out(listTwo), out(listNone))
+	l.lines = []string{`{"event":"result","id":"jqlang.jq","status":"Ok"}`,
+		`{"event":"result","id":"OpenJS.NodeJS.LTS","status":"Ok"}`, `{"event":"done"}`}
+	res, _, journaled := install(w, programs, "")
+	if res.Code != protocol.CodeOK || !slices.Equal(res.Packages, []string{"jqlang.jq", "OpenJS.NodeJS.LTS"}) || !journaled {
+		t.Fatalf("result: %+v journaled %v", res, journaled)
+	}
+	w, r, _ := newWinget(false)
+	if res, _, journaled := install(w, programs, ""); res.Code != protocol.CodeRejectedUnsupported || journaled || len(r.scripts) != 0 {
+		t.Fatalf("not elevated: %+v", res)
+	}
+}
 
 // One named app: only it is upgraded, with its progress, and the fresh list must no longer show it.
 func TestInstallApp(t *testing.T) {

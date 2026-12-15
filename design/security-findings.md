@@ -17,7 +17,7 @@ names what fixes it. Where its principles allow, a button fixes it; the rest it 
 
 | Kind of finding | What fixes it | Vördr |
 |---|---|---|
-| `winget-upgrade` | a newer version of the winget package that owns it | built: `install` with `app:<id>` or `all`, by button (5.1) |
+| `winget-upgrade` | a newer version of the winget package that owns it | built: `install` with `app:<id>`, `programs` or `all`, by button (5.1) |
 | `dotnet-update` | a newer patch of a supported .NET in use | built where winget or Windows Update offers it; which update has it: not built yet (5.2) |
 | `microsoft-update` | an update of Windows or another Microsoft product | built: `install` with `security` or `all`, by button; which update has it: not built yet (5.7) |
 | `application-update` | the update of the tool or application that brings it | built when the owner is a winget package; otherwise its own way, Vördr names it (5.5) |
@@ -131,7 +131,7 @@ Reasons: ADR-0216.
 ### 5.1 `winget-upgrade`
 
 The product (or the product that brings the component) is a winget package with a newer version. The scope is
-`app:<id>` when `agent.yaml` lists that package as an app and allows it, else `all`; neither allowed is
+`app:<id>` when `agent.yaml` lists that package as an app and allows it, else `programs`, else `all`; none allowed is
 `scope_not_allowed`. Prerequisites as for every winget run (architecture.md 11.1): the module, PowerShell 7 under
 LocalSystem. Built.
 

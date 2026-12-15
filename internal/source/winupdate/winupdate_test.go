@@ -245,12 +245,14 @@ func TestInstallAll(t *testing.T) {
 	}
 }
 
-// Apps belong to winget: this source refuses them without running anything.
-func TestInstallRefusesApps(t *testing.T) {
-	w, r, l := newWinUpdate(true, out(foundTwo))
-	res, _, journaled := install(w, protocol.Scope{Kind: protocol.ScopeApp, App: "jq"})
-	if res.Code != protocol.CodeRejectedUnsupported || journaled || len(r.scripts) != 0 || l.script != "" {
-		t.Fatalf("app scope: %+v", res)
+// Apps and programs belong to winget: this source refuses them without running anything.
+func TestInstallRefusesProgramsAndApps(t *testing.T) {
+	for _, scope := range []protocol.Scope{{Kind: protocol.ScopeApp, App: "jq"}, {Kind: protocol.ScopePrograms}} {
+		w, r, l := newWinUpdate(true, out(foundTwo))
+		res, _, journaled := install(w, scope)
+		if res.Code != protocol.CodeRejectedUnsupported || journaled || len(r.scripts) != 0 || l.script != "" {
+			t.Fatalf("scope %s: %+v", scope, res)
+		}
 	}
 }
 

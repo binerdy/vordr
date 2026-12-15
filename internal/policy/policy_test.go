@@ -208,6 +208,28 @@ func TestAutoHubIsRefusedOnWindows(t *testing.T) {
 	}
 }
 
+// The scope programs is winget's (ADR-0227): valid on Windows, also as the install button's scope and next to the
+// others, and refused where there is no winget. It is never what runs automatically.
+func TestProgramsScopeIsForWindows(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	for _, raw := range []string{
+		"install: {allowed_scopes: [programs], default_scope: programs}\n",
+		"install: {allowed_scopes: [security, all, programs], default_scope: all}\n",
+	} {
+		for system, want := range map[string]int{"linux": 1, "windows": 0} {
+			goos = system
+			if _, issues := Parse([]byte(raw)); len(issues) != want || (want == 1 && issues[0].Field != "install.allowed_scopes") {
+				t.Errorf("%s: %q: issues = %v, want %d on install.allowed_scopes", system, raw, issues, want)
+			}
+		}
+	}
+	goos = "windows"
+	raw := "install: {allowed_scopes: [programs], default_scope: programs, auto_scope: programs}\n"
+	if _, issues := Parse([]byte(raw)); len(issues) != 1 || issues[0].Field != "install.auto_scope" {
+		t.Errorf("auto_scope programs: issues = %v", issues)
+	}
+}
+
 // A reboot kept inside its window and held by an idle check (ADR-0154, ADR-0155): the command is a file that is there
 // and executable, taken with its arguments as they stand.
 func TestRebootWindowOnlyAndIdleCheck(t *testing.T) {
