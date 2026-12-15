@@ -346,15 +346,25 @@ func rawAgentAs(t *testing.T, h *testHub, id *identity.Identity, node string, ru
 		}
 		return conn, st
 	}
+	// The hub keeps a session only after it sent the status, and the end of a login tells the session it then finds
+	// for the node a decision made meanwhile: one login is over before the next starts, or a late one closes or
+	// writes to the next.
+	online := func(what string, want bool) {
+		t.Helper()
+		waitFor(t, what, func() bool { on, _ := h.srv.Online(node); return on == want })
+	}
 	conn, st := login()
 	if st.State == wire.StatePendingApproval {
+		online("the hub to keep the pending session", true)
 		conn.Close()
+		online("the pending session to end", false)
 		h.srv.Admin(hub.AdminRequest{Cmd: "approve", Node: node, Fingerprint: id.Fingerprint()})
 		conn, st = login()
 	}
 	if st.State != wire.StateApproved {
 		t.Fatalf("status: %+v", st)
 	}
+	online("the hub to keep the session", true)
 	t.Cleanup(func() { conn.Close() })
 	return conn
 }
