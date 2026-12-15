@@ -62,7 +62,9 @@ func TestAFindingsMessageIsNotHeldBeyondItsBound(t *testing.T) {
 			t.Fatal(err)
 		}
 		var res wire.FindingsResult
-		ok := conn.next(wire.TFindingsResult, &res)
+		// The hub reads and parses the whole message before it answers: under the race detector on two busy cores that
+		// takes seconds, now and then more than next waits. What counts here is what it allocates, not how fast.
+		ok := conn.nextWithin(wire.TFindingsResult, &res, 30*time.Second)
 		runtime.ReadMemStats(&after)
 		// Reading the message and keeping it raw is about 3 times its size; decoded whole it was over 800 MiB.
 		if alloc := after.TotalAlloc - before.TotalAlloc; !ok || res.Code != string(c.want) || alloc > 64<<20 {
