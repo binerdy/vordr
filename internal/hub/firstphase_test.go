@@ -67,3 +67,46 @@ func TestFirstPhaseRightAfterTheJobIsKept(t *testing.T) {
 		}
 	}
 }
+
+// The agent may report even the result before the hub has recorded the run: here the result of an install that waited
+// for its guest's backup comes while sendJob, having sent it, holds the session's sending lock. That run already stands
+// as the host's run under the same ID, in phase backing_up and without the reason the install went out with. The
+// result must settle the run that was sent, not the one before it, which sendJob would then replace with a queued run.
+func TestAResultBeforeItsRunIsRecordedSettlesTheRunSent(t *testing.T) {
+	f := newViewFixture(t)
+	f.host(t, "h", []protocol.Verb{protocol.VerbInstall}, wire.PolicySummary{}, true)
+	run := Run{JobID: "j1", Verb: protocol.VerbInstall, Scope: "all", By: ByHA("bravo"),
+		Phase: protocol.PhaseBackingUp, Started: f.now}
+	if err := f.srv.Reg.SetRun("h", run); err != nil { // as awaitBackup leaves it
+		t.Fatal(err)
+	}
+	ch := make(chan wire.JobStatus, 1)
+	sess := &session{node: "h", waiters: map[string]chan wire.JobStatus{"j1": ch}}
+
+	sess.sending.Lock() // sendJob has sent the install and not yet recorded its run
+	delivered := make(chan struct{})
+	go func() {
+		f.srv.deliver(sess, wire.JobStatus{JobID: "j1", Code: protocol.CodeOK})
+		close(delivered)
+	}()
+	select {
+	case <-delivered: // without the wait: the result went into the run in phase backing_up
+	case <-time.After(200 * time.Millisecond): // the result waits for the run
+	}
+	run.OutsideWindow, run.Phase = ButtonReason, protocol.PhaseQueued
+	f.srv.storeRun("h", run) // the run sendJob records
+	sess.sending.Unlock()
+	select {
+	case <-delivered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("deliver did not return")
+	}
+	got := f.view(t, "h", f.now).LastRun
+	if got.JobID != "j1" || got.State != string(protocol.CodeOK) || got.Finished == nil ||
+		got.OutsideWindow != ButtonReason {
+		t.Fatalf("the result did not settle the run sent: %+v", got)
+	}
+	if st := <-ch; st.Code != protocol.CodeOK {
+		t.Fatalf("WaitJob got %+v", st)
+	}
+}
