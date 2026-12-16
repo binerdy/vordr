@@ -170,9 +170,9 @@ Zum Vergleich: Bei einem zentralen Patch-Server mit Fernausführung bedeutet ein
 Hosts.
 
 Weitere Bremsen im Agenten: höchstens ein Lauf gleichzeitig, Mindestabstand zwischen zwei Installationsläufen
-(`install.min_interval_h`), Neustart nur wenn nötig, erlaubt und im Fenster (oder mit Grund, 6.4, ausser mit
-`reboot.window_only`), höchstens einmal pro Stunde, nicht erneut nach einem Neustart, der nicht gewirkt hat, und nur
-wenn die Leerlauf-Prüfung des Hosts „frei“ sagt (10.2).
+(`install.min_interval_h`, mit `install.burst` erst nach mehreren hintereinander, 10.2), Neustart nur wenn nötig,
+erlaubt und im Fenster (oder mit Grund, 6.4, ausser mit `reboot.window_only`), höchstens einmal pro Stunde, nicht erneut
+nach einem Neustart, der nicht gewirkt hat, und nur wenn die Leerlauf-Prüfung des Hosts „frei“ sagt (10.2).
 
 ## 6. Verben
 
@@ -216,9 +216,10 @@ schickt er nur an freigegebene Hosts und nur mit Verben, die der Agent im `hello
 **Merkmale der Leitstelle** (seit Leitstelle 0.18.0): Jeder `status` trägt `features`, die Nachrichtenarten, die diese
 Leitstelle über das Grundprotokoll hinaus annimmt (`inventory`, `vet`, `containers`, `image_contents`,
 `system_inventory`). Was das `hello`
-darüber hinaus tragen darf, kündigt sie schon in der Challenge an, weil das Hello vor dem Status kommt: `ack` (10.2)
-und `reboot_window` (10.2,
-[ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)). Eine
+darüber hinaus tragen darf, kündigt sie schon in der Challenge an, weil das Hello vor dem Status kommt: `ack` (10.2),
+`reboot_window` (10.2,
+[ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)) und
+`install_burst` (10.2, [ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)). Eine
 ältere Leitstelle trennt die Verbindung bei einer Nachricht, die sie nicht kennt, und lehnt ein Hello mit einem Feld
 ab, das sie nicht kennt. Der Agent schickt eine neuere Art oder ein neueres Feld deshalb nur, wenn die Leitstelle es
 genannt hat; er probiert nicht aus und liest es nicht aus einem Abbruch. So ist die Reihenfolge der Updates egal, die
@@ -236,7 +237,8 @@ Betriebsregel „Leitstelle vor Agent“ bleibt trotzdem.
   verbindet sich trotzdem. Beispiele: ein Fakt über 255 Bytes oder mit Steuerzeichen, mehr als 16 Verben, mehr als 64
   Apps, mehr als 128 erlaubte Umfänge, ein App-Name mit einem Tabulator, ein Fenster `install.window`, das
   `check-config` ablehnen würde oder dessen Tage mehr als 64 Einträge haben (ein wiederholter Tag gilt, wie
-  `check-config` ihn annimmt), ein Mindestabstand ausserhalb von 0 bis 168 Stunden, ein Zonenname über 64 Zeichen.
+  `check-config` ihn annimmt), ein Mindestabstand ausserhalb von 0 bis 168 Stunden, ein `burst` über 10, ein
+  Zonenname über 64 Zeichen.
 - Sobald das Register den Host aufgenommen hat (wartend oder freigegeben), nennt das Ereignis `hello_fields_dropped`
   jedes weggefallene Feld mit seinem Code (`too_long`, `too_many`, `characters`, `value`, beim Fenster `install.window`
   `days` oder `window`) und dem `fingerprint` des Schlüssels. Ein Hello, das das Register ablehnt (ein anderer Schlüssel
@@ -677,6 +679,7 @@ install:
   auto: hub                         # off | hub (siehe 10.3; local noch nicht gebaut)
   window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}
   min_interval_h: 6
+  burst: 1                          # Läufe hintereinander, bevor der Abstand gilt, 1 bis 10 (10.2, ADR-0230)
   timeout_min: 60
   hold:                             # Windows: winget-Pakete, die kein Install nimmt (11.1, ADR-0229)
     - {source: winget-package, package: Example.BackupClient, reason: "ihr Server bleibt auf 2.x"}
@@ -1012,6 +1015,13 @@ Active Backup for Business wurde dafür geprüft und verworfen
     bevor sie ihn schickt und bevor sie den Gast sichern lässt, auf jedem Weg. Die Automatik zählt den Host dann
     noch nicht als fällig; ihr Versuch für das Fenster bleibt.
   - `HostView.next_install` sagt, ab wann es wieder geht. HA nennt die Uhrzeit in der Ablehnung.
+  - **Mehrere Läufe hintereinander** mit `install.burst` über 1
+    ([ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)): Jeder Lauf
+    braucht einen auf, und alle `min_interval_h` kommt einer zurück, bis höchstens `burst`. Wie viele gebraucht sind,
+    steht im Journal und übersteht so einen Neustart. Die Zeit nennt der Agent selbst: `policy.install_burst` und
+    `next_install` im Hello, nur an eine Leitstelle, die `install_burst` in ihrer Challenge ankündigt, und
+    `next_install` mit dem Ergebnis eines Laufs. Die Leitstelle übernimmt nie eine Zeit, die später ist als
+    `last_install` plus Mindestabstand.
   - Ältere Agenten melden keinen Mindestabstand; dann prüft nur der Agent. Die Leitstelle liest das Hello streng,
     darum kommt sie vor den Agenten.
 - **Plattenlast:** Die Unit gibt dem Agenten die IO-Klasse `idle`, gut für Prüfungen. Paketläufe laufen mit

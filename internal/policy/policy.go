@@ -276,7 +276,9 @@ type Install struct {
 	AutoScope    string  `yaml:"auto_scope"`
 	Window       *Window `yaml:"window"`
 	MinIntervalH int     `yaml:"min_interval_h"`
-	TimeoutMin   int     `yaml:"timeout_min"`
+	// Burst: how many runs the agent takes in a row; every MinIntervalH one comes back, up to Burst (ADR-0230).
+	Burst      int `yaml:"burst"`
+	TimeoutMin int `yaml:"timeout_min"`
 	// Mode for scope all: upgrade (never installs new packages; ones that need new dependencies, e.g. a new kernel,
 	// stay pending) or full-upgrade (installs them too; a run that would remove packages is still refused). Empty:
 	// full-upgrade (ADR-0076).
@@ -438,6 +440,7 @@ const (
 	AutoLocal = "local"
 
 	defaultMinIntervalH = 6
+	defaultBurst        = 1 // the plain minimum interval
 	defaultTimeoutMin   = 60
 )
 
@@ -493,6 +496,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Install.MinIntervalH == 0 {
 		c.Install.MinIntervalH = defaultMinIntervalH
+	}
+	if c.Install.Burst == 0 {
+		c.Install.Burst = defaultBurst
 	}
 	if c.Install.TimeoutMin == 0 {
 		c.Install.TimeoutMin = defaultTimeoutMin
@@ -697,6 +703,9 @@ func (c *Config) Validate() []Issue {
 	}
 	if in.MinIntervalH < 1 || in.MinIntervalH > 168 {
 		add("install.min_interval_h", "must be between 1 and 168")
+	}
+	if in.Burst < 1 || in.Burst > protocol.MaxInstallBurst {
+		add("install.burst", "must be between 1 and %d", protocol.MaxInstallBurst)
 	}
 	if in.TimeoutMin < 5 || in.TimeoutMin > 720 {
 		add("install.timeout_min", "must be between 5 and 720")

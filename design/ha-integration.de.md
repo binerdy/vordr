@@ -147,7 +147,8 @@ Reparaturhinweis („Leitstelle zu alt/zu neu“) statt halb zu funktionieren.
   Backup und ohne Auftrag abgelehnt. Sonst gibt die Leitstelle einem Install ohne Grund ausserhalb des Fensters
   selbst einen mit ([ADR-0109](../docs/adr/0109-the-install-button-installs-at-once.md)).
   `rate_limited`: ein Install der Systempakete oder einer App, solange der Mindestabstand des Agenten seit seinem
-  letzten Lauf läuft; ohne Backup und ohne Auftrag abgelehnt. `HostView.next_install` sagt, ab wann es wieder geht
+  letzten Lauf läuft und kein Lauf aus `install.burst` mehr frei ist; ohne Backup und ohne Auftrag abgelehnt.
+  `HostView.next_install` sagt, ab wann es wieder geht
   ([ADR-0110](../docs/adr/0110-the-hub-checks-the-minimum-interval-before-the-backup.md)).
 - **Pushes:** bei jeder Änderung und spätestens alle 30 s (Offline-Frist und Alter ausstehender Updates laufen ohne
   Ereignis ab). Gesendet wird nur, was sich gegenüber dem zuletzt Gesendeten geändert hat; ein Host, der nicht mehr

@@ -41,3 +41,15 @@ func TestPolicyTextNamesTheRebootWindowAndItsZone(t *testing.T) {
 		t.Fatalf("without a zone:\n%s\nwant\n%s", got, want)
 	}
 }
+
+// It says how often the host takes an install: the plain interval, or install.burst in a row (ADR-0230).
+func TestPolicyTextNamesTheIntervalAndTheBurst(t *testing.T) {
+	for burst, want := range map[int]string{
+		0: "no installs, at least 6 h between installs",
+		5: "no installs, up to 5 installs in a row, one more every 6 h",
+	} {
+		if got := policyText(wire.PolicySummary{MinIntervalH: 6, InstallBurst: burst}); got != want {
+			t.Errorf("burst %d: %q, want %q", burst, got, want)
+		}
+	}
+}

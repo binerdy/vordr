@@ -35,6 +35,7 @@ func richConfig(hubKey string) string {
   auto_scope: security
   window: {days: [mon, tue, wed, thu, fri, sat, sun, mon], start: "22:30", end: "04:15"}
   min_interval_h: 168
+  burst: 10
 reboot:
   allowed: true
   window: {days: [sat, sun, sat], start: "03:00", end: "04:00"}
@@ -129,7 +130,7 @@ func TestTheRealAgentsHelloFitsTheHubsBounds(t *testing.T) {
 			t.Errorf("%s: stored %q %+v %v, sent %q %+v %v", c.node, e.AgentVersion, e.Facts, e.Verbs, c.version, host,
 				agent.Verbs())
 		}
-		if sent := Summary(cfg, true); !reflect.DeepEqual(e.Policy, sent) {
+		if sent := Summary(cfg, wire.FeatureRebootWindow, wire.FeatureInstallBurst); !reflect.DeepEqual(e.Policy, sent) {
 			t.Errorf("%s: stored policy %+v, sent %+v", c.node, e.Policy, sent)
 		}
 	}
@@ -142,7 +143,7 @@ func TestTheRealAgentsHelloFitsTheHubsBounds(t *testing.T) {
 			}
 		}
 	}
-	if e, _ := h.reg.Get("rich-host"); e.Policy.RebootWindow == nil || len(e.Policy.RebootWindow.Days) != 3 ||
+	if e, _ := h.reg.Get("rich-host"); e.Policy.InstallBurst != 10 || e.Policy.RebootWindow == nil || len(e.Policy.RebootWindow.Days) != 3 ||
 		e.Policy.Window == nil || len(e.Policy.Window.Days) != 8 || len(e.Policy.Apps) != 2 {
 		t.Fatalf("the rich policy did not reach the hub whole: %+v", e.Policy)
 	}

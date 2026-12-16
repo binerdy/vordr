@@ -17,10 +17,13 @@ import (
 // step 6). A journal without a result at start means agent or host stopped during the run: interrupted (7.3). A
 // result the hub has not acknowledged is sent on every approved session until it does (ADR-0114).
 type runJournal struct {
-	JobID    string           `json:"job_id"`
-	Verb     protocol.Verb    `json:"verb"`
-	Scope    string           `json:"scope"`
-	Started  time.Time        `json:"started"`
+	JobID   string        `json:"job_id"`
+	Verb    protocol.Verb `json:"verb"`
+	Scope   string        `json:"scope"`
+	Started time.Time     `json:"started"`
+	// Used: the runs of install.burst in use right after this one started, itself included (allowance, ADR-0230). A
+	// journal from before it has none and reads as one.
+	Used     float64          `json:"used,omitempty"`
 	Code     protocol.Code    `json:"code,omitempty"`
 	Detail   string           `json:"detail,omitempty"`
 	Summary  *wire.RunSummary `json:"summary,omitempty"`
@@ -38,12 +41,17 @@ func (c *Client) delivered(sent bool) bool { return sent && !c.hubAccepts(wire.F
 
 func (c *Client) journalPath() string { return filepath.Join(c.Cfg.StateDir, "run.json") }
 
-// status is the run's result as the hub gets it, with when the run started: install.min_interval_h counts from it
-// (ADR-0110).
-func (jr runJournal) status() wire.JobStatus {
+// journalStatus is the run's result as the hub gets it, with when the run started: install.min_interval_h counts from
+// it (ADR-0110), and with install.burst also from when the agent takes the next one (ADR-0230).
+func (c *Client) journalStatus(jr runJournal) wire.JobStatus {
 	started := jr.Started
-	return wire.JobStatus{T: wire.TJobStatus, JobID: jr.JobID, Code: jr.Code, Detail: jr.Detail, Summary: jr.Summary,
+	st := wire.JobStatus{T: wire.TJobStatus, JobID: jr.JobID, Code: jr.Code, Detail: jr.Detail, Summary: jr.Summary,
 		InstallStarted: &started}
+	if c.Cfg.Install.Burst > 1 {
+		next := allowanceOf(c.Cfg.Install).next(jr.Started, jr.Used).UTC()
+		st.NextInstall = &next
+	}
+	return st
 }
 
 // lastInstallAt is the start of the run in the journal, as the hello announces it (ADR-0110); nil when there is none.
@@ -57,17 +65,33 @@ func (c *Client) lastInstallAt() *time.Time {
 	return &at
 }
 
-// startJournal records a run that is about to change packages; its start counts for install.min_interval_h.
+// nextInstallAt is from when the agent takes an install of the system packages, an app or a removal again; nil when no
+// run is in the journal.
+func (c *Client) nextInstallAt() *time.Time {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	if c.lastInstall.IsZero() {
+		return nil
+	}
+	next := allowanceOf(c.Cfg.Install).next(c.lastInstall, c.installsUsed).UTC()
+	return &next
+}
+
+// startJournal records a run that is about to change packages; its start counts for install.min_interval_h, and it
+// takes one of install.burst.
 // containers: those to bring back should the run be cut short (ADR-0125); nil for runs that do not guard them.
 func (c *Client) startJournal(j protocol.Job, containers []string) error {
 	c.journalMu.Lock()
 	defer c.journalMu.Unlock()
 	jr := runJournal{JobID: j.ID, Verb: j.Verb, Scope: j.Scope, Started: c.Now().UTC(), Containers: containers}
+	c.stateMu.Lock()
+	jr.Used = allowanceOf(c.Cfg.Install).take(c.lastInstall, c.installsUsed, jr.Started)
+	c.stateMu.Unlock()
 	if err := writeJournal(c.journalPath(), jr); err != nil {
 		return err
 	}
 	c.stateMu.Lock()
-	c.lastInstall = jr.Started
+	c.lastInstall, c.installsUsed = jr.Started, jr.Used
 	c.stateMu.Unlock()
 	return nil
 }
@@ -83,7 +107,7 @@ func (c *Client) finishJournal(code protocol.Code, detail string, summary *wire.
 	finished := c.Now().UTC()
 	jr.Code, jr.Detail, jr.Summary, jr.Finished = code, detail, summary, &finished
 	// The hub's ack waits for journalMu (acknowledged), so it lands after this write.
-	jr.Acknowledged = c.delivered(c.sendNow(jr.status()) == nil)
+	jr.Acknowledged = c.delivered(c.sendNow(c.journalStatus(jr)) == nil)
 	if err := writeJournal(c.journalPath(), jr); err != nil {
 		c.Log.Printf("run journal: %v", err)
 	}
@@ -101,7 +125,7 @@ func (c *Client) settleJournal() {
 		return
 	}
 	c.stateMu.Lock()
-	c.lastInstall = jr.Started
+	c.lastInstall, c.installsUsed = jr.Started, jr.Used
 	c.stateMu.Unlock()
 	if jr.Code != "" {
 		return
@@ -134,7 +158,7 @@ func (c *Client) reportJournal() {
 	if !ok || jr.Code == "" || jr.Acknowledged {
 		return
 	}
-	if !c.delivered(c.sendNow(jr.status()) == nil) {
+	if !c.delivered(c.sendNow(c.journalStatus(jr)) == nil) {
 		return // not sent, or the hub's ack follows
 	}
 	jr.Acknowledged = true

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -414,6 +415,59 @@ func TestRateLimitFromHomeAssistant(t *testing.T) {
 	}
 	if e, _ := h.reg.Get("host-a"); e.LastRun == nil || e.LastRun.JobID != res.JobID {
 		t.Fatalf("a refused install started a run: %+v", e.LastRun)
+	}
+}
+
+// With install.burst the agent takes several installs in a row (ADR-0230): hub and client hear from the agent whether
+// one is left, and the hub refuses the one too many with the time the agent names - also after the agent came back.
+func TestBurstFromHomeAssistant(t *testing.T) {
+	h := startHub(t, 5)
+	checker := &fakeChecker{}
+	agent := h.client(t, "host-a", checker)
+	agent.Cfg.Install = policy.Install{AllowedScopes: []string{"all"}, DefaultScope: "all", MinIntervalH: 6, Burst: 2,
+		TimeoutMin: 60}
+	inst := &fakeInstaller{result: source.InstallResult{Code: protocol.CodeOK}, change: true}
+	agent.Installer = inst
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go agent.Run(ctx)
+	waitFor(t, "pending", func() bool { return state(h.reg, "host-a") == wire.StatePendingApproval })
+	h.srv.Admin(hub.AdminRequest{Cmd: "approve", Node: "host-a", Fingerprint: agent.ID.Fingerprint()})
+	waitFor(t, "first report", func() bool { return checker.calls() == 1 })
+	if e, _ := h.reg.Get("host-a"); e.Policy.InstallBurst != 2 || e.NextInstall != nil {
+		t.Fatalf("from the hello: burst %d, next install %v", e.Policy.InstallBurst, e.NextInstall)
+	}
+
+	ha, _ := dialHA(t, h, wire.HAPath, "bravo", newHAKey(t), nil)
+	h.srv.Admin(hub.AdminRequest{Cmd: "approve-client", Client: "bravo", Fingerprint: ha.fp})
+	var snap wire.Snapshot
+	ha.until(wire.TSnapshot, &snap, nil)
+	for i, held := range []bool{false, true} {
+		res := ha.command(fmt.Sprintf("r%d", i+1), "host-a", "install")
+		if res.Code != string(hub.AdminOK) {
+			t.Fatalf("install %d: %+v", i+1, res)
+		}
+		var hv wire.HostMsg
+		ha.until(wire.THost, &hv, func() bool {
+			r := hv.Host.LastRun
+			return r != nil && r.JobID == res.JobID && r.Finished != nil
+		})
+		if next := hv.Host.NextInstall; (next != nil) != held || held && (time.Until(*next) < 5*time.Hour || time.Until(*next) > 6*time.Hour) {
+			t.Fatalf("after install %d: next install %v", i+1, next)
+		}
+	}
+	if r := ha.command("r3", "host-a", "install"); r.Code != string(hub.AdminRateLimited) || r.JobID != "" {
+		t.Fatalf("a third install: %+v", r)
+	}
+	before, _ := h.reg.Get("host-a")
+	cancel()
+	waitFor(t, "agent gone", func() bool { on, _ := h.srv.Online("host-a"); return !on })
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	go agent.Run(ctx2)
+	waitFor(t, "agent back", func() bool { on, _ := h.srv.Online("host-a"); return on })
+	if e, _ := h.reg.Get("host-a"); e.NextInstall == nil || !e.NextInstall.Equal(*before.NextInstall) {
+		t.Fatalf("from the hello after a restart: %v, before %v", e.NextInstall, before.NextInstall)
 	}
 }
 

@@ -13,17 +13,26 @@ import (
 func TestNextInstallFromTheAgentsInterval(t *testing.T) {
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	last := now.Add(-10 * time.Minute)
+	soon := now.Add(20 * time.Minute)
 	for name, c := range map[string]struct {
 		interval int
 		last     *time.Time
+		burst    int
+		next     *time.Time // as the agent says it (ADR-0230)
 		want     *time.Time
 	}{
-		"within":        {6, &last, ptr(last.Add(6 * time.Hour))},
-		"after":         {6, ptr(now.Add(-6 * time.Hour)), nil},
-		"older agent":   {0, &last, nil},
-		"no run so far": {6, nil, nil},
+		"within":                         {6, &last, 0, nil, ptr(last.Add(6 * time.Hour))},
+		"after":                          {6, ptr(now.Add(-6 * time.Hour)), 0, nil, nil},
+		"older agent":                    {0, &last, 0, nil, nil},
+		"no run so far":                  {6, nil, 0, nil, nil},
+		"a burst with one left":          {6, &last, 5, &last, nil},
+		"a burst used up":                {6, &last, 5, &soon, &soon},
+		"a burst, and no word of a time": {6, &last, 5, nil, ptr(last.Add(6 * time.Hour))},
+		"a burst with no run so far":     {6, nil, 5, nil, nil},
+		"a burst and a time far ahead":   {6, &last, 5, ptr(now.AddDate(1, 0, 0)), ptr(last.Add(6 * time.Hour))},
+		"a time without a burst":         {6, &last, 0, &last, ptr(last.Add(6 * time.Hour))},
 	} {
-		e := Entry{Policy: wire.PolicySummary{MinIntervalH: c.interval}, LastInstall: c.last}
+		e := Entry{Policy: wire.PolicySummary{MinIntervalH: c.interval, InstallBurst: c.burst}, LastInstall: c.last, NextInstall: c.next}
 		got := nextInstall(e, now)
 		if (got == nil) != (c.want == nil) || (got != nil && !got.Equal(*c.want)) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
@@ -57,7 +66,7 @@ func TestRateLimitedRefusedBeforeBackup(t *testing.T) {
 		f.srv.sessions[n] = &session{node: n, waiters: map[string]chan wire.JobStatus{}}
 	}
 	last := f.now.Add(-10 * time.Minute)
-	if err := f.srv.Reg.SetLastInstall("golf", last); err != nil {
+	if err := f.srv.Reg.SetLastInstall("golf", last, nil); err != nil {
 		t.Fatal(err)
 	}
 	pbs := newFakePBS(t, map[string]int64{"vm/301": f.now.Add(-30 * time.Hour).Unix()})
@@ -109,7 +118,7 @@ func TestRateLimitedRefusedBeforeBackup(t *testing.T) {
 // the same window, once the interval has passed, the host is due.
 func TestAutoInstallWaitsForTheInterval(t *testing.T) {
 	f := newAutoFixture(t, func(p *wire.PolicySummary) { p.MinIntervalH = 6 })
-	if err := f.srv.Reg.SetLastInstall("canary", f.now.Add(-6*time.Hour+10*time.Minute)); err != nil {
+	if err := f.srv.Reg.SetLastInstall("canary", f.now.Add(-6*time.Hour+10*time.Minute), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, r := f.due(t, "canary"); r != autoNotReady {
@@ -137,13 +146,30 @@ func TestLastInstallFromHelloAndStatus(t *testing.T) {
 		t.Fatalf("from the hello: %v", e.LastInstall)
 	}
 	later := f.now
-	if err := f.srv.Reg.SetLastInstall("golf", later); err != nil {
+	if err := f.srv.Reg.SetLastInstall("golf", later, nil); err != nil {
 		t.Fatal(err)
 	}
 	if e, _ := f.srv.Reg.Get("golf"); !e.LastInstall.Equal(later) {
 		t.Fatalf("from a status: %v", e.LastInstall)
 	}
-	h.LastInstall = nil
+	// With install.burst the agent names the next time itself (ADR-0230): from the hello, then from a status, and a
+	// status without it - an agent whose burst is 1 again - leaves none behind.
+	h.LastInstall, h.NextInstall, h.Policy.InstallBurst = &later, &at, 3
+	if _, _, err := f.srv.Reg.Admit(h, fp, f.now, 5); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := f.srv.Reg.Get("golf"); e.NextInstall == nil || !e.NextInstall.Equal(at) || e.Policy.InstallBurst != 3 {
+		t.Fatalf("next install from the hello: %v, burst %d", e.NextInstall, e.Policy.InstallBurst)
+	}
+	for _, next := range []*time.Time{ptr(f.now.Add(time.Minute)), nil} {
+		if err := f.srv.Reg.SetLastInstall("golf", later, next); err != nil {
+			t.Fatal(err)
+		}
+		if e, _ := f.srv.Reg.Get("golf"); !sameTime(e.NextInstall, next) {
+			t.Fatalf("next install from a status: %v, want %v", e.NextInstall, next)
+		}
+	}
+	h.LastInstall, h.NextInstall = nil, nil
 	if _, _, err := f.srv.Reg.Admit(h, fp, f.now, 5); err != nil {
 		t.Fatal(err)
 	}

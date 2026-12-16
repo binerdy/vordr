@@ -210,7 +210,8 @@ func (s *Server) login(conn *wire.Conn, ci connInfo) (*session, bool) {
 	}
 	// The hello comes before the status: what it may carry beyond the base protocol is announced here (ADR-0114,
 	// ADR-0187).
-	ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureAck, wire.FeatureRebootWindow}}
+	ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureAck, wire.FeatureRebootWindow,
+		wire.FeatureInstallBurst}}
 	switch {
 	case ci.hybrid:
 		ch.Features = append(ch.Features, wire.FeatureHybrid)
@@ -596,8 +597,8 @@ func (s *Server) deliver(sess *session, st wire.JobStatus) {
 	// it again on its next session.
 	stored := true
 	if st.InstallStarted != nil {
-		// The run wrote the agent's journal: the agent's minimum interval counts from its start (ADR-0110).
-		if err := s.Reg.SetLastInstall(sess.node, *st.InstallStarted); err != nil {
+		// The run wrote the agent's journal: the agent's minimum interval counts from its start (ADR-0110, ADR-0230).
+		if err := s.Reg.SetLastInstall(sess.node, *st.InstallStarted, st.NextInstall); err != nil {
 			s.Log.Printf("register: %v", err)
 			stored = false
 		}

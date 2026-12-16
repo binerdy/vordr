@@ -489,6 +489,22 @@ func startOldHub(t *testing.T, announce bool) *oldHub {
 	return o
 }
 
+// install.burst stays out of the hello to a hub that does not announce it: such a hub refuses a hello with a field it
+// does not know (ADR-0230). It counts the plain interval then.
+func TestNoBurstInTheHelloToAnOlderHub(t *testing.T) {
+	o := startOldHub(t, true)
+	c := o.client(t, "golf", &fakeChecker{})
+	c.Cfg.Install.MinIntervalH, c.Cfg.Install.Burst = 1, 5
+	c.lastInstall, c.installsUsed = time.Now(), 1
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.session(ctx)
+	hello := <-o.hello
+	if hello["last_install"] == nil || hello["next_install"] != nil || strings.Contains(string(hello["policy"]), "install_burst") {
+		t.Fatalf("hello: last %s, next %s, policy %s", hello["last_install"], hello["next_install"], hello["policy"])
+	}
+}
+
 // A new agent and an older hub: the hello carries no runs, and a sent result counts as reported, as before. Against
 // a hub that announces ack, the result stays unacknowledged until the ack comes.
 func TestNewAgentWithAnOlderHub(t *testing.T) {

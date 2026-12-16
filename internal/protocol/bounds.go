@@ -13,6 +13,7 @@ const (
 	MaxApps          = 64  // entries of apps
 	MaxAppNameLen    = 255 // bytes of an app's name, as of a fact of the hello
 	MaxAllowedScopes = 128 // entries of install.allowed_scopes
+	MaxInstallBurst  = 10  // install.burst
 	MaxWindowDays    = 64  // entries in the days of a window; seven different ones are all there are
 )
 

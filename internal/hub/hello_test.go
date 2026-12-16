@@ -34,7 +34,8 @@ func helloAtTheBounds() wire.Hello {
 		Runs: &wire.Runs{},
 		Policy: wire.PolicySummary{DefaultScope: scopeOf(999), Auto: "a" + strings.Repeat("b", 31), AutoScope: "all",
 			RebootAllowed: true, AgentUpdate: true, Window: &wire.WindowInfo{Start: "22:00", End: "05:00"},
-			TZ: "A" + strings.Repeat("b", 63), OutsideWindow: true, MinIntervalH: 168}}
+			TZ: "A" + strings.Repeat("b", 63), OutsideWindow: true, MinIntervalH: 168,
+			InstallBurst: 10}}
 	for i := range 16 {
 		h.Verbs = append(h.Verbs, protocol.Verb(fmt.Sprintf("v%031d", i)))
 	}
@@ -194,6 +195,9 @@ func TestTheHubBoundsEveryFieldOfAHello(t *testing.T) {
 		func(h *wire.Hello) { h.Policy.MinIntervalH = -1 }, noInterval)
 	add("an interval of a lifetime", "policy.min_interval_h", dropValue,
 		func(h *wire.Hello) { h.Policy.MinIntervalH = 1 << 62 }, noInterval)
+	noBurst := func(h *wire.Hello) { h.Policy.InstallBurst = 0 }
+	add("a burst of 11", "policy.install_burst", dropValue, func(h *wire.Hello) { h.Policy.InstallBurst = 11 }, noBurst)
+	add("a negative burst", "policy.install_burst", dropValue, func(h *wire.Hello) { h.Policy.InstallBurst = -1 }, noBurst)
 
 	for name, c := range cases {
 		h := copyHello(t, at)
@@ -323,7 +327,7 @@ func oversize(v reflect.Value, path, target string) {
 // taken (boundHello, or the reboot window's check of ADR-0187). A new field fails here until it has its bound.
 func TestEveryFieldOfAHelloIsBounded(t *testing.T) {
 	identityFields := []string{"t", "node", "public_key", "signature"} // helloIdentityHolds, at login
-	byType := []string{"last_install", "policy.reboot_allowed", "policy.agent_update", "policy.reboot_window_only",
+	byType := []string{"last_install", "next_install", "policy.reboot_allowed", "policy.agent_update", "policy.reboot_window_only",
 		"policy.outside_window"}
 	kinds := map[string]reflect.Kind{}
 	helloPaths(reflect.TypeFor[wire.Hello](), "", kinds)

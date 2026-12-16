@@ -273,7 +273,10 @@ func policyText(p wire.PolicySummary) string {
 	if p.OutsideWindow {
 		parts = append(parts, "outside the window with a reason")
 	}
-	if p.MinIntervalH > 0 {
+	switch {
+	case p.MinIntervalH > 0 && p.InstallBurst > 1:
+		parts = append(parts, fmt.Sprintf("up to %d installs in a row, one more every %d h", p.InstallBurst, p.MinIntervalH))
+	case p.MinIntervalH > 0:
 		parts = append(parts, fmt.Sprintf("at least %d h between installs", p.MinIntervalH))
 	}
 	return strings.Join(parts, ", ")

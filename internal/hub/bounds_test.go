@@ -599,7 +599,7 @@ func TestEveryFieldOfTheMessagesIsBounded(t *testing.T) {
 			oversize(reflect.ValueOf(&inv).Elem(), "", target)
 			return boundInventory(&inv).whole()
 		}},
-		"job status": {reflect.TypeFor[wire.JobStatus](), []string{"t", "install_started"}, func(target string) bool {
+		"job status": {reflect.TypeFor[wire.JobStatus](), []string{"t", "install_started", "next_install"}, func(target string) bool {
 			st := jobStatusAtTheBounds()
 			oversize(reflect.ValueOf(&st).Elem(), "", target)
 			return boundJobStatus(&st).whole()

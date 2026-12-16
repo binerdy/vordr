@@ -121,6 +121,11 @@ install:
   timeout_min: 60
 ```
 
+After a run that changed something, the agent takes the next one only `install.min_interval_h` later (default 6). To
+update programs one after the other, add `burst: 5`: five runs in a row, then one more every interval (at most 10,
+[ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)). Update the hub and the agent
+before you add the key: an older agent refuses the file, and an older hub goes on counting the plain interval.
+
 In a PowerShell **as Administrator**:
 
 ```powershell
@@ -187,9 +192,10 @@ remove:
   unused_dotnet: true
 ```
 
-The agent checks right before and refuses when something needs it. It never restarts the host. Only the window and the
-minimum interval of `install` hold for it, not `allowed_scopes`. Update the agent before you add the key: an older one
-refuses the file. `vordr-agent check-config` says whether the switch is on; installing the same version again is the way back.
+The agent checks right before and refuses when something needs it. It never restarts the host. Only the window, the
+minimum interval and the burst of `install` hold for it, not `allowed_scopes`. Update the agent before you add the key:
+an older one refuses the file. `vordr-agent check-config` says whether the switch is on; installing the same version
+again is the way back.
 
 ## Proxy agent for appliances (ADR-0089)
 

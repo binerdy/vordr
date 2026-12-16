@@ -38,7 +38,7 @@ func TestEmptyFileIsStrict(t *testing.T) {
 		cfg.AgentUpdate.Enabled || cfg.HubKey() != nil {
 		t.Fatalf("defaults are not strict: %+v", cfg)
 	}
-	if cfg.Install.MinIntervalH != 6 || cfg.Install.TimeoutMin != 60 || cfg.StateDir != DefaultStateDir {
+	if cfg.Install.MinIntervalH != 6 || cfg.Install.Burst != 1 || cfg.Install.TimeoutMin != 60 || cfg.StateDir != DefaultStateDir {
 		t.Fatalf("defaults: %+v", cfg)
 	}
 	if cfg.Packages.MinAgeDays != 7 || cfg.Packages.MinAgeDaysSecurity != 2 {
@@ -136,6 +136,8 @@ func TestIssues(t *testing.T) {
 		"window bad time":                "install: {window: {days: [mon], start: '2 Uhr', end: '05:00'}}\n",
 		"window empty":                   "install: {window: {days: [mon], start: '02:00', end: '02:00'}}\n",
 		"interval out of range":          "install: {min_interval_h: 500}\n",
+		"burst out of range":             "install: {burst: 11}\n",
+		"burst negative":                 "install: {burst: -1}\n",
 		"unknown install mode":           "install: {mode: dist-upgrade}\n",
 		"reboot without window":          "reboot: {allowed: true}\n",
 		"window_only without window":     "reboot: {window_only: true}\n",

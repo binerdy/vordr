@@ -245,7 +245,8 @@ the list does not go to the agent; the hub matches.
 
 ## 7. Removing: the verb `remove`
 
-By button only, inside `install.window` or with a reason, within `install.min_interval_h`, one run at a time.
+By button only, inside `install.window` or with a reason, within `install.min_interval_h` and `install.burst`, one run at
+a time.
 
 ### 7.1 .NET packages
 
