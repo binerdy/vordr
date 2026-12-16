@@ -109,7 +109,7 @@ func TestWhoMayRemoveAndWhen(t *testing.T) {
 	if code := send(operate); code != string(AdminNotConnected) {
 		t.Errorf("in the window, the host away: %s", code)
 	}
-	if err := f.srv.Reg.SetLastInstall("win", f.now.Add(-time.Hour)); err != nil {
+	if err := f.srv.Reg.SetLastInstall("win", f.now.Add(-time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	if code := send(operate); code != string(AdminRateLimited) {

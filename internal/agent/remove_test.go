@@ -87,7 +87,7 @@ func (f *fakeDotnet) remover() *DotnetRemover {
 
 func removeClient(t *testing.T, f *fakeDotnet, in policy.Install) (*Client, *outbox) {
 	t.Helper()
-	in.MinIntervalH, in.TimeoutMin = 6, 60
+	in.MinIntervalH, in.TimeoutMin = 6, 60 // and one run at a time unless in.Burst says otherwise
 	cfg := policy.Config{Node: "host-a", StateDir: t.TempDir(), Install: in, Remove: policy.Remove{UnusedDotnet: true}}
 	c := NewClient(cfg, nil, "test", facts.Host{}, &fakeChecker{}, log.New(io.Discard, "", 0))
 	if f != nil {
@@ -177,6 +177,19 @@ func TestRemoveRefuses(t *testing.T) {
 		}
 		if len(f.calls) != 0 || cl.tooSoon() {
 			t.Errorf("%s: started %q", name, f.calls)
+		}
+	}
+}
+
+// A removal takes one of install.burst, as an install does (ADR-0230).
+func TestRemoveTakesOneOfTheBurst(t *testing.T) {
+	f := newFakeDotnet()
+	c, out := removeClient(t, f, policy.Install{Burst: 2})
+	for i, want := range []protocol.Code{protocol.CodeOK, protocol.CodeOK, protocol.CodeRejectedRateLimited} {
+		f.installed, f.release = true, true
+		c.change(removeJob(), out.send, c.removeRun)
+		if st := out.final(); st.Code != want {
+			t.Fatalf("removal %d: %+v, want %s", i+1, st, want)
 		}
 	}
 }

@@ -184,6 +184,9 @@ func boundHello(h *wire.Hello) map[string]string {
 	if p.MinIntervalH < 0 || p.MinIntervalH > maxIntervalH {
 		check("policy.min_interval_h", dropValue, func() { p.MinIntervalH = 0 }) // as from an agent before ADR-0110
 	}
+	if p.InstallBurst < 0 || p.InstallBurst > protocol.MaxInstallBurst {
+		check("policy.install_burst", dropValue, func() { p.InstallBurst = 0 }) // the plain interval
+	}
 	return dropped
 }
 

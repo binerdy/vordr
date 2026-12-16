@@ -259,7 +259,8 @@ nicht an den Agenten; die Leitstelle gleicht ab.
 
 ## 7. Entfernen: das Verb `remove`
 
-Nur per Knopf, in `install.window` oder mit Grund, im Abstand von `install.min_interval_h`, ein Lauf zur Zeit.
+Nur per Knopf, in `install.window` oder mit Grund, im Rahmen von `install.min_interval_h` und `install.burst`, ein
+Lauf zur Zeit.
 
 ### 7.1 .NET-Pakete
 

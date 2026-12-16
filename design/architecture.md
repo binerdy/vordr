@@ -162,9 +162,9 @@ recording of the traffic cannot be read later; the hub logs the exchange of ever
 For comparison: with a central patch server with remote execution, one compromised server means root on all hosts.
 
 Further brakes in the agent: at most one run at a time, minimum interval between two install runs
-(`install.min_interval_h`), reboot only if needed, allowed and in the window (or with a reason, 6.4, unless
-`reboot.window_only`), at most once per hour, not again after a reboot that did not take, and only when the host's idle
-check says it is idle (10.2).
+(`install.min_interval_h`, with `install.burst` after several in a row, 10.2), reboot only if needed, allowed and in the
+window (or with a reason, 6.4, unless `reboot.window_only`), at most once per hour, not again after a reboot that did
+not take, and only when the host's idle check says it is idle (10.2).
 
 ## 6. Verbs
 
@@ -207,8 +207,9 @@ only to approved hosts and only with verbs that the agent named in the `hello`.
 
 **Hub features** (since hub 0.18.0): Every `status` carries `features`, the message types this hub accepts beyond the
 base protocol (`inventory`, `vet`, `containers`, `image_contents`, `system_inventory`). What the `hello` may carry beyond it is announced
-already in the challenge, because the hello comes before the status: `ack` (10.2) and `reboot_window` (10.2,
-[ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)). An
+already in the challenge, because the hello comes before the status: `ack` (10.2), `reboot_window` (10.2,
+[ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)) and
+`install_burst` (10.2, [ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)). An
 older hub drops the connection on a message it does not know and refuses a hello with a field it does not know. The
 agent therefore sends a newer type or field only if the hub has named it; it does not try it out and does not read it
 from a dropped connection. So the order of the updates does not matter, yet the operating rule "hub before agent"
@@ -223,8 +224,8 @@ stays.
   fact becomes `unknown`, as from an agent that could not find it out. The host still connects. Examples: a fact over
   255 bytes or with control characters, more than 16 verbs, more than 64 apps, more than 128 allowed scopes, an app
   name with a tab, an install window `check-config` would refuse or one with more than 64 entries in its days (a day
-  repeated is taken, as `check-config` takes it), a minimum interval outside 0 to 168 hours, a zone name over 64
-  characters.
+  repeated is taken, as `check-config` takes it), a minimum interval outside 0 to 168 hours, a burst over 10, a zone
+  name over 64 characters.
 - Once the register has taken the host (pending or approved), the event `hello_fields_dropped` names each dropped field
   with its code (`too_long`, `too_many`, `characters`, `value`, for the install window `days` or `window`) and the
   key's `fingerprint`. A hello the register refuses (another key under a known name, a rejected host, no room for
@@ -651,6 +652,7 @@ install:
   auto: hub                         # off | hub (see 10.3; local not built yet)
   window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}
   min_interval_h: 6
+  burst: 1                          # runs in a row before the interval holds, 1 to 10 (10.2, ADR-0230)
   timeout_min: 60
   hold:                             # Windows: winget packages no install takes (11.1, ADR-0229)
     - {source: winget-package, package: Example.BackupClient, reason: "its server stays on 2.x"}
@@ -970,6 +972,12 @@ Active Backup for Business was examined for this and rejected
     `rate_limited`: before it sends it and before it has the guest backed up, on every path. The automation then does not
     yet count the host as due; its attempt for the window stays.
   - `HostView.next_install` says from when it works again. HA names the time in the refusal.
+  - **Several runs in a row** with `install.burst` above 1
+    ([ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)): each run takes one,
+    and every `min_interval_h` one comes back, up to `burst`. How much is in use stands in the journal, so it survives a
+    restart. The agent names the time itself: `policy.install_burst` and `next_install` in the hello, only to a hub that
+    announces `install_burst` in its challenge, and `next_install` with a run's result. The hub never takes a time later
+    than `last_install` plus the minimum interval.
   - Older agents report no minimum interval; then only the agent checks. The hub reads the hello strictly, which is why
     it comes before the agents.
 - **Disk load:** The unit gives the agent the IO class `idle`, good for checks. Package runs run with `ionice -c2 -n7`,

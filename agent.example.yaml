@@ -23,7 +23,8 @@ install:
   auto: off                         # off | hub ("local" is refused until it is built)
   window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}   # days: at most 64 entries
   # mode: upgrade                   # scope all: default full-upgrade; upgrade leaves packages with new dependencies
-  min_interval_h: 6
+  min_interval_h: 6                 # hours between two runs that change packages, 1 to 168
+  # burst: 5                        # runs in a row, then one more every min_interval_h (ADR-0230); default 1, at most 10
   timeout_min: 60
   # Windows: winget packages no install takes, whoever asks (ADR-0229). They stay pending and held back, and Home
   # Assistant shows the reason. A winget pin of your own account does not hold them here: the agent runs as LocalSystem.
@@ -100,7 +101,7 @@ security_inventory:
 
 # Windows: what a job may take away from this host. unused_dotnet: a .NET package (ASP.NET Core, .NET or Desktop Runtime,
 # Hosting Bundle) that nothing here needs, by button only; the agent checks again right before and never restarts the
-# host (ADR-0228). install.window and install.min_interval_h hold as for an install.
+# host (ADR-0228). install.window, min_interval_h and burst hold as for an install.
 remove:
   unused_dotnet: false
 

@@ -263,4 +263,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0227](0227-the-scope-programs-installs-what-winget-manages.md) | The scope `programs` installs what winget manages and never Windows Update | proposed | 2026-12-16 |
 | [0228](0228-unused-dotnet-packages-are-removed-by-their-own-installer.md) | An unused .NET package is removed by its own installer, with a verb `remove` that `agent.yaml` allows with one switch | proposed | 2026-12-16 |
 | [0229](0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md) | A winget package is held in agent.yaml and shown as held | proposed | 2026-12-16 |
+| [0230](0230-several-installs-in-a-row-one-comes-back-per-interval.md) | A host takes several installs in a row, and one comes back every minimum interval | proposed | 2026-12-16 |
 <!-- adr-index:end -->

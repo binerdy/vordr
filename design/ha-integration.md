@@ -142,7 +142,8 @@ If the integration cannot handle the hub's `protocol` version, it does not conne
   rejected without a backup and without a job. Otherwise the hub itself gives an install without a reason outside the
   window one ([ADR-0109](../docs/adr/0109-the-install-button-installs-at-once.md)).
   `rate_limited`: an install of the system packages or of an app while the agent's minimum interval since its last run
-  is still running; rejected without a backup and without a job. `HostView.next_install` says from when it works again
+  is still running and no run of its `install.burst` is left; rejected without a backup and without a job.
+  `HostView.next_install` says from when it works again
   ([ADR-0110](../docs/adr/0110-the-hub-checks-the-minimum-interval-before-the-backup.md)).
 - **Pushes:** on every change and at the latest every 30 s (the offline limit and the age of pending updates expire
   without an event). Only what changed compared with the last thing sent is sent; a host that is no longer approved

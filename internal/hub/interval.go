@@ -9,7 +9,8 @@ import (
 // The agent's minimum interval as the hub sees it (ADR-0110). The agent refuses an install of the system packages or
 // an app while its last run that changed packages started less than install.min_interval_h ago. It announces the
 // interval and that start, so the hub refuses such an install itself - before it sends the job and before it has the
-// guest backed up for it (ADR-0096) - and does not spend an automatic attempt on it.
+// guest backed up for it (ADR-0096) - and does not spend an automatic attempt on it. An agent with install.burst takes
+// several runs in a row before that and says itself from when it takes the next (ADR-0230).
 
 // AdminRateLimited: the agent's minimum interval since its last run that changed packages has not passed yet; it would
 // refuse the install (rejected_rate_limited). HostView.NextInstall says when it takes one again.
@@ -22,6 +23,9 @@ func nextInstall(e Entry, now time.Time) *time.Time {
 		return nil
 	}
 	next := e.LastInstall.Add(time.Duration(e.Policy.MinIntervalH) * time.Hour)
+	if e.Policy.InstallBurst > 1 && e.NextInstall != nil && e.NextInstall.Before(next) {
+		next = *e.NextInstall // only ever sooner: no burst makes a host wait longer than the interval
+	}
 	if !now.Before(next) {
 		return nil
 	}

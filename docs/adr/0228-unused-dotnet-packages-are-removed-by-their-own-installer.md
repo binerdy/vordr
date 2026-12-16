@@ -97,7 +97,8 @@ right before.
 * Bad, because the newest Hosting Bundle is never offered while the IIS module is in place, even where no site uses
   it; that stays with people.
 * Bad, because a compromised hub can remove unused .NET packages from hosts that allow it.
-* Neutral: two removals on a host are `install.min_interval_h` apart, as two installs are.
+* Neutral: a removal takes one of `install.burst`, as an install does; without a burst, two of them are
+  `install.min_interval_h` apart ([ADR-0230](0230-several-installs-in-a-row-one-comes-back-per-interval.md)).
 * Neutral: an agent before this decision refuses an `agent.yaml` with `remove`, so the agent is updated first. A hub
   before it keeps the verb and offers nothing.
 

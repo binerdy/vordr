@@ -97,6 +97,9 @@ const (
 	// FeatureRebootWindow: the hub takes PolicySummary.RebootWindow and RebootWindowOnly in the hello (ADR-0187).
 	// Announced in the challenge, like FeatureAck: an older hub refuses a hello with fields it does not know.
 	FeatureRebootWindow = "reboot_window"
+	// FeatureInstallBurst: the hub takes PolicySummary.InstallBurst and Hello.NextInstall (ADR-0230). Announced in the
+	// challenge, like FeatureAck.
+	FeatureInstallBurst = "install_burst"
 	// FeatureSystemInventory: the hub keeps the security inventory of Windows hosts and checks the findings lists of
 	// clients against it (ADR-0216). An agent sends system_inventory only to a hub that announced it.
 	FeatureSystemInventory = "system_inventory"
@@ -220,6 +223,9 @@ type PolicySummary struct {
 	// MinIntervalH: install.min_interval_h, the agent's minimum gap between install runs of the system packages or an
 	// app (ADR-0110). Agents before it: 0, and the hub leaves the check to the agent.
 	MinIntervalH int `json:"min_interval_h,omitempty"`
+	// InstallBurst: install.burst, how many such runs the agent takes in a row before MinIntervalH holds (ADR-0230).
+	// Only above 1 and only to a hub that announced FeatureInstallBurst; absent it is 1.
+	InstallBurst int `json:"install_burst,omitempty"`
 }
 
 // WindowInfo is install.window of agent.yaml: days mon..sun, start and end HH:MM (end before start: over midnight).
@@ -251,6 +257,9 @@ type Hello struct {
 	// LastInstall: when the run in the agent's journal started - the last run that changed packages, from which
 	// install.min_interval_h counts (ADR-0110). Absent when there is none, and from agents before it.
 	LastInstall *time.Time `json:"last_install,omitempty"`
+	// NextInstall: with PolicySummary.InstallBurst, from when the agent takes an install again (ADR-0230) - in the past
+	// while it takes one now. Absent like LastInstall.
+	NextInstall *time.Time `json:"next_install,omitempty"`
 	// Runs: the jobs the agent runs and the results it holds, only to a hub that announced FeatureAck (ADR-0114).
 	Runs *Runs `json:"runs,omitempty"`
 }
@@ -335,6 +344,9 @@ type JobStatus struct {
 	// InstallStarted: with the result of a run that wrote the agent's journal, when it started; install.min_interval_h
 	// counts from it (ADR-0110).
 	InstallStarted *time.Time `json:"install_started,omitempty"`
+	// NextInstall: beside InstallStarted from an agent with install.burst above 1, from when it takes an install again
+	// (ADR-0230). A hub before it ignores the field and counts the plain interval.
+	NextInstall *time.Time `json:"next_install,omitempty"`
 }
 
 // MaxSummaryPackages caps RunSummary.Packages; PackageCount is always the whole count, the run log on the host has all.

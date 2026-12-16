@@ -125,6 +125,12 @@ install:
   timeout_min: 60
 ```
 
+Nach einem Lauf, der etwas geändert hat, nimmt der Agent den nächsten erst `install.min_interval_h` später an (Standard
+6). Um Programme nacheinander zu aktualisieren, trage `burst: 5` ein: fünf Läufe hintereinander, danach einer mehr pro
+Abstand (höchstens 10, [ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)).
+Aktualisiere Leitstelle und Agent, bevor du den Schlüssel einträgst: Ein älterer Agent lehnt die Datei ab, und eine
+ältere Leitstelle zählt weiter den blossen Abstand.
+
 In einer PowerShell **als Administrator**:
 
 ```powershell
@@ -193,10 +199,10 @@ remove:
   unused_dotnet: true
 ```
 
-Der Agent prüft direkt davor und lehnt ab, wenn etwas es braucht. Er startet den Host nie neu. Es gelten nur Fenster
-und Mindestabstand von `install`, nicht `allowed_scopes`. Aktualisiere den Agenten, bevor du den Schlüssel einträgst:
-Ein älterer lehnt die Datei ab. `vordr-agent check-config` sagt, ob der Schalter an ist; der Weg zurück ist, dieselbe
-Version wieder zu installieren.
+Der Agent prüft direkt davor und lehnt ab, wenn etwas es braucht. Er startet den Host nie neu. Es gelten nur Fenster,
+Mindestabstand und `burst` von `install`, nicht `allowed_scopes`. Aktualisiere den Agenten, bevor du den Schlüssel
+einträgst: Ein älterer lehnt die Datei ab. `vordr-agent check-config` sagt, ob der Schalter an ist; der Weg zurück ist,
+dieselbe Version wieder zu installieren.
 
 ## Stellvertreter für Appliances (ADR-0089)
 

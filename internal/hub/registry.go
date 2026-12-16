@@ -48,6 +48,9 @@ type Entry struct {
 	// LastInstall: when the agent's last run that changed packages started, as the agent reports it (hello, final
 	// status); its install.min_interval_h counts from it (ADR-0110).
 	LastInstall *time.Time `json:"last_install,omitempty"`
+	// NextInstall: from when an agent with install.burst above 1 takes an install again, as it reports it beside
+	// LastInstall (ADR-0230); nil: the plain interval after LastInstall.
+	NextInstall *time.Time `json:"next_install,omitempty"`
 	// RebootSince: since when the host has needed a reboot without interruption (for "reboot_pending").
 	RebootSince *time.Time `json:"reboot_since,omitempty"`
 	LastRun     *Run       `json:"last_run,omitempty"`
@@ -200,21 +203,27 @@ func (r *Registry) Admit(h wire.Hello, fingerprint string, now time.Time, maxPen
 		e.AgentSince = &since
 	}
 	e.AgentVersion, e.Facts, e.Verbs, e.Policy = h.AgentVersion, h.Facts, h.Verbs, h.Policy
-	e.LastInstall = h.LastInstall   // the agent's own record; an agent before ADR-0110 sends none and announces no interval
+	// The agent's own record; an agent before ADR-0110 sends none and announces no interval.
+	e.LastInstall, e.NextInstall = h.LastInstall, h.NextInstall
 	e.Power, e.PowerSince = "", nil // it is up again
 	return e.State, wire.ReasonNone, r.save()
 }
 
-// SetLastInstall records the start of a run that wrote the agent's journal, from its final status (ADR-0110).
-func (r *Registry) SetLastInstall(node string, at time.Time) error {
+// SetLastInstall records the start of a run that wrote the agent's journal, from its final status (ADR-0110), and from
+// when the agent takes the next one, if it says so (next, ADR-0230).
+func (r *Registry) SetLastInstall(node string, at time.Time, next *time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.nodes[node]
-	if e == nil || (e.LastInstall != nil && e.LastInstall.Equal(at)) {
+	if e == nil || (sameTime(e.LastInstall, &at) && sameTime(e.NextInstall, next)) {
 		return nil
 	}
-	e.LastInstall = &at
+	e.LastInstall, e.NextInstall = &at, next
 	return r.save()
+}
+
+func sameTime(a, b *time.Time) bool {
+	return a == nil && b == nil || a != nil && b != nil && a.Equal(*b)
 }
 
 // SetPower records what an approved host said about going away (wire.Power), or "" once it is heard from again.

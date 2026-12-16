@@ -247,6 +247,9 @@ func checkConfig(path string) int {
 		auto += " (scope " + cfg.Install.AutoScope + ")"
 	}
 	fmt.Printf("       install: scopes %s, default %q, auto %s, mode %s\n", scopes, cfg.Install.DefaultScope, auto, mode)
+	if n := cfg.Install.Burst; n > 1 {
+		fmt.Printf("         up to %d runs in a row, one more every %d h\n", n, cfg.Install.MinIntervalH)
+	}
 	for _, h := range cfg.Install.Hold {
 		fmt.Printf("       held: %s (%s)\n", h.Package, h.Reason)
 	}

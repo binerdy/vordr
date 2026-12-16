@@ -106,6 +106,8 @@ type Client struct {
 	unsent    map[string]wire.JobStatus // final statuses without a journal that no session took (answer)
 	// secinvRunning: a search of the security inventory runs (startSecurityInventory); under stateMu.
 	secinvRunning bool
+	// installsUsed: the runs of install.burst in use right after lastInstall (journal, allowance); under stateMu.
+	installsUsed float64
 }
 
 // setFeatures keeps what the hub announced in its status; a hub that announces nothing gets no newer messages.
@@ -371,8 +373,11 @@ func (c *Client) login(conn *wire.Conn, agentNonce []byte) (wire.Status, wire.Hu
 	}
 	hello := wire.Hello{T: wire.THello, Node: c.Cfg.Node, PublicKey: pub,
 		Signature: sign(wire.HelloSigned(ch.Nonce, c.Cfg.Node, pub)), AgentVersion: c.Version,
-		Facts: c.Facts, Verbs: c.Verbs(), Policy: Summary(c.Cfg, slices.Contains(ch.Features, wire.FeatureRebootWindow)),
+		Facts: c.Facts, Verbs: c.Verbs(), Policy: Summary(c.Cfg, ch.Features...),
 		LastInstall: c.lastInstallAt()}
+	if hello.Policy.InstallBurst > 0 {
+		hello.NextInstall = c.nextInstallAt()
+	}
 	if slices.Contains(ch.Features, wire.FeatureAck) {
 		// Only to a hub that said so: an older one refuses a hello with a field it does not know.
 		runs := c.runState()
@@ -535,12 +540,11 @@ func (c *Client) change(j protocol.Job, send func(any) error,
 	c.answer(send, st) // over a newer session, or kept for the next one
 }
 
-// tooSoon: install.min_interval_h since the last run that changed packages has not passed.
+// tooSoon: the runs of install.burst are used up, and install.min_interval_h has not brought one back yet. With a burst
+// of 1: the last run that changed packages started less than the interval ago.
 func (c *Client) tooSoon() bool {
-	c.stateMu.Lock()
-	last := c.lastInstall
-	c.stateMu.Unlock()
-	return !last.IsZero() && c.Now().Sub(last) < time.Duration(c.Cfg.Install.MinIntervalH)*time.Hour
+	next := c.nextInstallAt()
+	return next != nil && c.Now().Before(*next)
 }
 
 // windowClosed reports whether w keeps job j out now. A job with a reason (a person asked for it outside the window,
@@ -756,14 +760,17 @@ type sender func(any) error
 
 func (s sender) Send(v any) error { return s(v) }
 
-// Summary is what the local policy allows, as announced to the hub. rebootWindow: the hub takes the reboot window in
-// the hello (wire.FeatureRebootWindow, ADR-0187); an older hub refuses a hello with a field it does not know, so it
-// gets none, as from an agent before it.
-func Summary(cfg policy.Config, rebootWindow bool) wire.PolicySummary {
+// Summary is what the local policy allows, as announced to the hub. features: what the hub takes in the hello beyond
+// the base - the reboot window (wire.FeatureRebootWindow, ADR-0187), install.burst (wire.FeatureInstallBurst,
+// ADR-0230). An older hub refuses a hello with a field it does not know, so it gets none, as from an agent before it.
+func Summary(cfg policy.Config, features ...string) wire.PolicySummary {
 	s := wire.PolicySummary{AllowedScopes: append([]string{}, cfg.Install.AllowedScopes...),
 		DefaultScope: cfg.Install.DefaultScope, Auto: cfg.Install.Auto, AutoScope: cfg.Install.AutoScope,
 		RebootAllowed: cfg.Reboot.Allowed,
 		AgentUpdate:   cfg.AgentUpdate.Enabled, OutsideWindow: true, MinIntervalH: cfg.Install.MinIntervalH}
+	if n := cfg.Install.Burst; n > 1 && slices.Contains(features, wire.FeatureInstallBurst) {
+		s.InstallBurst = n // without it, the hub counts the plain interval
+	}
 	for _, a := range cfg.Apps {
 		s.Apps = append(s.Apps, wire.AppInfo{ID: a.ID, Name: a.Name})
 	}
@@ -771,7 +778,7 @@ func Summary(cfg policy.Config, rebootWindow bool) wire.PolicySummary {
 		s.Window = &wire.WindowInfo{Days: append([]string{}, w.Days...), Start: w.Start, End: w.End}
 	}
 	// Only where a reboot may go through Vördr at all: without reboot.allowed the window says nothing.
-	if rb := cfg.Reboot; rebootWindow && rb.Allowed && rb.Window != nil {
+	if rb := cfg.Reboot; slices.Contains(features, wire.FeatureRebootWindow) && rb.Allowed && rb.Window != nil {
 		s.RebootWindow = &wire.WindowInfo{Days: append([]string{}, rb.Window.Days...), Start: rb.Window.Start,
 			End: rb.Window.End}
 		s.RebootWindowOnly = rb.WindowOnly
