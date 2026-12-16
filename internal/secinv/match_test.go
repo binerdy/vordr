@@ -151,7 +151,7 @@ func TestRemedyKinds(t *testing.T) {
 	}{
 		{"a runtime winget patches", dotnet("Microsoft.NETCore.App", "10.0.2"), KindWingetUpgrade, ReasonScopeNotAllowed,
 			"Microsoft.DotNet.Runtime.10"},
-		{"a runtime nothing uses", dotnet("Microsoft.AspNetCore.App", "8.0.11"), KindDotnetRemove, ReasonNoRemoveVerb,
+		{"a runtime nothing uses", dotnet("Microsoft.AspNetCore.App", "8.0.11"), KindDotnetRemove, ReasonNoPackage,
 			"installed by Microsoft ASP.NET Core 8.0.11 - Shared Framework (x64)"},
 		{"a runtime in use without support", dotnet("Microsoft.NETCore.App", "9.0.5"), KindDotnetMigrate,
 			ReasonSupportEnded, "svc9"},

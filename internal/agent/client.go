@@ -76,6 +76,9 @@ type Client struct {
 	// Backups: backups of this hypervisor's guests before they install (guest_backup, ADR-0096); nil elsewhere, then
 	// backup is not announced.
 	Backups *GuestBackups
+	// Remover: takes away a .NET package nothing needs (remove.unused_dotnet, ADR-0228); nil elsewhere, then remove is
+	// not announced.
+	Remover *DotnetRemover
 	Log     *log.Logger
 	Now     func() time.Time
 
@@ -475,6 +478,8 @@ func (c *Client) handleJob(ctx context.Context, sj protocol.SignedJob, send func
 		c.answer(send, st) // over a newer session, or kept for the next one
 	case protocol.VerbInstall:
 		c.install(j, send)
+	case protocol.VerbRemove:
+		c.change(j, send, c.removeRun)
 	case protocol.VerbAgentUpdate:
 		c.agentUpdate(j, send)
 	case protocol.VerbReboot:
@@ -502,6 +507,9 @@ func (c *Client) Verbs() []protocol.Verb {
 	if c.Backups != nil {
 		verbs = append(verbs, protocol.VerbBackup)
 	}
+	if c.Remover != nil {
+		verbs = append(verbs, protocol.VerbRemove)
+	}
 	return verbs
 }
 
@@ -509,19 +517,30 @@ func (c *Client) Verbs() []protocol.Verb {
 // left half way (the unit stops only the agent itself, KillMode=mixed).
 func (c *Client) WaitRuns() { c.runs.Wait() }
 
-// install carries out an install job within the local policy (design 6.1 and 10.2). Once it changes packages it no
-// longer belongs to the session that brought it: a broken tunnel must not stop a package manager half way. Progress
-// and result then go out over whatever session is current, and a result that found none goes out from the run
-// journal later. A job refused before that is answered where it came from.
-func (c *Client) install(j protocol.Job, send func(any) error) {
-	code, detail, summary, journaled := c.installRun(j)
-	c.Log.Printf("job %s install %s: %s", j.ID, j.Scope, code)
+func (c *Client) install(j protocol.Job, send func(any) error) { c.change(j, send, c.installRun) }
+
+// change carries out a job that changes packages - an install or a removal - within the local policy (design 6.1 and
+// 10.2). Once it changes packages it no longer belongs to the session that brought it: a broken tunnel must not stop a
+// package manager half way. Progress and result then go out over whatever session is current, and a result that found
+// none goes out from the run journal later. A job refused before that is answered where it came from.
+func (c *Client) change(j protocol.Job, send func(any) error,
+	run func(protocol.Job) (protocol.Code, string, *wire.RunSummary, bool)) {
+	code, detail, summary, journaled := run(j)
+	c.Log.Printf("job %s %s %s: %s", j.ID, j.Verb, j.Scope, code)
 	if journaled {
 		c.finishJournal(code, detail, summary)
 		return
 	}
 	st := wire.JobStatus{T: wire.TJobStatus, JobID: j.ID, Code: code, Detail: detail}
 	c.answer(send, st) // over a newer session, or kept for the next one
+}
+
+// tooSoon: install.min_interval_h since the last run that changed packages has not passed.
+func (c *Client) tooSoon() bool {
+	c.stateMu.Lock()
+	last := c.lastInstall
+	c.stateMu.Unlock()
+	return !last.IsZero() && c.Now().Sub(last) < time.Duration(c.Cfg.Install.MinIntervalH)*time.Hour
 }
 
 // windowClosed reports whether w keeps job j out now. A job with a reason (a person asked for it outside the window,
@@ -558,11 +577,7 @@ func (c *Client) installRun(j protocol.Job) (code protocol.Code, detail string, 
 		return protocol.CodeRejectedScopeNotAllowed, "", nil, false
 	case c.windowClosed(in.Window, j):
 		return protocol.CodeRejectedOutsideWindow, "", nil, false
-	}
-	c.stateMu.Lock()
-	last := c.lastInstall
-	c.stateMu.Unlock()
-	if !last.IsZero() && c.Now().Sub(last) < time.Duration(in.MinIntervalH)*time.Hour {
+	case c.tooSoon():
 		return protocol.CodeRejectedRateLimited, "", nil, false
 	}
 	if !c.checkMu.TryLock() {

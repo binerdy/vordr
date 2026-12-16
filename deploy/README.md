@@ -167,6 +167,18 @@ install:
   default_scope: programs
 ```
 
+Unused .NET packages (ADR-0228): an update of .NET often leaves the older patch behind, and a scanner goes on reporting
+it. With this switch a client can have the agent uninstall a .NET package that nothing on the host needs:
+
+```yaml
+remove:
+  unused_dotnet: true
+```
+
+The agent checks right before and refuses when something needs it. It never restarts the host. Only the window and the
+minimum interval of `install` hold for it, not `allowed_scopes`. Update the agent before you add the key: an older one
+refuses the file. `vordr-agent check-config` says whether the switch is on; installing the same version again is the way back.
+
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

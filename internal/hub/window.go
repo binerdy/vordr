@@ -35,20 +35,25 @@ func installWindowClosed(p wire.PolicySummary, now time.Time) bool {
 	return w.Valid() && !w.Contains(now.In(loc))
 }
 
-// windowRefuses: an install job for node without a reason that the host's window keeps out now.
+// changesPackages: the verbs install.window and install.min_interval_h hold for, and that want a state to go back to.
+func changesPackages(verb protocol.Verb) bool {
+	return verb == protocol.VerbInstall || verb == protocol.VerbRemove
+}
+
+// windowRefuses: an install or a removal for node without a reason that the host's window keeps out now.
 func (s *Server) windowRefuses(node string, job protocol.Job) bool {
-	if job.Verb != protocol.VerbInstall || job.OutsideWindow != "" {
+	if !changesPackages(job.Verb) || job.OutsideWindow != "" {
 		return false
 	}
 	e, ok := s.Reg.Get(node)
 	return ok && installWindowClosed(e.Policy, s.Now())
 }
 
-// haReason is the reason a job asked for in Home Assistant carries. A reason the person gave stays. An install
-// without one gets ButtonReason while the host's install window is closed and its agent takes reasons (ADR-0109);
+// haReason is the reason a job asked for in Home Assistant carries. A reason the person gave stays. An install or a
+// removal without one gets ButtonReason while the host's install window is closed and its agent takes reasons (ADR-0109);
 // everything else (a reboot, an install inside the window) runs without one.
 func (s *Server) haReason(node string, verb protocol.Verb, given string) string {
-	if given != "" || verb != protocol.VerbInstall {
+	if given != "" || !changesPackages(verb) {
 		return given
 	}
 	e, ok := s.Reg.Get(node)

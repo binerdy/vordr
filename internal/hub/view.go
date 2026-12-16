@@ -141,6 +141,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 	if online && v.LastReport != nil && now.Sub(*v.LastReport) > s.Limits.NoReportAfter {
 		reasons = append(reasons, ReasonNoReport)
 	}
+	v.Capabilities.RemoveDotnet = s.removable(e)
 	if s.Packages != nil {
 		if slices.Contains(e.Verbs, protocol.VerbInstall) {
 			v.Capabilities.PackageUpdates = s.Packages.UpdatableLocations(e.Node)
@@ -230,7 +231,7 @@ func capabilities(e Entry) wire.Capabilities {
 	allowed := func(scope string) bool { return has(protocol.VerbInstall) && slices.Contains(p.AllowedScopes, scope) }
 	c := wire.Capabilities{Check: has(protocol.VerbCheck), Reboot: has(protocol.VerbReboot) && p.RebootAllowed,
 		AgentUpdate:   has(protocol.VerbAgentUpdate) && p.AgentUpdate,
-		OutsideWindow: p.OutsideWindow && (has(protocol.VerbInstall) || has(protocol.VerbReboot))}
+		OutsideWindow: p.OutsideWindow && (has(protocol.VerbInstall) || has(protocol.VerbReboot) || has(protocol.VerbRemove))}
 	if p.DefaultScope != "" && allowed(p.DefaultScope) {
 		c.Install, c.DefaultScope = true, p.DefaultScope
 	}
@@ -241,6 +242,15 @@ func capabilities(e Entry) wire.Capabilities {
 		}
 	}
 	return c
+}
+
+// removable: the .NET packages the host's agent may remove and finds unused in its last inventory (ADR-0228). The
+// agent announces remove only where agent.yaml allows it, and checks again right before.
+func (s *Server) removable(e Entry) []string {
+	if s.Security == nil || !slices.Contains(e.Verbs, protocol.VerbRemove) {
+		return nil
+	}
+	return s.Security.Removable(e.Node)
 }
 
 // installableCount: what the install button takes under the host's policy (ADR-0106) - everything pending with the
@@ -341,6 +351,19 @@ func (s *Server) Resolve(node, cmd string) (protocol.Verb, string, AdminCode) {
 			return "", "", AdminNotAllowed
 		}
 		return protocol.VerbInstall, sc.String(), AdminOK
+	case strings.HasPrefix(cmd, "remove_dotnet:"):
+		// A .NET package the host's last inventory finds unused (ADR-0228), in exactly that version.
+		sc, ok := protocol.ParseScope("dotnet:" + strings.TrimPrefix(cmd, "remove_dotnet:"))
+		if !ok {
+			return "", "", AdminBadRequest
+		}
+		if !slices.Contains(e.Verbs, protocol.VerbRemove) {
+			return "", "", AdminVerbUnsupported
+		}
+		if !slices.Contains(s.removable(e), sc.Package) {
+			return "", "", AdminNotAllowed
+		}
+		return protocol.VerbRemove, sc.String(), AdminOK
 	case cmd == "install_images" || strings.HasPrefix(cmd, "install_image:"):
 		// Container images (ADR-0119): a Compose service the host reported as updatable, or all of them; the agent
 		// picks those that have a rebuild old enough.

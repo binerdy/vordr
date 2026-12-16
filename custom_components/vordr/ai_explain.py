@@ -115,6 +115,8 @@ NOT_EXPLAINED: Final = frozenset(
         "rejected_not_allowed",
         "rejected_unsupported",
         "rejected_not_idle",
+        "rejected_in_use",
+        "rejected_changed",
         "rejected_last_reboot_failed",
         # decided by Vördr's rules from data (OSV, minimum age, registry): an AI does not argue with a rule
         "precheck_version_flagged",

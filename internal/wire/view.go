@@ -90,8 +90,14 @@ type SecurityFindingsView struct {
 	Findings []SecurityFindingView `json:"findings"`
 	// Runtimes: the host's shared .NET runtimes with their assessment, at most MaxSecurityRuntimes.
 	Runtimes []SecurityRuntimeView `json:"runtimes"`
+	// Packages: the .NET packages that brought them, with whether the host can do without them (ADR-0228), at most
+	// MaxSecurityPackages. Which of them a command may remove is in Capabilities.RemoveDotnet.
+	Packages []SecurityPackageView `json:"packages"`
+	// UnreadableProcesses: the programs that did not show the host what they have loaded, at most MaxSecurityProcesses;
+	// the doubt processes_unreadable of a package means them.
+	UnreadableProcesses []string `json:"unreadableProcesses,omitempty"`
 	// Cut: the view was larger than MaxSecurityFindingsBytes - remedy texts are shortened, runtimes name fewer users,
-	// and the last findings may be left out, then the last runtimes. Counts are complete.
+	// and the last findings may be left out, then the last runtimes and packages. Counts are complete.
 	Cut bool `json:"cut,omitempty"`
 }
 
@@ -113,6 +119,8 @@ type SecurityFindingView struct {
 	Status   string          `json:"status"`
 	Product  *secinv.Product `json:"product"`
 	Remedy   *secinv.Remedy  `json:"remedy"`
+	// Packages: the .NET packages (SecurityPackageView.ID) whose releases the finding is about.
+	Packages []string `json:"packages,omitempty"`
 }
 
 // SecurityRuntimeView is secinv.Runtime without its path, installers and unhosted applications, with at most
@@ -124,8 +132,28 @@ type SecurityRuntimeView struct {
 	Assessment   string   `json:"assessment"`
 	Support      string   `json:"support"`
 	SupportEnds  string   `json:"supportEnds,omitempty"`
+	SupersededBy string   `json:"supersededBy,omitempty"`
 	UsedBy       []string `json:"usedBy"`
 	LoadedBy     []string `json:"loadedBy"`
+}
+
+// SecurityPackageView is secinv.DotnetPackage with at most MaxSecurityRuntimeUsers entries per list, and since when
+// the hub knows it unused. Blocked and Doubts are fixed codes (secinv.Block*, secinv.Warn*, secinv.Doubt*).
+type SecurityPackageView struct {
+	ID                   string   `json:"id"`
+	Name                 string   `json:"name"`
+	Version              string   `json:"version"`
+	Releases             []string `json:"releases"`
+	SharedWith           []string `json:"sharedWith,omitempty"`
+	UsedBy               []string `json:"usedBy,omitempty"`
+	LoadedBy             []string `json:"loadedBy,omitempty"`
+	UnhostedApplications []string `json:"unhostedApplications,omitempty"`
+	SupersededBy         string   `json:"supersededBy,omitempty"`
+	Removable            bool     `json:"removable"`
+	Blocked              []string `json:"blocked,omitempty"`
+	Doubts               []string `json:"doubts,omitempty"`
+	// UnusedSince: no inventory since then found a use or an application that would take it; nil while one does.
+	UnusedSince *time.Time `json:"unusedSince,omitempty"`
 }
 
 // Caps of SecurityFindingsView. MaxSecurityFindingsBytes bounds its JSON: every host view goes to every client, and a
@@ -133,6 +161,8 @@ type SecurityRuntimeView struct {
 const (
 	MaxSecurityRuntimes      = 200
 	MaxSecurityRuntimeUsers  = 10
+	MaxSecurityPackages      = 100
+	MaxSecurityProcesses     = 20
 	MaxSecurityFindingsBytes = 32 << 10
 )
 
@@ -490,7 +520,11 @@ type Capabilities struct {
 	// ImageUpdates: the Compose services whose image may be moved to the rebuild of its tag ("<project>/<service>",
 	// ADR-0119): command install_image:<project>/<service> for one, install_images for all of them that have one.
 	ImageUpdates []string `json:"image_updates,omitempty"`
-	// OutsideWindow: install and reboot commands may carry a reason and then run outside the host's window (ADR-0087).
+	// RemoveDotnet: the .NET packages the host finds unused and may remove (SecurityPackageView.ID, ADR-0228): command
+	// remove_dotnet:<id>.
+	RemoveDotnet []string `json:"remove_dotnet,omitempty"`
+	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
+	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`
 }
 

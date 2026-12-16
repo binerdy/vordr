@@ -177,16 +177,18 @@ The set of verbs is closed. What is not listed here does not exist
 |---|---|---|---|
 | `check` | – | query the sources again (package lists, Windows Update search) | always allowed; at most every 5 min |
 | `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<location>[/<name>]` (pip/npm, 11.4), `image:<project>/<service>` or `images` (container images, 11.5); `outside_window` (6.4) | install updates | scope is in `install.allowed_scopes` (for `pkg:` the location in `packages.update`; for `images` every service that an `image:` entry names), window open or a reason, preconditions met |
+| `remove` | `scope`: `dotnet:<package>` (Windows); `outside_window` (6.4) | uninstall a .NET package nothing on the host needs ([security-findings.md](security-findings.md) 7.1) | `remove.unused_dotnet`, window open or a reason, minimum interval, and the agent's own check right before finds it unused |
 | `reboot` | `outside_window` (6.4) | reboot | `reboot.allowed`, window open or a reason (not with `reboot.window_only`), a reboot is actually needed, the last one did not fail, and `reboot.idle_check` says idle (10.2) |
 | `agent_update` | signed manifest, one-time token | agent swaps itself | `agent_update.enabled`; manifest signed by the operator |
 | `cancel` | `job_id` | abort a run; **not built** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): defined in the protocol, the hub sends none and an agent answers it with `rejected_unsupported` | would hold only until the package installation begins; after that the package manager runs to the end, otherwise the system would stay half updated |
 | `backup` | `guest`: `vm/<id>` or `ct/<id>` | only the hypervisor's agent: a backup of this guest to PBS, right before its install (10.2) | `guest_backup` in the `agent.yaml`; the guest lives on this host; at most one backup per guest in 10 min |
 
 `app:<id>` points to an entry of the app list that the agent reports itself from its configuration. Package names
-never come from the hub.
+never come from the hub. `dotnet:<package>` names a package the agent itself reported as unused, and the agent looks
+it up again before it acts ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)).
 
-Deliberately absent: run commands, transfer files, change configuration, reinstall or remove packages, restart
-arbitrary services.
+Deliberately absent: run commands, transfer files, change configuration, reinstall packages, remove any other package,
+restart arbitrary services.
 
 ### 6.2 Messages from the agent to the hub
 
@@ -425,6 +427,8 @@ Results (`problem` = sets `binary_sensor.<node>_problem`):
 | `rejected_not_allowed` | the local policy forbids the verb (e.g. `reboot` with `reboot.allowed: false`) | the host's policy | no |
 | `rejected_unsupported` | this agent version or platform cannot do the verb; the hub should not have sent it | update the agent | yes |
 | `rejected_not_idle` | the host's own idle check (`reboot.idle_check`) says it is busy, or could not say that it is idle; nothing was rebooted ([ADR-0155](../docs/adr/0155-an-idle-check-of-the-host-can-hold-a-reboot.md)) | wait until the host's own tasks are done, then reboot again | no |
+| `rejected_in_use` | removal of a .NET package: a site, a service, a task, an application on the disk or a running process needs it; the detail names them, and nothing was removed ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)) | leave it, or move what uses it to a newer .NET first | no |
+| `rejected_changed` | removal of a .NET package: it is gone, or the host can no longer tell that nothing needs it; nothing was removed | look at the host's next inventory | no |
 | `rejected_last_reboot_failed` | the last reboot through Vördr did not take (`failed_verification`), and the host has not booted another way since ([ADR-0153](../docs/adr/0153-a-reboot-that-did-not-take-holds-further-reboots-until-the-host-boots-another-way.md)) | reboot the host another way once; look why the last reboot did not help | yes |
 | `precheck_disk_space` | too little space (package cache, `/boot`) | clean up | yes |
 | `precheck_package_db_broken` | package database interrupted (`dpkg --audit` not empty) | `dpkg --configure -a` by hand | yes |
@@ -604,8 +608,8 @@ An `update` entity expects two versions; for a set of packages there is no singl
 ### 8.4 Commands and thresholds
 
 Commands come as `command` over `/v1/ha` ([ha-integration.md](ha-integration.md), section 5): `check`, `install`
-(default scope), `install_security`, `install_app:<id>`, `reboot`, `agent_update`, plus the commands for pip/npm
-locations and container images (11.4, 11.5). The hub checks each against the verbs and the reported policy of the host
+(default scope), `install_security`, `install_app:<id>`, `remove_dotnet:<package>`, `reboot`, `agent_update`, plus the
+commands for pip/npm locations and container images (11.4, 11.5). The hub checks each against the verbs and the reported policy of the host
 and against the client's role (12) before it signs a job; the agent checks it itself anyway.
 
 Taken over from the earlier agent: entities appear and disappear only on a complete view, and "not yet decided" is
@@ -2005,7 +2009,8 @@ entry in `install.allowed_scopes`, Vördr only reports and pulls, starts or chan
     files too.
 - **Roles of the HA clients** ([ADR-0039](../docs/adr/0039-ha-client-roles.md)):
   - `observe`: views only.
-  - `operate`: check, install, agent update, and holding a release in another branch (ADR-0208). This is the default.
+  - `operate`: check, install, removing an unused .NET package (ADR-0228), agent update, and holding a release in
+    another branch (ADR-0208). This is the default.
   - `admin`: additionally reboot, and the agent release for a new host (`agent_download`, 10.4,
     [ADR-0167](../docs/adr/0167-home-assistant-gets-one-time-downloads-of-the-signed-agent-release.md)); where
     `hub.yaml` sets `ha_approves_hosts`, also approving a waiting host (`approve_host`, 10.1,

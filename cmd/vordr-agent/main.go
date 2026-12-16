@@ -256,6 +256,9 @@ func checkConfig(path string) int {
 	for _, h := range cfg.Health {
 		fmt.Printf("         after installs: %s\n", h)
 	}
+	if cfg.Remove.UnusedDotnet {
+		fmt.Printf("       remove: a .NET package nothing needs, by button, in the install window or with a reason\n")
+	}
 	fmt.Printf("       %s\n", rebootSummary(cfg.Reboot))
 	if b := cfg.GuestBackup; b != nil {
 		fmt.Printf("       guest backups before installs: to %s, at most %d min each (never pruned)\n", b.Storage, b.TimeoutMin)
@@ -630,6 +633,10 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 		client.Images = agent.NewImageUpdates(cfg) // ADR-0119: only with image:<project>/<service> in allowed_scopes
 	}
 	client.SecurityInventory = agent.SecurityInventory(cfg, version) // Windows only (ADR-0215)
+	client.Remover = agent.NewDotnetRemover(cfg, version)            // only with remove.unused_dotnet (ADR-0228)
+	if client.Remover == nil && cfg.Remove.UnusedDotnet {
+		logger.Printf("removing .NET off: the agent runs without administrator rights")
+	}
 	updater, why := agent.NewSelfUpdate(cfg, path)
 	client.Updater = updater
 	if updater == nil && cfg.AgentUpdate.Enabled {

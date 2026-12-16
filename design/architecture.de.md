@@ -185,16 +185,18 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 |---|---|---|---|
 | `check` | – | Quellen neu abfragen (Paketlisten, Windows-Update-Suche) | immer erlaubt; höchstens alle 5 min |
 | `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<ort>[/<name>]` (pip/npm, 11.4), `image:<projekt>/<dienst>` oder `images` (Container-Images, 11.5); `outside_window` (6.4) | Updates einspielen | Umfang steht in `install.allowed_scopes` (bei `pkg:` der Ort in `packages.update`; bei `images` jeder Dienst, den ein `image:`-Eintrag nennt), Fenster offen oder ein Grund, Vorbedingungen erfüllt |
+| `remove` | `scope`: `dotnet:<paket>` (Windows); `outside_window` (6.4) | ein .NET-Paket deinstallieren, das auf dem Host niemand braucht ([security-findings.de.md](security-findings.de.md) 7.1) | `remove.unused_dotnet`, Fenster offen oder ein Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor findet es ungebraucht |
 | `reboot` | `outside_window` (6.4) | Neustart | `reboot.allowed`, Fenster offen oder ein Grund (nicht mit `reboot.window_only`), ein Neustart ist tatsächlich nötig, der letzte ist nicht gescheitert, und `reboot.idle_check` sagt „frei“ (10.2) |
 | `agent_update` | signiertes Manifest, Einmal-Token | Agent tauscht sich selbst | `agent_update.enabled`; Manifest vom Betreiber signiert |
 | `cancel` | `job_id` | Lauf abbrechen; **nicht gebaut** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): im Protokoll festgelegt, die Leitstelle sendet es nicht, und ein Agent beantwortet es mit `rejected_unsupported` | gälte nur bis zum Beginn der Paketinstallation; danach läuft der Paketmanager zu Ende, sonst bliebe das System halb aktualisiert |
 | `backup` | `guest`: `vm/<id>` oder `ct/<id>` | nur der Agent des Hypervisors: ein Backup dieses Gastes nach PBS, direkt vor dessen Install (10.2) | `guest_backup` in der `agent.yaml`; der Gast liegt auf diesem Host; höchstens ein Backup je Gast in 10 min |
 
 `app:<id>` verweist auf einen Eintrag der App-Liste, die der Agent selbst aus seiner Konfiguration meldet. Paketnamen
-kommen nie vom Hub.
+kommen nie vom Hub. `dotnet:<paket>` nennt ein Paket, das der Agent selbst als ungebraucht gemeldet hat, und er schlägt
+es noch einmal nach, bevor er handelt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)).
 
-Bewusst nicht vorhanden: Befehle ausführen, Dateien übertragen, Konfiguration ändern, Pakete neu installieren oder
-entfernen, beliebige Dienste neu starten.
+Bewusst nicht vorhanden: Befehle ausführen, Dateien übertragen, Konfiguration ändern, Pakete neu installieren, andere
+Pakete entfernen, beliebige Dienste neu starten.
 
 ### 6.2 Meldungen vom Agenten an den Hub
 
@@ -449,6 +451,8 @@ Ergebnisse (`problem` = setzt `binary_sensor.<node>_problem`):
 | `rejected_not_allowed` | die lokale Richtlinie verbietet das Verb (z. B. `reboot` bei `reboot.allowed: false`) | Richtlinie des Hosts | nein |
 | `rejected_unsupported` | diese Agent-Version oder Plattform kann das Verb nicht; der Hub hätte es nicht schicken dürfen | Agent aktualisieren | ja |
 | `rejected_not_idle` | die eigene Leerlauf-Prüfung des Hosts (`reboot.idle_check`) sagt „beschäftigt“ oder konnte nicht sagen, dass er frei ist; nichts wurde neu gestartet ([ADR-0155](../docs/adr/0155-an-idle-check-of-the-host-can-hold-a-reboot.md)) | warten, bis die eigenen Aufgaben des Hosts fertig sind, dann erneut neu starten | nein |
+| `rejected_in_use` | Entfernen eines .NET-Pakets: Eine Site, ein Dienst, eine Aufgabe, eine Applikation auf der Platte oder ein laufender Prozess braucht es; das Detail nennt sie, und nichts wurde entfernt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)) | es lassen, oder zuerst auf ein neueres .NET umstellen, was es braucht | nein |
+| `rejected_changed` | Entfernen eines .NET-Pakets: Es ist weg, oder der Host kann nicht mehr sagen, dass niemand es braucht; nichts wurde entfernt | das nächste Inventar des Hosts ansehen | nein |
 | `rejected_last_reboot_failed` | der letzte Neustart über Vördr hat nicht gewirkt (`failed_verification`), und der Host ist seither nicht anders neu gestartet ([ADR-0153](../docs/adr/0153-a-reboot-that-did-not-take-holds-further-reboots-until-the-host-boots-another-way.md)) | den Host einmal anders neu starten; nachsehen, warum der letzte Neustart nicht half | ja |
 | `precheck_disk_space` | zu wenig Platz (Paket-Cache, `/boot`) | aufräumen | ja |
 | `precheck_package_db_broken` | Paketdatenbank unterbrochen (`dpkg --audit` nicht leer) | `dpkg --configure -a` von Hand | ja |
@@ -630,8 +634,8 @@ Eine `update`-Entität erwartet zwei Versionen; für eine Paketmenge gibt es kei
 ### 8.4 Befehle und Schwellen
 
 Befehle kommen als `command` über `/v1/ha` ([ha-integration.de.md](ha-integration.de.md), Abschnitt 5): `check`, `install`
-(Standardumfang), `install_security`, `install_app:<id>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte
-und Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts
+(Standardumfang), `install_security`, `install_app:<id>`, `remove_dotnet:<paket>`, `reboot`, `agent_update`, dazu die
+Befehle für pip/npm-Orte und Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts
 und gegen die Rolle des Clients (12), bevor sie einen Auftrag signiert; der Agent prüft trotzdem selbst.
 
 Übernommen aus dem Vorbild-Projekt: Entitäten entstehen und verschwinden nur auf eine vollständige Sicht hin, und
@@ -2075,8 +2079,8 @@ Aktualisieren von Compose-Diensten auf den Neubau ihres Tags per Knopf
     nummerierten Dateien mit.
 - **Rollen der HA-Clients** ([ADR-0039](../docs/adr/0039-ha-client-roles.md)):
   - `observe`: nur Sichten.
-  - `operate`: Prüfen, Installieren, Agent-Update und ein Release in einem anderen Zweig zurückstellen (ADR-0208). Das
-    ist der Standard.
+  - `operate`: Prüfen, Installieren, ein ungebrauchtes .NET-Paket entfernen (ADR-0228), Agent-Update und ein Release
+    in einem anderen Zweig zurückstellen (ADR-0208). Das ist der Standard.
   - `admin`: zusätzlich Neustart, und die Agent-Release für einen neuen Host (`agent_download`, 10.4,
     [ADR-0167](../docs/adr/0167-home-assistant-gets-one-time-downloads-of-the-signed-agent-release.md)); wo `hub.yaml`
     `ha_approves_hosts` setzt, auch das Freigeben eines wartenden Hosts (`approve_host`, 10.1,

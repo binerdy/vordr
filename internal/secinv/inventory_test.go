@@ -298,7 +298,7 @@ func TestWarnings(t *testing.T) {
 	f := server()
 	f.user = true
 	f.machine["DOTNET_ROLL_FORWARD"] = "Major"
-	f.denied = 3
+	f.denied = []string{"csrss.exe", "smss.exe", "csrss.exe"}
 	f.dir(`C:\Windows\System32\Tasks`)
 	f.unreadable[pathKey(`C:\Windows\System32\Tasks`)] = true // there, but not readable without administrator rights
 	f.winget = WingetList{State: WingetClientMissing}

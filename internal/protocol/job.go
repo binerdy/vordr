@@ -19,7 +19,7 @@ type Job struct {
 	ID        string    `json:"job_id"`
 	Node      string    `json:"node"`
 	Verb      Verb      `json:"verb"`
-	Scope     string    `json:"scope,omitempty"`  // install only: security | all | app:<id>
+	Scope     string    `json:"scope,omitempty"`  // install: security | all | app:<id> ...; remove: dotnet:<package>
 	Target    string    `json:"target,omitempty"` // cancel only: the job id to cancel
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -32,7 +32,7 @@ type Job struct {
 	ManifestSig []byte `json:"manifest_sig,omitempty"`
 	ManifestKey []byte `json:"manifest_key,omitempty"`
 	Token       string `json:"token,omitempty"`
-	// install and reboot only: why this run may go outside the host's window (ADR-0087). Only a person's explicit
+	// install, reboot and remove only: why this run may go outside the host's window (ADR-0087). Only a person's explicit
 	// request carries it; without it the agent keeps to its window.
 	OutsideWindow string `json:"outside_window,omitempty"`
 	// backup only: the guest to back up, as the backup server groups it ("vm/301", "ct/302"; ADR-0096).
@@ -178,11 +178,12 @@ func VerifyJob(sj SignedJob, hubKey []byte, node string, now time.Time, guard *R
 	return j, InvalidNone
 }
 
-// validParameters: install carries a scope, cancel a target job id, agent_update a manifest with its signature and a
-// download token, backup a guest; nothing else carries any of these. Only install and reboot may carry a reason to
-// run outside the window.
+// validParameters: install carries a scope, remove the scope of one .NET package, cancel a target job id, agent_update
+// a manifest with its signature and a download token, backup a guest; nothing else carries any of these, and an install
+// never names a package to remove. Only install, reboot and remove may carry a reason to run outside the window.
 func validParameters(j Job) bool {
-	if j.OutsideWindow != "" && (j.Verb != VerbInstall && j.Verb != VerbReboot || !ValidReason(j.OutsideWindow)) {
+	if j.OutsideWindow != "" && (j.Verb != VerbInstall && j.Verb != VerbReboot && j.Verb != VerbRemove ||
+		!ValidReason(j.OutsideWindow)) {
 		return false
 	}
 	if _, _, ok := ParseGuest(j.Guest); j.Verb == VerbBackup && !ok || j.Verb != VerbBackup && j.Guest != "" {
@@ -193,9 +194,9 @@ func validParameters(j Job) bool {
 	}
 	update := len(j.Manifest) > 0 || len(j.ManifestSig) > 0 || len(j.ManifestKey) > 0 || j.Token != ""
 	switch j.Verb {
-	case VerbInstall:
-		_, ok := ParseScope(j.Scope)
-		return ok && j.Target == "" && !update
+	case VerbInstall, VerbRemove:
+		s, ok := ParseScope(j.Scope)
+		return ok && (s.Kind == ScopeDotnet) == (j.Verb == VerbRemove) && j.Target == "" && !update
 	case VerbCancel:
 		return j.Scope == "" && jobIDPattern.MatchString(j.Target) && !update
 	case VerbAgentUpdate:

@@ -28,17 +28,17 @@ func nextInstall(e Entry, now time.Time) *time.Time {
 	return &next
 }
 
-// intervalApplies: the agent applies install.min_interval_h to install runs of the system packages and of apps, not
-// to pip/npm runs, dependency refreshes or image updates (those count for it, but are not held back by it).
+// intervalApplies: the agent applies install.min_interval_h to install runs of the system packages and of apps and to
+// removals, not to pip/npm runs, dependency refreshes or image updates (those count for it, but are not held back by it).
 func intervalApplies(job protocol.Job) bool {
 	scope, ok := protocol.ParseScope(job.Scope)
-	if job.Verb != protocol.VerbInstall || !ok {
+	if !changesPackages(job.Verb) || !ok {
 		return false // a scope that does not parse: the agent refuses the job as invalid anyway
 	}
 	return scope.Kind != protocol.ScopePkg && scope.Kind != protocol.ScopeDeps && !scope.Images()
 }
 
-// intervalRefuses: an install for node that the agent's minimum interval keeps out now.
+// intervalRefuses: an install or a removal for node that the agent's minimum interval keeps out now.
 func (s *Server) intervalRefuses(node string, job protocol.Job) bool {
 	if !intervalApplies(job) {
 		return false

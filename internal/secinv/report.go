@@ -40,11 +40,13 @@ type Host struct {
 
 // Scan says how the files were found.
 type Scan struct {
-	Method                string  `json:"method"` // known-locations
-	UserProfiles          bool    `json:"userProfiles"`
-	UnreadableDirectories int     `json:"unreadableDirectories"`
-	UnreadableProcesses   int     `json:"unreadableProcesses"`
-	Seconds               float64 `json:"seconds"`
+	Method                string `json:"method"` // known-locations
+	UserProfiles          bool   `json:"userProfiles"`
+	UnreadableDirectories int    `json:"unreadableDirectories"`
+	UnreadableProcesses   int    `json:"unreadableProcesses"`
+	// UnreadableProcessNames: the programs of these processes, each once.
+	UnreadableProcessNames []string `json:"unreadableProcessNames"`
+	Seconds                float64  `json:"seconds"`
 }
 
 // ListInfo describes the findings list the report checked.
@@ -61,6 +63,8 @@ type Dotnet struct {
 	AspNetCoreModule *string       `json:"aspNetCoreModule"` // file version of the IIS module, nil without it
 	Runtimes         []Runtime     `json:"runtimes"`
 	Applications     []Application `json:"applications"`
+	// Packages: the packages that brought them, and which of them nothing needs any more (ADR-0228).
+	Packages []DotnetPackage `json:"packages"`
 }
 
 // Runtime is one release of a shared framework (Microsoft.NETCore.App, Microsoft.AspNetCore.App, ...).
@@ -75,6 +79,8 @@ type Runtime struct {
 	UnhostedApplications []string `json:"unhostedApplications"`
 	LoadedBy             []string `json:"loadedBy"`
 	Assessment           string   `json:"assessment"` // AssessInUse, AssessOnlyUnhosted, AssessNoUse
+	// SupersededBy: the newer patch of the same version line installed beside it, which .NET takes instead.
+	SupersededBy string `json:"supersededBy,omitempty"`
 	// Support: whether Microsoft still ships fixes for its major version (SupportSupported, SupportEnded,
 	// SupportUnknown); SupportEnds the day it ends, when known.
 	Support     string `json:"support"`
@@ -136,6 +142,8 @@ type FindingCheck struct {
 	Evidence []Evidence `json:"evidence"`
 	Product  *Product   `json:"product"`
 	Remedy   *Remedy    `json:"remedy"` // nil when fixed or not found
+	// Packages: the .NET packages (DotnetPackage.ID) whose releases the finding is about, while it is present.
+	Packages []string `json:"packages,omitempty"`
 }
 
 // Evidence is what the host says about one path of a finding.
@@ -161,12 +169,13 @@ type Remedy struct {
 	Kind             string `json:"kind"`
 	WingetID         string `json:"wingetId,omitempty"`
 	AvailableVersion string `json:"availableVersion,omitempty"`
-	// Automatable: an install job through the hub fixes it within this host's policy (Scope). On Windows that is a
-	// button or a command of an approved client, never the agent on its own (ADR-0086, ADR-0217).
-	Automatable bool   `json:"automatable"`
-	Scope       string `json:"scope,omitempty"`  // the install scope that fixes it: all, security, programs, app:<id>
-	Reason      string `json:"reason,omitempty"` // a Reason code: why it is not automatable, or what is missing
-	Detail      string `json:"detail"`           // for people
+	// Automatable: a job through the hub fixes it within this host's policy (Scope). On Windows that is a button or a
+	// command of an approved client, never the agent on its own (ADR-0086, ADR-0217).
+	Automatable bool `json:"automatable"`
+	// Scope: the scope of the job that fixes it. all, security, programs and app:<id> install, dotnet:<package> removes.
+	Scope  string `json:"scope,omitempty"`
+	Reason string `json:"reason,omitempty"` // a Reason code: why it is not automatable, or what is missing
+	Detail string `json:"detail"`           // for people
 }
 
 // Codes of the report.
@@ -220,7 +229,10 @@ const (
 // Reason codes of a remedy.
 const (
 	ReasonScopeNotAllowed   = "scope_not_allowed"      // the fix is an install the host's policy does not allow
-	ReasonNoRemoveVerb      = "no_remove_verb"         // removing is not built (ADR-0218)
+	ReasonNoRemoveVerb      = "no_remove_verb"         // removing a file is not built (ADR-0218), or the agent is older than removing .NET (ADR-0228)
+	ReasonRemoveNotAllowed  = "remove_not_allowed"     // the host's policy does not allow removing .NET (remove.unused_dotnet)
+	ReasonStillNeeded       = "still_needed"           // the packages that bring it cannot go (DotnetPackage.Blocked)
+	ReasonNoPackage         = "no_package"             // no package of the uninstall list brings it on its own
 	ReasonSupportEnded      = "support_ended"          // the major version gets no fixes
 	ReasonOnlyUnhosted      = "only_unhosted"          // only applications nothing starts would take it
 	ReasonNeedsMicrosoftUpd = "needs_microsoft_update" // the patch comes through Microsoft Update

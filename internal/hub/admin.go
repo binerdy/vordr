@@ -118,7 +118,7 @@ const installTimeout = 25 * time.Hour
 // waitTimeout is how long the hub waits for a job's result before it counts the run as timed out.
 func waitTimeout(verb protocol.Verb) time.Duration {
 	switch verb {
-	case protocol.VerbInstall:
+	case protocol.VerbInstall, protocol.VerbRemove:
 		return installTimeout
 	case protocol.VerbAgentUpdate:
 		return agentUpdateTimeout

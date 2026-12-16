@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -56,6 +58,9 @@ type securityHost struct {
 	Inventory   *secinv.Inventory `json:"inventory,omitempty"`
 	ListAt      *time.Time        `json:"list_at,omitempty"`
 	List        []secinv.Finding  `json:"list,omitempty"`
+	// UnusedSince: per .NET package (secinv.DotnetPackage.ID) the first of the inventories in a row that found neither a
+	// use nor an application that would take it (ADR-0228).
+	UnusedSince map[string]time.Time `json:"unused_since,omitempty"`
 	view        *wire.SecurityFindingsView
 	gen         uint64 // counts the changes, so that only the newest one's check becomes the view (update)
 }
@@ -105,7 +110,44 @@ func NewSecurityFindings(stateDir string, now func() time.Time, logger *log.Logg
 // SetInventory keeps a host's newest security inventory and checks its list against it.
 func (s *SecurityFindings) SetInventory(node string, in secinv.Inventory) error {
 	at := s.now().UTC()
-	return s.update(node, func(h *securityHost) { h.Inventory, h.InventoryAt = &in, &at })
+	return s.update(node, func(h *securityHost) {
+		h.UnusedSince = unusedSince(h.UnusedSince, in.Dotnet.Packages, at)
+		h.Inventory, h.InventoryAt = &in, &at
+	})
+}
+
+// unusedSince carries the times over to an inventory of now: a package keeps its time while nothing takes it, and one
+// in use, or gone, loses it. The map is new each time: a check of the last state may still read the old one.
+func unusedSince(last map[string]time.Time, packages []secinv.DotnetPackage, now time.Time) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, p := range packages {
+		if !protocol.ValidDotnetPackage(p.ID) || slices.Contains(p.Blocked, secinv.BlockInUse) ||
+			slices.Contains(p.Blocked, secinv.BlockUnhosted) {
+			continue
+		}
+		out[p.ID] = now
+		if t, ok := last[p.ID]; ok {
+			out[p.ID] = t
+		}
+	}
+	return out
+}
+
+// Removable: the .NET packages the host's last inventory finds unused, when its policy lets a job remove them.
+func (s *SecurityFindings) Removable(node string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[node]
+	if h == nil || h.Inventory == nil || !h.Inventory.Scopes.RemoveDotnet {
+		return nil
+	}
+	var out []string
+	for _, p := range h.Inventory.Dotnet.Packages {
+		if len(out) < wire.MaxSecurityPackages && p.Removable && protocol.ValidDotnetPackage(p.ID) && !slices.Contains(out, p.ID) {
+			out = append(out, p.ID)
+		}
+	}
+	return out
 }
 
 // SetList keeps a host's findings list, replacing the last one, and checks it against the host's inventory; an empty
@@ -180,7 +222,8 @@ func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
 		return nil
 	}
 	v := &wire.SecurityFindingsView{ListAt: *h.ListAt, InventoryAt: *h.InventoryAt,
-		Findings: []wire.SecurityFindingView{}, Runtimes: []wire.SecurityRuntimeView{}}
+		Findings: []wire.SecurityFindingView{}, Runtimes: []wire.SecurityRuntimeView{}, Packages: []wire.SecurityPackageView{},
+		UnreadableProcesses: firstOf(h.Inventory.Scan.UnreadableProcessNames, wire.MaxSecurityProcesses)}
 	for _, c := range matchFindings(*h.Inventory, h.List, now) {
 		switch c.Status {
 		case secinv.StatusPresent:
@@ -195,7 +238,7 @@ func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
 		if len(v.Findings) < wire.MaxSecurityFindings {
 			v.Findings = append(v.Findings, wire.SecurityFindingView{Software: c.Software, Vendor: c.Vendor,
 				Version: c.Version, CVECount: c.CVECount, TaskIDs: c.TaskIDs, Status: c.Status, Product: c.Product,
-				Remedy: c.Remedy})
+				Remedy: c.Remedy, Packages: c.Packages})
 		}
 	}
 	for _, r := range h.Inventory.Dotnet.Runtimes {
@@ -204,10 +247,32 @@ func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
 		}
 		v.Runtimes = append(v.Runtimes, wire.SecurityRuntimeView{Name: r.Name, Version: r.Version,
 			Architecture: r.Architecture, Assessment: r.Assessment, Support: r.Support, SupportEnds: r.SupportEnds,
-			UsedBy: firstOf(r.UsedBy, wire.MaxSecurityRuntimeUsers), LoadedBy: firstOf(r.LoadedBy, wire.MaxSecurityRuntimeUsers)})
+			SupersededBy: r.SupersededBy,
+			UsedBy:       firstOf(r.UsedBy, wire.MaxSecurityRuntimeUsers), LoadedBy: firstOf(r.LoadedBy, wire.MaxSecurityRuntimeUsers)})
+	}
+	for _, p := range h.Inventory.Dotnet.Packages {
+		if len(v.Packages) == wire.MaxSecurityPackages {
+			break
+		}
+		if !protocol.ValidDotnetPackage(p.ID) {
+			continue // no command could name it
+		}
+		v.Packages = append(v.Packages, packageView(p, h.UnusedSince))
 	}
 	fitView(v)
 	return v
+}
+
+func packageView(p secinv.DotnetPackage, since map[string]time.Time) wire.SecurityPackageView {
+	few := func(list []string) []string { return firstOf(list, wire.MaxSecurityRuntimeUsers) }
+	out := wire.SecurityPackageView{ID: p.ID, Name: p.Name, Version: p.Version, Releases: few(p.Releases),
+		SharedWith: few(p.SharedWith), UsedBy: few(p.UsedBy), LoadedBy: few(p.LoadedBy),
+		UnhostedApplications: few(p.UnhostedApplications), SupersededBy: p.SupersededBy, Removable: p.Removable,
+		Blocked: few(p.Blocked), Doubts: few(p.Doubts)}
+	if t, ok := since[p.ID]; ok {
+		out.UnusedSince = &t
+	}
+	return out
 }
 
 func firstOf(list []string, n int) []string {
@@ -219,8 +284,8 @@ const shortDetail = 200
 
 // fitView keeps a view within wire.MaxSecurityFindingsBytes: every host view goes to every client, a snapshot holds
 // them all, and a client reads at most wire.MaxMessage. When it is larger, the remedies' texts are shortened, the
-// runtimes keep 3 users and processes each, then the last findings are left out, then the last runtimes - Cut says so,
-// the counts stay complete.
+// runtimes and packages keep 3 users and processes each, then the last findings are left out, then the last runtimes,
+// then the last packages - Cut says so, the counts stay complete.
 func fitView(v *wire.SecurityFindingsView) {
 	size := func(x any) int {
 		raw, _ := json.Marshal(x)
@@ -239,6 +304,11 @@ func fitView(v *wire.SecurityFindingsView) {
 	for i := range v.Runtimes {
 		v.Runtimes[i].UsedBy, v.Runtimes[i].LoadedBy = firstOf(v.Runtimes[i].UsedBy, 3), firstOf(v.Runtimes[i].LoadedBy, 3)
 	}
+	for i := range v.Packages {
+		p := &v.Packages[i]
+		p.UsedBy, p.LoadedBy = firstOf(p.UsedBy, 3), firstOf(p.LoadedBy, 3)
+		p.UnhostedApplications, p.SharedWith = firstOf(p.UnhostedApplications, 3), firstOf(p.SharedWith, 3)
+	}
 	total = size(v)
 	for total > wire.MaxSecurityFindingsBytes && len(v.Findings) > 0 {
 		total -= size(v.Findings[len(v.Findings)-1]) + 1 // and its comma
@@ -248,6 +318,10 @@ func fitView(v *wire.SecurityFindingsView) {
 	for total > wire.MaxSecurityFindingsBytes && len(v.Runtimes) > 0 {
 		total -= size(v.Runtimes[len(v.Runtimes)-1]) + 1
 		v.Runtimes = v.Runtimes[:len(v.Runtimes)-1]
+	}
+	for total > wire.MaxSecurityFindingsBytes && len(v.Packages) > 0 {
+		total -= size(v.Packages[len(v.Packages)-1]) + 1
+		v.Packages = v.Packages[:len(v.Packages)-1]
 	}
 }
 

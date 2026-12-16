@@ -50,6 +50,15 @@ type Config struct {
 	// SecurityInventory: the security inventory of a Windows host (design/security-findings.md 3.1), sent to a hub
 	// that takes it (ADR-0216).
 	SecurityInventory SecurityInventory `yaml:"security_inventory"`
+	// Remove: what a job may take away from this host (ADR-0228). Nothing by default.
+	Remove Remove `yaml:"remove"`
+}
+
+// Remove: UnusedDotnet lets the hub ask for the removal of one of Microsoft's .NET packages that the agent finds unused
+// right before (verb remove, ADR-0228). Windows only; inside install.window or with a reason, and not more often than
+// install.min_interval_h.
+type Remove struct {
+	UnusedDotnet bool `yaml:"unused_dotnet"`
 }
 
 // SecurityInventory: Roots are further folders with applications the inventory searches with their subfolders,
@@ -558,6 +567,8 @@ func (c *Config) Validate() []Issue {
 			add("install.allowed_scopes", "%q: package updates are allowed per location by packages.update", s)
 		case sc.Kind == protocol.ScopeImages:
 			add("install.allowed_scopes", "%q: images are allowed service by service, image:<project>/<service>", s)
+		case sc.Kind == protocol.ScopeDotnet:
+			add("install.allowed_scopes", "%q: a .NET package is removed, not installed; remove.unused_dotnet allows it", s)
 		}
 	}
 	switch {
@@ -684,6 +695,9 @@ func (c *Config) Validate() []Issue {
 			add(fmt.Sprintf("security_inventory.roots[%d]", i), "%q is not an absolute folder on a drive letter, "+
 				"such as D:\\Apps", r)
 		}
+	}
+	if c.Remove.UnusedDotnet && goos != "windows" {
+		add("remove.unused_dotnet", "only on Windows, where Microsoft's packages bring .NET")
 	}
 	for field, raw := range map[string]string{"packages.registries.pypi": c.Packages.Registries.PyPI,
 		"packages.registries.npm": c.Packages.Registries.Npm} {
