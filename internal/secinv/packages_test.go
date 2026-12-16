@@ -1,6 +1,7 @@
 package secinv
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -37,15 +38,16 @@ func (f *fakeSys) release(framework, version, arch string) {
 // the site runs on .NET 10, and the newest Hosting Bundle is 10.0.16.
 func leftovers() *fakeSys {
 	f := newFake()
-	for _, v := range []string{"8.0.34", "10.0.16"} {
+	for _, h := range []struct{ version, setup string }{{"8.0.34", "WindowsServerHostingBundle.exe"},
+		{"10.0.16", "dotnet-hosting-10.0.16-win.exe"}} {
 		for _, arch := range []string{"x64", "x86"} {
-			f.release(BaseFramework, v, arch)
-			f.release(aspNetCoreFramework, v, arch)
+			f.release(BaseFramework, h.version, arch)
+			f.release(aspNetCoreFramework, h.version, arch)
 		}
-		f.addPackage("Microsoft .NET "+v+" - Windows Server Hosting", "dotnet-hosting-"+v+"-win.exe")
+		f.addPackage("Microsoft .NET "+h.version+" - Windows Server Hosting", h.setup)
 	}
 	f.release(aspNetCoreFramework, "8.0.31", "x64")
-	f.addPackage("Microsoft ASP.NET Core 8.0.31 - Shared Framework (x64)", "aspnetcore-runtime-8.0.31-win-x64.exe")
+	f.addPackage("Microsoft ASP.NET Core 8.0.31 - Shared Framework (x64)", "AspNetCoreSharedFrameworkBundle-x64.exe")
 	f.file(`C:\Program Files\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll`, "MZ").version = VersionInfo{FileVersion: "20.0.1.0"}
 	f.file(`D:\Apps\site\site.runtimeconfig.json`, configFor(aspNetCoreFramework, "10.0.0", ""))
 	f.services = []Service{{Name: "site", ImagePath: `"D:\Apps\site\site.exe"`}}
@@ -73,7 +75,7 @@ func TestASupersededPackageIsRemovableWithoutDoubts(t *testing.T) {
 		t.Errorf("superseded: %+v", p)
 	}
 	if !slices.Equal(p.Releases, []string{"Microsoft.AspNetCore.App 8.0.31 (x64)"}) ||
-		!strings.HasSuffix(p.Uninstaller, `\aspnetcore-runtime-8.0.31-win-x64.exe`) {
+		!strings.HasSuffix(p.Uninstaller, `\AspNetCoreSharedFrameworkBundle-x64.exe`) {
 		t.Errorf("package: %+v", p)
 	}
 }
@@ -152,7 +154,7 @@ func TestWhatBlocksAPackage(t *testing.T) {
 func TestOnlyTheCachedInstallerCounts(t *testing.T) {
 	for name, change := range map[string]func(f *fakeSys, p *InstalledProduct){
 		"another folder": func(f *fakeSys, p *InstalledProduct) {
-			p.Bundle = `C:\Temp\{0b8e581b-80f0-4f0e-a6df-5d87ea13de03}\aspnetcore-runtime-8.0.31-win-x64.exe`
+			p.Bundle = `C:\Temp\` + baseOf(dirOf(p.Bundle)) + `\` + baseOf(p.Bundle)
 		},
 		"another program": func(f *fakeSys, p *InstalledProduct) {
 			p.Bundle = dirOf(p.Bundle) + `\setup.exe`
@@ -160,8 +162,15 @@ func TestOnlyTheCachedInstallerCounts(t *testing.T) {
 		"another version's installer": func(f *fakeSys, p *InstalledProduct) {
 			p.Bundle = dirOf(p.Bundle) + `\aspnetcore-runtime-8.0.34-win-x64.exe`
 		},
+		"another architecture's installer": func(f *fakeSys, p *InstalledProduct) {
+			p.Bundle = dirOf(p.Bundle) + `\AspNetCoreSharedFrameworkBundle-x86.exe`
+		},
+		"another package's folder": func(f *fakeSys, p *InstalledProduct) {
+			p.Bundle = `C:\ProgramData\Package Cache\{0b8e581b-80f0-4f0e-a6df-5d87ea13de99}\` + baseOf(p.Bundle)
+		},
 		"no package folder": func(f *fakeSys, p *InstalledProduct) {
-			p.Bundle = `C:\ProgramData\Package Cache\tools\aspnetcore-runtime-8.0.31-win-x64.exe`
+			p.Bundle = `C:\ProgramData\Package Cache\tools\` + baseOf(p.Bundle)
+			p.Key = dirOf(p.Key) + `\tools`
 		},
 		"a way out of the cache": func(f *fakeSys, p *InstalledProduct) {
 			p.Bundle = `C:\ProgramData\Package Cache\..\Package Cache\` + baseOf(dirOf(p.Bundle)) + `\` + baseOf(p.Bundle)
@@ -174,6 +183,33 @@ func TestOnlyTheCachedInstallerCounts(t *testing.T) {
 		f.file(p.Bundle, "MZ")
 		if got := packageOf(t, f, "aspnetcore-8.0.31-x64"); got.Removable || got.Uninstaller != "" {
 			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// The names under which Windows keeps the installers. Up to .NET 9, ASP.NET Core and the Hosting Bundle are cached under
+// the name they were built with, not under the one they are downloaded with.
+func TestCachedInstallerNames(t *testing.T) {
+	for _, c := range []struct{ name, file string }{
+		{"Microsoft ASP.NET Core 3.1.32 - Shared Framework (x64)", "AspNetCoreSharedFrameworkBundle-x64.exe"},
+		{"Microsoft ASP.NET Core 9.0.20 - Shared Framework (x86)", "AspNetCoreSharedFrameworkBundle-x86.exe"},
+		{"Microsoft ASP.NET Core Runtime - 10.0.15 (x64)", "aspnetcore-runtime-10.0.15-win-x64.exe"},
+		{"Microsoft .NET Runtime - 9.0.23 (x86)", "dotnet-runtime-9.0.23-win-x86.exe"},
+		{"Microsoft Windows Desktop Runtime - 8.0.34 (x64)", "windowsdesktop-runtime-8.0.34-win-x64.exe"},
+		{"Microsoft Windows Desktop Runtime 10.0.15 (x64)", "windowsdesktop-runtime-10.0.15-win-x64.exe"},
+		{"Microsoft .NET 9.0.23 - Windows Server Hosting", "WindowsServerHostingBundle.exe"},
+		{"Microsoft .NET 10.0.16 - Windows Server Hosting", "dotnet-hosting-10.0.16-win.exe"},
+	} {
+		f := newFake()
+		kind, version, arch, ok := parsePackage(c.name)
+		if !ok {
+			t.Errorf("%s: no package", c.name)
+			continue
+		}
+		f.addPackage(c.name, c.file)
+		f.release(brings[kind][0], version, cmp.Or(arch, "x64"))
+		if p := packageOf(t, f, packageID(kind, version, arch)); baseOf(p.Uninstaller) != c.file {
+			t.Errorf("%s: uninstaller %q, want %s", c.name, p.Uninstaller, c.file)
 		}
 	}
 }

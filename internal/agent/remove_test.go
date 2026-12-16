@@ -25,7 +25,7 @@ const (
 	leftoverID   = "aspnetcore-8.0.31-x64"
 	leftoverName = "Microsoft ASP.NET Core 8.0.31 - Shared Framework (x64)"
 	leftoverPath = `C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App\8.0.31`
-	cachedSetup  = `C:\ProgramData\Package Cache\{0b8e581b-80f0-4f0e-a6df-5d87ea13de97}\aspnetcore-runtime-8.0.31-win-x64.exe`
+	cachedSetup  = `C:\ProgramData\Package Cache\{0b8e581b-80f0-4f0e-a6df-5d87ea13de97}\AspNetCoreSharedFrameworkBundle-x64.exe`
 )
 
 // fakeDotnet is a host with ASP.NET Core 8.0.31 left behind. uninstall says what its installer does.
