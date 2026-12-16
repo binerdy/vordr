@@ -57,7 +57,7 @@ FIELDS = {
     "state",
     "summary",
 }
-VERBS = {"check", "install", "reboot", "agent_update", "backup"}  # internal/protocol/codes.go
+VERBS = {"check", "install", "remove", "reboot", "agent_update", "backup"}  # internal/protocol/codes.go
 INPUTS = {
     "problem.yaml": {"notify_service", "language", "hosts", "ignored_reasons", "delay_minutes", "notify_when_ended"},
     "run_failed.yaml": {"notify_service", "language", "hosts", "verbs", "ignored_codes"},

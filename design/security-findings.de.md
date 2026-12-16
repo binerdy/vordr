@@ -4,10 +4,12 @@
 
 > **Stand:** Gebaut sind die Stufen 1 und 3: das Sicherheitsinventar des Agenten und die Prüfung einer Fundliste als
 > Befehl am Host (`vordr-agent inventory`, Abschnitt 3.2), und dieselbe Prüfung an der Leitstelle, aus dem Inventar,
-> das der Agent schickt, und der Liste, die ihr ein Client gibt (Abschnitt 6). Alles andere hier ist der Plan,
-> markiert mit „noch nicht gebaut“. Entscheidungen:
+> das der Agent schickt, und der Liste, die ihr ein Client gibt (Abschnitt 6); und von Stufe 4 das Entfernen von
+> .NET-Paketen, die niemand braucht (Abschnitt 7.1). Alles andere hier ist der Plan, markiert mit „noch nicht gebaut“.
+> Entscheidungen:
 > [ADR-0215](../docs/adr/0215-the-agent-reads-a-security-inventory-of-windows-hosts-itself-in-go.md) bis
-> [ADR-0219](../docs/adr/0219-windows-update-names-the-cves-of-each-pending-update.md). Das übrige Design:
+> [ADR-0219](../docs/adr/0219-windows-update-names-the-cves-of-each-pending-update.md) und
+> [ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md). Das übrige Design:
 > [architecture.de.md](architecture.de.md).
 
 Ein Schwachstellen-Scanner ausserhalb von Vördr meldet pro Host, was er gefunden hat: Software, Hersteller, Version,
@@ -23,13 +25,13 @@ Menschen, mit Grund.
 | `dotnet-update` | ein neuerer Patch eines unterstützten, gebrauchten .NET | gebaut, wo winget oder Windows Update ihn anbietet; welches Update ihn hat: noch nicht gebaut (5.2) |
 | `microsoft-update` | ein Update von Windows oder einem anderen Microsoft-Produkt | gebaut: `install` mit `security` oder `all`, per Knopf; welches Update ihn hat: noch nicht gebaut (5.7) |
 | `application-update` | das Update des Werkzeugs oder der Applikation, die ihn mitbringt | gebaut, wenn der Besitzer ein winget-Paket ist; sonst dessen eigener Weg, Vördr nennt ihn (5.5) |
-| `dotnet-remove` | eine Runtime deinstallieren, die niemand braucht | ein neues Verb `remove`, noch nicht gebaut (5.3, 7) |
-| `remove-candidate` | eine Datei ohne Besitzer und Nutzer wegräumen | ein neues Verb `remove`, noch nicht gebaut (5.6, 7) |
+| `dotnet-remove` | ein .NET-Paket deinstallieren, das niemand braucht | gebaut: `remove` mit `dotnet:<paket>`, per Knopf (5.3, 7.1) |
+| `remove-candidate` | eine Datei ohne Besitzer und Nutzer wegräumen | `remove` mit `file:<id>`, noch nicht gebaut (5.6, 7.2) |
 | `dotnet-migrate` | ein Build der Applikation auf einem unterstützten .NET | bewusst nicht: Vördr nennt die Applikationen (5.4) |
 | `vendor-update-missing` | noch nichts: der Hersteller hat kein neueres Release | bewusst nicht: Vördr sagt es (5.8) |
 | `manual` | ein Mensch | der Grund als Code (5.8) |
 
-Ein Knopf behebt also heute Funde der ersten vier Arten, soweit eine Paketquelle die Behebung anbietet und das
+Ein Knopf behebt also heute Funde der ersten fünf Arten, soweit eine Paketquelle die Behebung anbietet und das
 `agent.yaml` des Hosts den Scope erlaubt. Mit dem Verb `remove` folgen die beiden Arten von Resten. Migrationen und
 Funde ohne neueres Release bleiben bei Menschen; Vördr macht sie sichtbar.
 
@@ -155,9 +157,25 @@ einem Patch verschwindet, hängt vom Installer ab; das nächste Inventar sagt es
 
 ### 5.3 `dotnet-remove`
 
-Eine Runtime, die niemand braucht: keine gestartete Applikation nähme sie, kein Prozess hat sie geladen. Sie ist ein
-Kandidat, kein Beweis. Entfernen braucht das Verb `remove` (Abschnitt 7, noch nicht gebaut); bis dahin nennt der
-Bericht das Produkt, das sie gebracht hat (oft ein Hosting Bundle), und überlässt das Entfernen Menschen.
+Eine Runtime, die niemand braucht: keine gestartete Applikation nähme sie, kein Prozess hat sie geladen. Wegnehmen
+lässt sich das Paket, das sie gebracht hat (ASP.NET Core, .NET oder Desktop Runtime, Hosting Bundle). Darum beurteilt
+das Inventar jedes Paket mit allem, was es bringt (`dotnet.packages`):
+
+- **`supersededBy`:** Neben jedem Release, das es bringt, ist ein neuerer Patch derselben Versionslinie installiert.
+  .NET gibt jeder Applikation den neueren, also braucht niemand dieses Paket. Eine Applikation, die genau auf dem alten
+  Patch besteht (`rollForward: Disable`), zählt als Nutzer.
+- **`doubts`,** ohne neueren Patch daneben: was die Suche nicht sah, als Codes (`user_profiles`, `other_folders`,
+  `directories_unreadable`, `processes_unreadable`).
+- **`blocked`:** warum es bleibt. `in_use` (mit den Applikationen, SDKs und Prozessen), `only_unhosted` (eine
+  Applikation, die nichts startet, nähme es), `iis_module` (es bringt das IIS-Modul, das alle ASP.NET-Core-Sites
+  brauchen), `dotnet_host` (es bringt die `dotnet.exe`, mit der die anderen Releases starten), `no_uninstaller`, oder
+  was die Prüfung unvollständig liess.
+- **`removable`:** Nichts spricht dagegen.
+
+Ein entfernbares Paket behebt der Knopf (7.1), wenn `agent.yaml` es erlaubt (sonst `remove_not_allowed`); für eines,
+das nicht entfernbar ist, nennt der Bericht den Grund (`still_needed`), und eine Runtime, die kein Paket gebracht hat
+(`no_package`), etwa ein kopierter Ordner, bleibt Menschen überlassen. Wo winget eine neuere Version des Pakets selbst
+hat, bleibt der Fund ein `winget-upgrade`.
 
 ### 5.4 `dotnet-migrate`
 
@@ -227,27 +245,53 @@ nicht an den Agenten; die Leitstelle gleicht ab.
   .NET-Installation, den das Inventar nicht listet, ist weg, wie am Host.
 - **Leitstelle → Clients:** Die Host-Sicht bekommt `security_findings` (das Feld `security` bleibt die Zahl der
   ausstehenden Sicherheitsupdates): wann die Leitstelle Liste und Inventar genommen hat, die Zahlen pro Status, die
-  Funde mit Status, Produkt und Behebung (höchstens 500, ohne die Belege, die an der Leitstelle bleiben) und die
-  Runtimes mit ihrer Bewertung (höchstens 200, ohne Pfade und Installer, je höchstens 10 Nutzer und Prozesse), alles
+  Funde mit Status, Produkt und Behebung (höchstens 500, ohne die Belege, die an der Leitstelle bleiben), die
+  Runtimes mit ihrer Bewertung (höchstens 200, ohne Pfade und Installer, je höchstens 10 Nutzer und Prozesse) und die
+  .NET-Pakete (5.3, höchstens 100) mit dem Zeitpunkt, seit dem kein Inventar eine Nutzung fand (`unusedSince`), alles
   in höchstens 32 KiB: Jede Host-Sicht geht an jeden Client, Home Assistant eingeschlossen, und ein Snapshot aller
   Hosts muss in eine Nachricht passen. Eine grössere Sicht kürzt die Texte der Behebungen, dann die Nutzer der
-  Runtimes, lässt dann die letzten Funde weg, dann die letzten Runtimes, und sagt es (`cut`); die Zahlen bleiben
-  vollständig. Der Umfang `app:<id>` einer Behebung nennt die App aus `agent.yaml`, ein Client schickt dafür
-  `install_app:<id>`. Home
-  Assistant zeigt es noch nicht (noch nicht gebaut).
+  Runtimes und Pakete, lässt dann die letzten Funde weg, dann die letzten Runtimes, dann die letzten Pakete, und sagt
+  es (`cut`); die Zahlen bleiben vollständig. Der Umfang `app:<id>` einer Behebung nennt die App aus `agent.yaml`, ein
+  Client schickt dafür `install_app:<id>`, und für `dotnet:<paket>` schickt er `remove_dotnet:<paket>`. Home Assistant
+  zeigt es noch nicht (noch nicht gebaut).
 
 ## 7. Entfernen: das Verb `remove`
 
-Noch nicht gebaut; vorgeschlagen in
-[ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
+Nur per Knopf, in `install.window` oder mit Grund, im Abstand von `install.min_interval_h`, ein Lauf zur Zeit.
 
-- `remove` mit `app:<id>`: deinstalliert das winget-Paket eines App-Eintrags mit `remove: true` (zum Beispiel
-  `Microsoft.DotNet.Runtime.8`), nachdem der Agent erneut geprüft hat, dass kein Release, das es bringt, gebraucht
-  oder geladen wird.
-- `remove` mit `file:<id>`: verschiebt eine Datei, die das Inventar als Kandidat gemeldet hat, wenn ein Muster unter
-  `remove.files` im `agent.yaml` sie abdeckt und ihr Hash unverändert ist, nach `<state_dir>\quarantine\<job_id>\`
-  mit einem Manifest. Der Weg zurück ist `vordr-agent quarantine restore <job_id>` am Host.
-- Nur per Knopf, Rolle `admin`, im Install-Fenster oder mit Grund, Mindestabstand, ein Lauf zur Zeit.
+### 7.1 .NET-Pakete
+
+Gebaut; entschieden in [ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md).
+
+```yaml
+remove:
+  unused_dotnet: true   # standardmässig aus; nur Windows
+```
+
+- **Angebot:** Mit diesem Schalter und Administratorrechten kündigt der Agent das Verb an. Die Host-Sicht nennt die
+  Pakete, die das letzte Inventar `removable` nennt (`capabilities.remove_dotnet`); ein Client mit Rolle `operate`
+  schickt `remove_dotnet:<paket>`, und die Leitstelle signiert `remove` mit dem Umfang `dotnet:<paket>`, zum Beispiel
+  `dotnet:aspnetcore-8.0.31-x64`. Was das Inventar nicht anbietet, ist an der Leitstelle `not_allowed`.
+- **Direkt davor:** Der Agent liest das Inventar neu, ohne winget, und sucht offene Dateien in den Ordnern der
+  Releases des Pakets; das findet auch Prozesse, die ihre Module nicht zeigen. In Gebrauch ist `rejected_in_use` mit
+  den Nutzern, weg oder nicht mehr sicher ist `rejected_changed`. Geändert wurde dann nichts, und es ist kein Problem
+  des Hosts.
+- **Das Entfernen:** der eigene Installer des Pakets aus `<ProgramData>\Package Cache\{GUID}\`, einem Ordner, in den nur
+  Administratoren schreiben können, mit `/uninstall /quiet /norestart /log <datei>`. Vördr startet den Host dafür nie
+  neu. Das Protokoll des Installers wird das Laufprotokoll.
+- **Danach** entscheidet ein neues Inventar: weg ist `ok`, oder `ok_reboot_required`, wenn Windows für offene Dateien
+  einen Neustart braucht; noch da ist `failed_verification`, oder `failed_package_manager` mit dem Exit-Code des
+  Installers.
+- **Der Weg zurück** ist, dieselbe Version wieder zu installieren.
+
+### 7.2 Verwaiste Dateien
+
+Noch nicht gebaut; vorgeschlagen in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
+
+`remove` mit `file:<id>`, Rolle `admin`: verschiebt eine Datei, die das Inventar als Kandidat gemeldet hat, wenn ein
+Muster unter `remove.files` im `agent.yaml` sie abdeckt und ihr Hash unverändert ist, nach
+`<state_dir>\quarantine\<job_id>\` mit einem Manifest. Der Weg zurück ist `vordr-agent quarantine restore <job_id>` am
+Host.
 
 ## 8. Neue Felder und Nachrichten
 
@@ -257,10 +301,10 @@ Noch nicht gebaut; vorgeschlagen in
 | `report` (Agent → Leitstelle) | pro Windows-Update `cves`; Fakt `windows_update_service` | 2 |
 | neue Nachricht `system_inventory` (Agent → Leitstelle) | das Inventar aus 3.1, hinter einem Feature der Leitstelle | 3, gebaut |
 | `/v1/ha` `findings` / `findings_result` | ein Client gibt der Leitstelle die Liste eines Hosts | 3, gebaut |
-| `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes | 3, gebaut |
-| `agent.yaml` | `security_inventory.roots` (3, gebaut); `remove.files`; `remove: true` bei einer App | 3, 4 |
-| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4 |
-| `HostView.capabilities` | `remove_app:<id>`, `remove_file` | 4 |
+| `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes, .NET-Pakete | 3, gebaut |
+| `agent.yaml` | `security_inventory.roots` (3, gebaut); `remove.unused_dotnet` (4, gebaut); `remove.files` | 3, 4 |
+| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete |
+| `HostView.capabilities` | `remove_dotnet` (gebaut); `remove_file` | 4 |
 
 ## 9. Bedrohungsmodell
 
@@ -271,6 +315,7 @@ Ergänzungen zu architecture.de.md 5:
 | eine Fundliste (Stufe 1, am Host) | das Inventar Metadaten lokaler Dateien auf festen Platten lesen und ihre Ordner auflisten lassen | eine Freigabe, ein Gerät oder eine Pipe öffnen; den Agenten etwas ändern, starten oder sich verbinden lassen |
 | die Leitstelle übernommen (Stufe 3) | lesen, welcher Host welchen Fund hat, und Funde in den Sichten als behoben zeigen | einen Agenten einen Pfad lesen, auf eine Liste handeln oder über die Richtlinien hinaus installieren lassen |
 | einen freigegebenen Client mit Rolle `operate` (Stufe 3) | der Leitstelle eine Liste geben, die nur die Sichten ändert | mehr als heute mit Rolle `operate` |
+| einen freigegebenen Client mit Rolle `operate` (Stufe 4, `remove`) | ein .NET-Paket entfernen lassen, das das Inventar des Hosts anbietet und der Agent direkt davor ungebraucht findet | einen Pfad, einen Befehl oder ein Paket nennen, das der Host nicht gemeldet hat; den Host neu starten |
 | die Leitstelle übernommen (Stufe 4, `remove`) | entfernen, was `agent.yaml` erlaubt und die eigene Prüfung des Agenten ungebraucht findet – was eine Applikation brechen kann, von der niemand wusste | sonst etwas entfernen, eine Datei löschen, die Quarantäne leeren |
 
 ## 10. Stufen
@@ -280,7 +325,7 @@ Ergänzungen zu architecture.de.md 5:
 | 1 | Inventar und Prüfung einer Liste als Befehl am Host (ADR-0215, ADR-0216, ADR-0217) | gebaut |
 | 2 | Windows Update nennt die CVEs ausstehender Updates und den Update-Dienst (ADR-0219) | noch nicht gebaut |
 | 3 | Inventar an die Leitstelle, Liste von einem Client, Abgleich an der Leitstelle, Host-Sicht (ADR-0216) | gebaut; Anzeige in Home Assistant: noch nicht gebaut |
-| 4 | das Verb `remove` mit Quarantäne und Weg zurück (ADR-0218) | noch nicht gebaut |
+| 4 | das Verb `remove`: .NET-Pakete, die niemand braucht (ADR-0228); verwaiste Dateien mit Quarantäne und Weg zurück (ADR-0218) | .NET-Pakete: gebaut; Dateien: noch nicht gebaut |
 
 Stufe 2 kommt zuerst: Sie ist klein und macht die häufigsten Funde (.NET-Patches) genau. Stufe 3 braucht die
 Leitstelle vor den Agenten, wie jede neue Nachricht.
@@ -289,7 +334,10 @@ Leitstelle vor den Agenten, wie jede neue Nachricht.
 
 - „Keine Nutzung gefunden“ ist ein Kandidat: Eine Applikation, die selten läuft, auf anderem Weg startet oder eine
   Bibliothek selbst lädt, sieht das Inventar nicht. Zwei Inventare im Abstand einiger Tage fangen mehr geladene
-  Module.
+  Module. Ist ein neuerer Patch daneben installiert, ist ein ungebrauchtes .NET-Paket kein Kandidat mehr, sondern
+  sicher (5.3).
+- Das neuste Hosting Bundle wird nie zum Entfernen angeboten, solange das IIS-Modul installiert ist, auch wenn keine
+  Site es braucht.
 - Eine runtimeconfig sagt nicht, ob 32 oder 64 Bit; jede Architektur löst sie unter ihren eigenen Releases auf, und
   eine Applikation zählt für das, was sie in jeder nähme.
 - Ein maschinenweites `DOTNET_ROLL_FORWARD` ist eine Warnung; die Auflösung wendet es nicht an.

@@ -172,6 +172,20 @@ install:
   default_scope: programs
 ```
 
+Ungebrauchte .NET-Pakete (ADR-0228): Ein Update von .NET lässt oft den älteren Patch liegen, und ein Scanner meldet ihn
+weiter. Mit diesem Schalter kann ein Client den Agenten ein .NET-Paket deinstallieren lassen, das auf dem Host niemand
+braucht:
+
+```yaml
+remove:
+  unused_dotnet: true
+```
+
+Der Agent prüft direkt davor und lehnt ab, wenn etwas es braucht. Er startet den Host nie neu. Es gelten nur Fenster
+und Mindestabstand von `install`, nicht `allowed_scopes`. Aktualisiere den Agenten, bevor du den Schlüssel einträgst:
+Ein älterer lehnt die Datei ab. `vordr-agent check-config` sagt, ob der Schalter an ist; der Weg zurück ist, dieselbe
+Version wieder zu installieren.
+
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

@@ -4,9 +4,11 @@ English · [Deutsch](security-findings.de.md)
 
 > **Status:** Built are stages 1 and 3: the agent's security inventory and the check of a findings list as a command
 > on the host (`vordr-agent inventory`, section 3.2), and the same check at the hub, from the inventory the agent sends
-> and the list a client hands the hub (section 6). Everything else here is the plan, marked "not built yet".
+> and the list a client hands the hub (section 6); and of stage 4 the removal of .NET packages nothing needs (section
+> 7.1). Everything else here is the plan, marked "not built yet".
 > Decisions: [ADR-0215](../docs/adr/0215-the-agent-reads-a-security-inventory-of-windows-hosts-itself-in-go.md) to
-> [ADR-0219](../docs/adr/0219-windows-update-names-the-cves-of-each-pending-update.md). The rest of the design:
+> [ADR-0219](../docs/adr/0219-windows-update-names-the-cves-of-each-pending-update.md) and
+> [ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md). The rest of the design:
 > [architecture.md](architecture.md).
 
 A vulnerability scanner outside Vördr reports per host what it found: software, vendor, version, CVE ids and the paths
@@ -21,13 +23,13 @@ names what fixes it. Where its principles allow, a button fixes it; the rest it 
 | `dotnet-update` | a newer patch of a supported .NET in use | built where winget or Windows Update offers it; which update has it: not built yet (5.2) |
 | `microsoft-update` | an update of Windows or another Microsoft product | built: `install` with `security` or `all`, by button; which update has it: not built yet (5.7) |
 | `application-update` | the update of the tool or application that brings it | built when the owner is a winget package; otherwise its own way, Vördr names it (5.5) |
-| `dotnet-remove` | uninstalling a runtime nothing uses | a new verb `remove`, not built yet (5.3, 7) |
-| `remove-candidate` | moving away a file without owner and user | a new verb `remove`, not built yet (5.6, 7) |
+| `dotnet-remove` | uninstalling a .NET package nothing needs | built: `remove` with `dotnet:<package>`, by button (5.3, 7.1) |
+| `remove-candidate` | moving away a file without owner and user | `remove` with `file:<id>`, not built yet (5.6, 7.2) |
 | `dotnet-migrate` | a build of the application on a supported .NET | deliberately not: Vördr names the applications (5.4) |
 | `vendor-update-missing` | nothing yet: the vendor has no newer release | deliberately not: Vördr says so (5.8) |
 | `manual` | a person | the reason as a code (5.8) |
 
-So a button fixes findings of the first four kinds today, as far as a package source offers the fix and the host's
+So a button fixes findings of the first five kinds today, as far as a package source offers the fix and the host's
 `agent.yaml` allows the scope. With the verb `remove`, the two kinds of leftovers follow. Migrations and findings
 without a newer release stay with people; Vördr makes them visible.
 
@@ -146,9 +148,24 @@ patch folder goes away after a patch depends on the installer; the next inventor
 
 ### 5.3 `dotnet-remove`
 
-A runtime nothing uses: no started application would take it, no process has it loaded. It is a candidate, not proof.
-Removing it needs the verb `remove` (section 7, not built yet); until then the report names the product that brought
-it (often a Hosting Bundle) and leaves the removal to people.
+A runtime nothing uses: no started application would take it, no process has it loaded. What can be taken away is the
+package that brought it (the ASP.NET Core, .NET or Desktop Runtime, the Hosting Bundle), so the inventory judges each
+package with everything it brings (`dotnet.packages`):
+
+- **`supersededBy`:** a newer patch of the same version line is installed beside every release it brings. .NET gives
+  every application the newer one, so nothing needs this package. An application that insists on the exact old patch
+  (`rollForward: Disable`) counts as its user.
+- **`doubts`,** without a newer patch beside it: what the search did not see, as codes (`user_profiles`,
+  `other_folders`, `directories_unreadable`, `processes_unreadable`).
+- **`blocked`:** why it stays. `in_use` (with the applications, SDKs and processes), `only_unhosted` (an application
+  nothing starts would take it), `iis_module` (it brings the IIS module all ASP.NET Core sites use), `dotnet_host` (it
+  brings the `dotnet.exe` the other releases start with), `no_uninstaller`, or what left the check incomplete.
+- **`removable`:** nothing blocks it.
+
+A removable package is fixed by the button (7.1) when `agent.yaml` allows it (`remove_not_allowed` otherwise); for one
+that is not removable the report names the reason (`still_needed`), and a runtime no package brought (`no_package`),
+such as a copied folder, is left to people. Where winget has a newer version of the package itself, the finding stays a
+`winget-upgrade`.
 
 ### 5.4 `dotnet-migrate`
 
@@ -215,23 +232,49 @@ the list does not go to the agent; the hub matches.
   gone, as on the host.
 - **Hub → clients:** the host view gets `security_findings` (the field `security` stays the count of pending security
   updates): when the hub took list and inventory, the counts per status, the findings with status, product and remedy
-  (at most 500, without the evidence, which stays at the hub), and the runtimes with their assessment (at most 200,
-  without paths and installers, at most 10 users and processes each), all within 32 KiB: every host view goes to
+  (at most 500, without the evidence, which stays at the hub), the runtimes with their assessment (at most 200,
+  without paths and installers, at most 10 users and processes each), and the .NET packages (5.3, at most 100) with
+  the time since when no inventory found a use (`unusedSince`), all within 32 KiB: every host view goes to
   every client, Home Assistant included, and a snapshot of all hosts must fit one message. A larger view shortens the
-  remedy texts, then the runtimes' users, then leaves out the last findings, then the last runtimes, and says so
-  (`cut`); the counts stay complete. A remedy's scope `app:<id>` names the app of `agent.yaml`, so a client sends `install_app:<id>` for it.
+  remedy texts, then the users of runtimes and packages, then leaves out the last findings, then the last runtimes,
+  then the last packages, and says so (`cut`); the counts stay complete. A remedy's scope `app:<id>` names the app of
+  `agent.yaml`, so a client sends `install_app:<id>` for it, and `remove_dotnet:<package>` for `dotnet:<package>`.
   Home Assistant does not show it yet (not built yet).
 
 ## 7. Removing: the verb `remove`
 
+By button only, inside `install.window` or with a reason, within `install.min_interval_h`, one run at a time.
+
+### 7.1 .NET packages
+
+Built; decided in [ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md).
+
+```yaml
+remove:
+  unused_dotnet: true   # off by default; Windows only
+```
+
+- **Offer:** the agent announces the verb with this switch and an administrator's rights. The host view names the
+  packages the last inventory calls `removable` (`capabilities.remove_dotnet`); a client with role `operate` sends
+  `remove_dotnet:<package>`, and the hub signs `remove` with scope `dotnet:<package>`, for example
+  `dotnet:aspnetcore-8.0.31-x64`. Anything the inventory does not offer is `not_allowed` at the hub.
+- **Right before:** the agent reads the inventory anew, without winget, and looks for open files in the folders of the
+  package's releases; that also finds processes that do not show their modules. In use is `rejected_in_use` with the
+  users, gone or no longer certain is `rejected_changed`. Nothing was changed then, and it is no problem of the host.
+- **The removal:** the package's own installer from `<ProgramData>\Package Cache\{GUID}\`, a folder only administrators
+  can write to, with `/uninstall /quiet /norestart /log <file>`. Vördr never restarts the host for it. The installer's
+  log becomes the run log.
+- **Afterwards** a new inventory decides: gone is `ok`, or `ok_reboot_required` when Windows needs a restart for files
+  that were open; still there is `failed_verification`, or `failed_package_manager` with the installer's exit code.
+- **The way back** is installing the same version again.
+
+### 7.2 Orphaned files
+
 Not built yet; proposed in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
 
-- `remove` with `app:<id>`: uninstalls the winget package of an app entry with `remove: true` (for example
-  `Microsoft.DotNet.Runtime.8`), after the agent checked again that no release it brings is in use or loaded.
-- `remove` with `file:<id>`: moves a file the inventory reported as a candidate, when a pattern under `remove.files`
-  in `agent.yaml` covers it and its hash is unchanged, into `<state_dir>\quarantine\<job_id>\` with a manifest. The
-  way back is `vordr-agent quarantine restore <job_id>` on the host.
-- By button only, role `admin`, inside the install window or with a reason, minimum interval, one run at a time.
+`remove` with `file:<id>`, role `admin`: moves a file the inventory reported as a candidate, when a pattern under
+`remove.files` in `agent.yaml` covers it and its hash is unchanged, into `<state_dir>\quarantine\<job_id>\` with a
+manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 
 ## 8. New fields and messages
 
@@ -241,10 +284,10 @@ Not built yet; proposed in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-
 | `report` (agent → hub) | per Windows update `cves`; fact `windows_update_service` | 2 |
 | new message `system_inventory` (agent → hub) | the inventory of 3.1, behind a hub feature | 3, built |
 | `/v1/ha` `findings` / `findings_result` | a client hands the hub a host's list | 3, built |
-| `HostView.security_findings` | counts per status, findings with remedy, runtimes | 3, built |
-| `agent.yaml` | `security_inventory.roots` (3, built); `remove.files`; `remove: true` on an app | 3, 4 |
-| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4 |
-| `HostView.capabilities` | `remove_app:<id>`, `remove_file` | 4 |
+| `HostView.security_findings` | counts per status, findings with remedy, runtimes, .NET packages | 3, built |
+| `agent.yaml` | `security_inventory.roots` (3, built); `remove.unused_dotnet` (4, built); `remove.files` | 3, 4 |
+| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages |
+| `HostView.capabilities` | `remove_dotnet` (built); `remove_file` | 4 |
 
 ## 9. Threat model
 
@@ -255,6 +298,7 @@ Additions to architecture.md 5:
 | a findings list (stage 1, on the host) | make the inventory read metadata of local files on fixed disks and list their folders | open a share, a device or a pipe; make the agent change, start or connect to anything |
 | taken over the hub (stage 3) | read which host has which finding, and mark findings fixed in the views | make an agent read a path, act on a list or install beyond the policies |
 | an approved client with role `operate` (stage 3) | hand the hub a list, which only changes the views | more than with role `operate` today |
+| an approved client with role `operate` (stage 4, `remove`) | have a .NET package removed that the host's inventory offers and the agent finds unused right before | name a path, a command or a package the host did not report; restart the host |
 | taken over the hub (stage 4, `remove`) | remove what `agent.yaml` allows and the agent's own check finds unused - which may break an application nobody knew of | remove anything else, delete a file, empty the quarantine |
 
 ## 10. Stages
@@ -264,7 +308,7 @@ Additions to architecture.md 5:
 | 1 | inventory and check of a list as a command on the host (ADR-0215, ADR-0216, ADR-0217) | built |
 | 2 | Windows Update names the CVEs of pending updates and the update service (ADR-0219) | not built yet |
 | 3 | inventory to the hub, list from a client, matching at the hub, host view (ADR-0216) | built; showing it in Home Assistant: not built yet |
-| 4 | the verb `remove` with quarantine and the way back (ADR-0218) | not built yet |
+| 4 | the verb `remove`: .NET packages nothing needs (ADR-0228); orphaned files with quarantine and the way back (ADR-0218) | .NET packages: built; files: not built yet |
 
 Stage 2 comes first: it is small and makes the most common findings (.NET patches) precise. Stage 3 needs the hub
 before the agents, as every new message.
@@ -272,7 +316,9 @@ before the agents, as every new message.
 ## 11. Limits
 
 - "No use found" is a candidate: an application that runs rarely, starts another way or loads a library itself is not
-  seen. Two inventories some days apart catch more loaded modules.
+  seen. Two inventories some days apart catch more loaded modules. With a newer patch installed beside it, an unused
+  .NET package is no candidate but certain (5.3).
+- The newest Hosting Bundle is never offered for removal while the IIS module is installed, even where no site uses it.
 - A runtimeconfig does not say 32 or 64 bit; each architecture resolves it among its own releases, and an application
   counts for what it would take in either.
 - A machine-wide `DOTNET_ROLL_FORWARD` is a warning; the resolution does not apply it.

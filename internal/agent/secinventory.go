@@ -26,19 +26,26 @@ func SecurityInventory(cfg policy.Config, version string) func(ctx context.Conte
 	if !ok {
 		return nil
 	}
-	opt := secinv.Options{Node: cfg.Node, AgentVersion: version, Roots: cfg.SecurityInventory.Roots,
-		Scopes: SecurityScopes(cfg)}
-	return func(ctx context.Context) secinv.Inventory {
-		ctx, cancel := context.WithTimeout(ctx, SecurityInventoryTimeout)
-		defer cancel()
-		return secinv.Collect(ctx, sys, opt)
-	}
+	opt := securityOptions(cfg, version)
+	return func(ctx context.Context) secinv.Inventory { return collectSecurity(ctx, sys, opt) }
 }
 
-// SecurityScopes: what agent.yaml lets an install job do, so that a remedy says whether Vördr can fix a finding by a
-// button - the allowed scopes, and the apps that name a winget package.
+func securityOptions(cfg policy.Config, version string) secinv.Options {
+	return secinv.Options{Node: cfg.Node, AgentVersion: version, Roots: cfg.SecurityInventory.Roots,
+		Scopes: SecurityScopes(cfg)}
+}
+
+func collectSecurity(ctx context.Context, sys secinv.System, opt secinv.Options) secinv.Inventory {
+	ctx, cancel := context.WithTimeout(ctx, SecurityInventoryTimeout)
+	defer cancel()
+	return secinv.Collect(ctx, sys, opt)
+}
+
+// SecurityScopes: what agent.yaml lets a job do, so that a remedy says whether Vördr can fix a finding by a button - the
+// allowed scopes, the apps that name a winget package, and whether an unused .NET package may be removed.
 func SecurityScopes(cfg policy.Config) secinv.Scopes {
-	s := secinv.Scopes{Allowed: append([]string{}, cfg.Install.AllowedScopes...), Apps: map[string]string{}}
+	s := secinv.Scopes{Allowed: append([]string{}, cfg.Install.AllowedScopes...), Apps: map[string]string{},
+		RemoveDotnet: cfg.Remove.UnusedDotnet}
 	for _, a := range cfg.Apps {
 		if a.Source == "winget-package" && protocol.ValidAppID(a.ID) {
 			s.Apps[strings.ToLower(a.Package)] = a.ID

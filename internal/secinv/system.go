@@ -28,9 +28,9 @@ type System interface {
 	Products() []InstalledProduct
 	// Services: the Windows services with the command line they start (drivers left out).
 	Services() []Service
-	// Modules: the .NET and OpenSSL modules running processes have loaded, and how many processes would not show
-	// theirs.
-	Modules() (mods []Module, denied int)
+	// Modules: the .NET and OpenSSL modules running processes have loaded, and the programs of the processes that would
+	// not show theirs ("csrss.exe"), one entry per process.
+	Modules() (mods []Module, denied []string)
 	// Elevated: an administrator's elevated token or LocalSystem.
 	Elevated() bool
 	// Winget lists the packages winget knows on this host, without changing anything.
@@ -67,6 +67,9 @@ type InstalledProduct struct {
 	Publisher string `json:"publisher"`
 	Location  string `json:"location"` // InstallLocation, "" when the entry names none
 	Key       string `json:"key"`      // the entry's registry path, HKLM\SOFTWARE\...\Uninstall\<name>
+	// Bundle: the installer Windows keeps for the entry (BundleCachePath), "" for an entry of Windows Installer alone. It
+	// never leaves the host.
+	Bundle string `json:"-"`
 }
 
 // Service is one Windows service.

@@ -765,7 +765,7 @@ const byHAPrefix = "ha:"
 func ByHA(client string) string { return byHAPrefix + client }
 
 // startJob completes job (node, times) and sends it; job carries the verb and its parameters, by who asked for it.
-// An install of a guest that gets a fresh backup first (ADR-0096) starts its run in phase backing_up instead; WaitJob
+// An install or a removal on a guest that gets a fresh backup first (ADR-0096) starts its run in phase backing_up instead; WaitJob
 // sends it once the backup is there.
 func (s *Server) startJob(node string, job protocol.Job, by string) (*SentJob, AdminCode) {
 	if _, code := s.sendable(node, job.Verb); code != AdminOK {
@@ -779,7 +779,7 @@ func (s *Server) startJob(node string, job protocol.Job, by string) (*SentJob, A
 		// The same for the agent's minimum interval since its last run that changed packages (ADR-0110).
 		return nil, AdminRateLimited
 	}
-	if job.Verb == protocol.VerbInstall && s.Backups != nil {
+	if changesPackages(job.Verb) && s.Backups != nil {
 		if group := s.Backups.FreshFor(node); group != "" {
 			return s.awaitBackup(node, job, by, group), AdminOK
 		}

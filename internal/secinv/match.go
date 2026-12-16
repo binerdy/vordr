@@ -62,7 +62,8 @@ func (inv *inventory) check(fd Finding, scopes Scopes, now time.Time) FindingChe
 	}
 	out.Status = status(fd, facts, product)
 	if out.Status == StatusPresent || out.Status == StatusUnknown {
-		out.Remedy = inv.remedy(fd, facts, product, own, out.Status, scopes, now)
+		out.Packages = inv.packagesOf(facts, product)
+		out.Remedy = inv.remedy(fd, facts, product, own, out.Status, scopes, out.Packages, now)
 	}
 	return out
 }
@@ -351,7 +352,7 @@ func status(fd Finding, facts []pathFacts, product *found) string {
 
 // remedy: what fixes a finding that is still there, tried in the order of the shared format.
 func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own *InstalledProduct, st string,
-	scopes Scopes, now time.Time) *Remedy {
+	scopes Scopes, packages []string, now time.Time) *Remedy {
 	if w := inv.wingetFor(product, own); w != nil && w.Available != "" {
 		r := &Remedy{Kind: KindWingetUpgrade, WingetID: w.ID, AvailableVersion: w.Available,
 			Detail: "winget " + w.ID + " " + w.Installed + " -> " + w.Available}
@@ -368,7 +369,7 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 		}
 	}
 	if len(runtimes) > 0 {
-		return dotnetRemedy(runtimes, now)
+		return inv.dotnetRemedy(runtimes, packages, scopes, now)
 	}
 	var belongs []string
 	for _, pf := range facts {
@@ -419,9 +420,53 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 	return r
 }
 
+// packagesOf: the .NET packages a finding is about - those that bring a release one of its paths lies in, and the one
+// the product itself is.
+func (inv *inventory) packagesOf(facts []pathFacts, product *found) []string {
+	var out []string
+	for _, p := range inv.packages {
+		if product != nil && strings.EqualFold(p.Name, product.name) || slices.ContainsFunc(facts, func(pf pathFacts) bool {
+			return pf.fx != nil && slices.Contains(p.Releases, ReleaseName(pf.fx.Name, pf.fx.Version.Text, pf.fx.Arch)) ||
+				pf.owner != nil && strings.EqualFold(p.Name, pf.owner.Name)
+		}) {
+			out = append(out, p.ID)
+		}
+	}
+	return out
+}
+
+// removal: what removing the packages of a runtime nothing uses needs. With several, the first one that can go is
+// named; the others follow with the next inventory.
+func (inv *inventory) removal(r *Remedy, packages []string, scopes Scopes) {
+	if inv.packages == nil {
+		r.Reason, r.Detail = ReasonNoRemoveVerb, r.Detail+"; its agent does not say yet whether it can go"
+		return
+	}
+	if len(packages) == 0 {
+		r.Reason, r.Detail = ReasonNoPackage, r.Detail+"; no .NET package of its own brings it"
+		return
+	}
+	var blocked []string
+	for _, p := range inv.packages {
+		switch {
+		case !slices.Contains(packages, p.ID):
+		case !p.Removable:
+			blocked = union(blocked, p.Blocked)
+		case !scopes.RemoveDotnet:
+			r.Reason, r.Detail = ReasonRemoveNotAllowed, r.Detail+"; "+p.Name+" can be uninstalled"
+			return
+		default:
+			r.Automatable, r.Scope = true, "dotnet:"+p.ID
+			r.Reason, r.Detail = "", r.Detail+"; uninstall "+p.Name
+			return
+		}
+	}
+	r.Reason, r.Detail = ReasonStillNeeded, r.Detail+"; its package stays: "+strings.Join(blocked, ", ")
+}
+
 // dotnetRemedy: a shared runtime is removed when nothing uses it, migrated from when its major version has no
 // support, and otherwise patched.
-func dotnetRemedy(runtimes []*Runtime, now time.Time) *Remedy {
+func (inv *inventory) dotnetRemedy(runtimes []*Runtime, packages []string, scopes Scopes, now time.Time) *Remedy {
 	noUse := true
 	var users []string
 	for _, r := range runtimes {
@@ -430,11 +475,15 @@ func dotnetRemedy(runtimes []*Runtime, now time.Time) *Remedy {
 		users = union(users, r.UnhostedApplications)
 	}
 	if noUse {
-		detail := "no use found; removing is not built (ADR-0218)"
-		if by := runtimes[0].InstalledBy; len(by) > 0 {
-			detail += "; installed by " + strings.Join(by, ", ")
+		r := &Remedy{Kind: KindDotnetRemove, Detail: "no use found"}
+		if v := runtimes[0].SupersededBy; v != "" {
+			r.Detail += ", " + v + " is installed beside it"
 		}
-		return &Remedy{Kind: KindDotnetRemove, Reason: ReasonNoRemoveVerb, Detail: detail}
+		if by := runtimes[0].InstalledBy; len(by) > 0 {
+			r.Detail += "; installed by " + strings.Join(by, ", ")
+		}
+		inv.removal(r, packages, scopes)
+		return r
 	}
 	major := -1
 	if v, ok := parseFx(runtimes[0].Version); ok {
@@ -446,6 +495,7 @@ func dotnetRemedy(runtimes []*Runtime, now time.Time) *Remedy {
 		if slices.ContainsFunc(runtimes, func(r *Runtime) bool { return r.Assessment == AssessOnlyUnhosted }) &&
 			!slices.ContainsFunc(runtimes, func(r *Runtime) bool { return r.Assessment == AssessInUse }) {
 			r.Reason = ReasonOnlyUnhosted
+			r.Detail = "support ended " + ends + "; only applications nothing starts would take it: " + strings.Join(users, "; ")
 		}
 		return r
 	}

@@ -290,7 +290,7 @@ func (s *Server) haCommand(sess *haSession, c wire.Command) wire.CommandResult {
 	if c.Reason != "" {
 		e, _ := s.Reg.Get(c.Node) // Resolve found it
 		switch {
-		case verb != protocol.VerbInstall && verb != protocol.VerbReboot:
+		case !changesPackages(verb) && verb != protocol.VerbReboot:
 			return refused(AdminBadRequest) // check and agent updates have no window
 		case !protocol.ValidReason(c.Reason):
 			return refused(AdminBadReason)
@@ -320,8 +320,8 @@ func (s *Server) haCommand(sess *haSession, c wire.Command) wire.CommandResult {
 		// The agent's minimum interval has not passed (ADR-0110): the host view says when it has.
 		return refused(AdminRateLimited)
 	}
-	if verb == protocol.VerbInstall && s.Backups != nil {
-		// An install changes the host: only with a state to go back to. Asked of PBS now, not from a schedule.
+	if changesPackages(verb) && s.Backups != nil {
+		// It changes the host: only with a state to go back to. Asked of PBS now, not from a schedule.
 		ctx, cancel := context.WithTimeout(context.Background(), backupFetchTimeout)
 		code, b := s.backupGate(ctx, c.Node)
 		cancel()

@@ -163,7 +163,8 @@ func (*windowsSystem) Products() []InstalledProduct {
 			}
 			str := func(v string) string { s, _, _ := e.GetStringValue(v); return strings.TrimSpace(s) }
 			p := InstalledProduct{Name: str("DisplayName"), Version: str("DisplayVersion"), Publisher: str("Publisher"),
-				Location: strings.Trim(str("InstallLocation"), `"`), Key: `HKLM\` + root + `\` + name}
+				Location: strings.Trim(str("InstallLocation"), `"`), Key: `HKLM\` + root + `\` + name,
+				Bundle: strings.Trim(str("BundleCachePath"), `"`)}
 			e.Close()
 			if p.Name != "" {
 				out = append(out, p)
@@ -201,23 +202,24 @@ func (*windowsSystem) Services() []Service {
 }
 
 // Modules lists, per running process, the loaded modules below a dotnet\shared folder and OpenSSL's. A process that
-// will not show its modules counts as denied; one that ended in between does not count.
-func (*windowsSystem) Modules() ([]Module, int) {
+// will not show its modules is named in denied; one that ended in between is not.
+func (*windowsSystem) Modules() ([]Module, []string) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return nil, 0
+		return nil, nil
 	}
 	defer windows.CloseHandle(snap)
 	var out []Module
-	denied := 0
+	var denied []string
 	pe := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
 	for err := windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
 		if pe.ProcessID == 0 || pe.ProcessID == 4 {
 			continue // the idle and the system process have no modules of their own
 		}
-		mods, ok := processModules(pe.ProcessID, windows.UTF16ToString(pe.ExeFile[:]))
+		exe := windows.UTF16ToString(pe.ExeFile[:])
+		mods, ok := processModules(pe.ProcessID, exe)
 		if !ok {
-			denied++
+			denied = append(denied, exe)
 			continue
 		}
 		out = append(out, mods...)

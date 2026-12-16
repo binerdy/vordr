@@ -60,8 +60,8 @@ path to HA. MQTT is gone entirely (section 8).
   The config flow shows the fingerprint and the command and waits until the approval is there.
 - An approved HA client may:
   - read the state of all approved hosts and the list of waiting hosts (name, fingerprint, OS),
-  - request commands from the fixed list (`check`, `install`, `install_security`, `install_app:<id>`, `reboot`,
-    `agent_update`); the hub checks them against verbs and the host's policy as today and only then signs,
+  - request commands from the fixed list (`check`, `install`, `install_security`, `install_app:<id>`,
+    `remove_dotnet:<package>`, `reboot`, `agent_update`); the hub checks them against verbs and the host's policy as today and only then signs,
   - with role `admin`: fetch the signed agent release to install a new host (`agent_download`, 5b),
   - with role `admin`, where `hub.yaml` sets `ha_approves_hosts`: approve a host that waits for approval, with the
     fingerprint the hub holds for it (`approve_host`, 5c).

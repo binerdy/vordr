@@ -27,6 +27,9 @@ const (
 	// job names none.
 	ScopeImage  ScopeKind = "image"
 	ScopeImages ScopeKind = "images"
+	// ScopeDotnet: "dotnet:<package>" names one .NET package to remove, never one to install (VerbRemove, ADR-0228):
+	// its kind, its version and its architecture, "dotnet:aspnetcore-8.0.31-x64" or "dotnet:hosting-8.0.34".
+	ScopeDotnet ScopeKind = "dotnet"
 )
 
 // Scope of an install job. App is the id of an entry in the agent's own app list, never a package name. Location and
@@ -36,7 +39,7 @@ type Scope struct {
 	Kind     ScopeKind
 	App      string
 	Location string
-	Package  string // "" = every package of the location with a candidate
+	Package  string // "" = every package of the location with a candidate; of a dotnet scope the .NET package
 	// Project and Service of an image scope name a Compose service by its labels; nothing else of the job reaches the
 	// engine or a command line.
 	Project string
@@ -56,12 +59,21 @@ var (
 	ComposeServicePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,55}$`)
 )
 
+// dotnetPackagePattern: the packages Microsoft installs .NET with - the ASP.NET Core Runtime, the .NET Runtime and the
+// Desktop Runtime for one architecture, the Hosting Bundle for both. Nothing of it becomes a path or an argument: the
+// agent looks it up among the packages it found itself.
+var dotnetPackagePattern = regexp.MustCompile(
+	`^(?:(?:aspnetcore|runtime|desktop)-[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}-(?:x64|x86)|hosting-[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$`)
+
+// ValidDotnetPackage reports whether id names a .NET package as a dotnet scope does.
+func ValidDotnetPackage(id string) bool { return dotnetPackagePattern.MatchString(id) }
+
 // ValidAppID reports whether id is a well-formed app id (lowercase, digits, "_" and "-", at most 32 characters).
 // Location ids follow the same rules.
 func ValidAppID(id string) bool { return appIDPattern.MatchString(id) }
 
 // ParseScope reads "security", "all", "programs", "app:<id>", "pkg:<location>", "pkg:<location>/<name>",
-// "deps:<location>", "image:<project>/<service>" or "images".
+// "deps:<location>", "image:<project>/<service>", "images" or "dotnet:<package>".
 func ParseScope(s string) (Scope, bool) {
 	switch {
 	case s == string(ScopeSecurity):
@@ -88,6 +100,8 @@ func ParseScope(s string) (Scope, bool) {
 		return Scope{Kind: ScopePkg, Location: loc, Package: name}, true
 	case strings.HasPrefix(s, "deps:") && ValidAppID(strings.TrimPrefix(s, "deps:")):
 		return Scope{Kind: ScopeDeps, Location: strings.TrimPrefix(s, "deps:")}, true
+	case strings.HasPrefix(s, "dotnet:") && ValidDotnetPackage(strings.TrimPrefix(s, "dotnet:")):
+		return Scope{Kind: ScopeDotnet, Package: strings.TrimPrefix(s, "dotnet:")}, true
 	}
 	return Scope{}, false
 }
@@ -105,6 +119,8 @@ func (s Scope) String() string {
 		return "deps:" + s.Location
 	case ScopeImage:
 		return "image:" + s.Project + "/" + s.Service
+	case ScopeDotnet:
+		return "dotnet:" + s.Package
 	}
 	return string(s.Kind)
 }

@@ -56,6 +56,7 @@ func Match(in Inventory, findings []Finding, now time.Time) []FindingCheck {
 		inv.frameworks = append(inv.frameworks, framework{Name: r.Name, Version: v, Path: r.Path, Arch: r.Architecture})
 		inv.runtimes = append(inv.runtimes, r)
 	}
+	inv.packages = in.Dotnet.Packages
 	inv.libraries = slices.Clone(in.OpenSSL)
 	out := make([]FindingCheck, 0, len(findings))
 	for _, f := range findings {

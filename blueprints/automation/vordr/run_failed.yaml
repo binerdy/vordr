@@ -48,6 +48,7 @@ blueprint:
           options:
             - check
             - install
+            - remove
             - reboot
             - agent_update
             - backup
@@ -68,6 +69,8 @@ blueprint:
             - rejected_rate_limited
             - rejected_busy
             - rejected_not_idle
+            - rejected_in_use
+            - rejected_changed
 
 # Runs end independently and a notification is instant; none waits.
 mode: queued

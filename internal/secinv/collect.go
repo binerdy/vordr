@@ -21,13 +21,17 @@ type Options struct {
 	Findings []Finding
 	List     *ListInfo
 	Scopes   Scopes
-	Now      func() time.Time
+	// WithoutWinget leaves winget out (WingetNotAsked): what uses .NET does not depend on it.
+	WithoutWinget bool
+	Now           func() time.Time
 }
 
 // Scopes: what this host's policy lets an install job do, so that a remedy says whether Vördr can carry it out.
 type Scopes struct {
 	Allowed []string          `json:"allowed"` // install.allowed_scopes
 	Apps    map[string]string `json:"apps"`    // winget package id in lower case -> id of the app with source winget-package
+	// RemoveDotnet: a remove job may take away a .NET package nothing needs (remove.unused_dotnet, ADR-0228).
+	RemoveDotnet bool `json:"removeDotnet,omitempty"`
 }
 
 // environment: the folders the inventory starts from.
@@ -58,8 +62,10 @@ type inventory struct {
 	modules    []Module
 	products   []InstalledProduct
 	frameworks []framework
+	sdks       map[string][]string // installedSDKs
 	apps       []appInfo
 	runtimes   []Runtime // in the order of frameworks
+	packages   []DotnetPackage
 	libraries  []Library
 	winget     WingetList
 	warnings   []string
@@ -78,7 +84,7 @@ func Run(ctx context.Context, sys System, opt Options) Report {
 		now = time.Now
 	}
 	started := now()
-	inv := collect(ctx, sys, opt.Roots, opt.Findings)
+	inv := collect(ctx, sys, opt.Roots, opt.Findings, opt.WithoutWinget)
 	in := inv.export(opt, started)
 	rep := Report{Format: Format, Host: in.Host, Scan: in.Scan, FindingsList: opt.List, Dotnet: in.Dotnet,
 		OpenSSL: in.OpenSSL, Winget: in.Winget, Findings: []FindingCheck{}, Warnings: in.Warnings}
@@ -97,7 +103,7 @@ func Collect(ctx context.Context, sys System, opt Options) Inventory {
 		now = time.Now
 	}
 	started := now()
-	inv := collect(ctx, sys, opt.Roots, nil)
+	inv := collect(ctx, sys, opt.Roots, nil, opt.WithoutWinget)
 	in := inv.export(opt, started)
 	in.Scan.Seconds = math.Round(now().Sub(started).Seconds()*10) / 10
 	return in
@@ -110,7 +116,7 @@ func (inv *inventory) export(opt Options, started time.Time) Inventory {
 		Host: Host{Name: inv.sys.Getenv("COMPUTERNAME"), Node: opt.Node, AgentVersion: opt.AgentVersion,
 			Elevated: inv.sys.Elevated(), At: started.UTC().Format(time.RFC3339)},
 		Scan:           inv.scan,
-		Dotnet:         Dotnet{Runtimes: inv.runtimes, Applications: make([]Application, 0, len(inv.apps))},
+		Dotnet:         Dotnet{Runtimes: inv.runtimes, Applications: make([]Application, 0, len(inv.apps)), Packages: inv.packages},
 		OpenSSL:        inv.libraries,
 		Winget:         WingetState{State: inv.winget.State, Packages: len(inv.winget.Packages)},
 		Warnings:       append([]string{}, inv.warnings...),
@@ -146,7 +152,7 @@ func (inv *inventory) warn(code string) {
 	}
 }
 
-func collect(ctx context.Context, sys System, roots []string, findings []Finding) *inventory {
+func collect(ctx context.Context, sys System, roots []string, findings []Finding, withoutWinget bool) *inventory {
 	inv := &inventory{sys: sys, env: readEnvironment(sys), scan: Scan{Method: "known-locations"}}
 	env := inv.env
 	expand := func(s string) string { return expandPercent(s, sys.Getenv) }
@@ -183,11 +189,14 @@ func collect(ctx context.Context, sys System, roots []string, findings []Finding
 			inv.starters = append(inv.starters, s)
 		}
 	}
-	var denied int
+	var denied []string
 	inv.modules, denied = sys.Modules()
-	if denied > 0 {
+	inv.scan.UnreadableProcessNames = []string{}
+	if len(denied) > 0 {
 		inv.warn(WarnModulesUnreadable)
-		inv.scan.UnreadableProcesses = denied
+		inv.scan.UnreadableProcesses = len(denied)
+		slices.Sort(denied)
+		inv.scan.UnreadableProcessNames = slices.Compact(denied)
 	}
 	inv.products = sys.Products()
 
@@ -237,10 +246,15 @@ func collect(ctx context.Context, sys System, roots []string, findings []Finding
 		inv.roots = inv.roots[1:]
 	}
 	inv.frameworks = installedFrameworks(sys, inv.roots)
+	inv.sdks = installedSDKs(sys, inv.roots)
 	inv.readApplications(s.ordered())
 	inv.readRuntimes()
+	inv.readPackages()
 	inv.readLibraries(s.ordered(), findings)
-	inv.winget = sys.Winget(ctx)
+	inv.winget = WingetList{State: WingetNotAsked}
+	if !withoutWinget {
+		inv.winget = sys.Winget(ctx)
+	}
 	if inv.winget.State != WingetOK && inv.winget.State != WingetNotAsked {
 		inv.warn(WarnWingetUnavailable)
 	}
@@ -404,7 +418,7 @@ func (inv *inventory) readRuntimes() {
 	for _, f := range inv.frameworks {
 		r := Runtime{Name: f.Name, Version: f.Version.Text, Architecture: f.Arch, Path: f.Path,
 			InstalledBy: installedBy(f, inv.products), UsedBy: []string{}, UnhostedApplications: []string{},
-			LoadedBy: []string{}}
+			LoadedBy: []string{}, SupersededBy: inv.supersededBy(f)}
 		users := 0
 		for _, a := range inv.apps {
 			if !a.uses[useKey(f)] {

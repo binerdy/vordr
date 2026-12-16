@@ -15,12 +15,15 @@ const (
 	// VerbBackup: the hypervisor's agent backs up one of its guests to the backup server, right before that guest
 	// installs (ADR-0096). It only ever adds a backup; it never prunes, restores or deletes.
 	VerbBackup Verb = "backup"
+	// VerbRemove: uninstalls one .NET package of a Windows host that its agent finds unused (ADR-0228). The scope names
+	// the package in the version the host reported (ScopeDotnet); the agent checks the use again right before.
+	VerbRemove Verb = "remove"
 )
 
 // Valid reports whether v belongs to the closed verb set.
 func (v Verb) Valid() bool {
 	switch v {
-	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup:
+	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup, VerbRemove:
 		return true
 	}
 	return false
@@ -61,9 +64,15 @@ const (
 	// CodeRejectedLastRebootFailed: the last reboot through Vördr did not take (failed_verification), and the host has
 	// not booted another way since (ADR-0153). Someone has to look at it.
 	CodeRejectedLastRebootFailed Code = "rejected_last_reboot_failed"
-	CodePrecheckDiskSpace        Code = "precheck_disk_space"
-	CodePrecheckPackageDBBroken  Code = "precheck_package_db_broken"
-	CodePrecheckRepoUnreachable  Code = "precheck_repo_unreachable"
+	// CodeRejectedInUse: the agent's check right before removing a .NET package found that something needs it, or has a
+	// file of it open (ADR-0228); nothing was removed.
+	CodeRejectedInUse Code = "rejected_in_use"
+	// CodeRejectedChanged: the package to remove is no longer as the host reported it - gone, in another version, or its
+	// use cannot be checked completely any more (ADR-0228); nothing was removed.
+	CodeRejectedChanged         Code = "rejected_changed"
+	CodePrecheckDiskSpace       Code = "precheck_disk_space"
+	CodePrecheckPackageDBBroken Code = "precheck_package_db_broken"
+	CodePrecheckRepoUnreachable Code = "precheck_repo_unreachable"
 	// CodePrecheckHashMismatch: a downloaded installer or package does not match the hash its source states, so nothing
 	// of it was installed (ADR-0151; first winget's 0x8A150011). Usually the publisher replaced the file before the
 	// source caught up (nightly builds); it may also be tampering.
@@ -117,6 +126,9 @@ var codes = []struct {
 	{CodeRejectedNotIdle, false},
 	// A reboot that did not take is no routine matter; it stays a problem until someone looks.
 	{CodeRejectedLastRebootFailed, true},
+	// The check did its work: the package stays, and the host's next inventory says why.
+	{CodeRejectedInUse, false},
+	{CodeRejectedChanged, false},
 	{CodePrecheckDiskSpace, true},
 	{CodePrecheckPackageDBBroken, true},
 	{CodePrecheckRepoUnreachable, true},

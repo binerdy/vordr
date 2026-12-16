@@ -208,6 +208,32 @@ func TestAutoHubIsRefusedOnWindows(t *testing.T) {
 	}
 }
 
+// remove.unused_dotnet (ADR-0228) is off unless agent.yaml says so, only for Windows, and no install scope.
+func TestRemoveUnusedDotnetIsForWindows(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	for system, want := range map[string]int{"linux": 1, "windows": 0} {
+		goos = system
+		cfg, issues := Parse([]byte("remove: {unused_dotnet: true}\n"))
+		if !cfg.Remove.UnusedDotnet || len(issues) != want || want == 1 && issues[0].Field != "remove.unused_dotnet" {
+			t.Errorf("%s: %v, issues = %v", system, cfg.Remove, issues)
+		}
+		if cfg, issues := Parse([]byte("remove: {unused_dotnet: false}\n")); cfg.Remove.UnusedDotnet || len(issues) != 0 {
+			t.Errorf("%s, off: %v, issues = %v", system, cfg.Remove, issues)
+		}
+		if cfg, _ := Parse([]byte("install: {}\n")); cfg.Remove.UnusedDotnet {
+			t.Errorf("%s: on without the key", system)
+		}
+	}
+	for raw, field := range map[string]string{
+		"install: {allowed_scopes: [security, 'dotnet:aspnetcore-8.0.31-x64']}\n": "install.allowed_scopes",
+		"remove: {packages: true}\n": "",
+	} {
+		if _, issues := Parse([]byte(raw)); len(issues) == 0 || field != "" && issues[0].Field != field {
+			t.Errorf("%q: issues = %v, want one on %q", raw, issues, field)
+		}
+	}
+}
+
 // The scope programs is winget's (ADR-0227): valid on Windows, also as the install button's scope and next to the
 // others, and refused where there is no winget. It is never what runs automatically.
 func TestProgramsScopeIsForWindows(t *testing.T) {
