@@ -760,15 +760,24 @@ func installWinGetClient() error {
 	if _, err := os.Stat(filepath.Join(os.Getenv("ProgramFiles"), "WindowsPowerShell", "Modules", "Microsoft.WinGet.Client")); err == nil {
 		return nil
 	}
-	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	script := "$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; " +
+	out, err := windowsPowerShell("$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; " +
 		"Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope AllUsers | Out-Null; " +
-		"Install-Module -Name Microsoft.WinGet.Client -Scope AllUsers -Force -Repository PSGallery"
-	out, err := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+		"Install-Module -Name Microsoft.WinGet.Client -Scope AllUsers -Force -Repository PSGallery").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// windowsPowerShell runs a script in Windows PowerShell with that one's own module folders, as list.ps1 of the winget
+// source does. With install-service started from PowerShell 7 it would inherit 7's module path, find 7's
+// PackageManagement first and not be able to load it.
+func windowsPowerShell(script string) *exec.Cmd {
+	home := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0")
+	cmd := exec.Command(filepath.Join(home, "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Env = append(os.Environ(), "PSModulePath="+filepath.Join(os.Getenv("ProgramFiles"), "WindowsPowerShell", "Modules")+
+		";"+filepath.Join(home, "Modules")) // the last value of a name counts
+	return cmd
 }
 
 func escape(args []string) []string {
