@@ -99,12 +99,20 @@ var brings = map[string][]string{
 	packageHosting:    {BaseFramework, aspNetCoreFramework},
 }
 
-// cachedInstaller: the file name of each kind's installer, %s the version and the architecture.
-var cachedInstaller = map[string]string{
-	packageAspNetCore: "aspnetcore-runtime-%s-win-%s.exe",
-	packageRuntime:    "dotnet-runtime-%s-win-%s.exe",
-	packageDesktop:    "windowsdesktop-runtime-%s-win-%s.exe",
-	packageHosting:    "dotnet-hosting-%s-win.exe",
+// cachedInstallers: the file names under which Windows keeps each kind's installer, with the version and the
+// architecture. It is the name the installer was built with, not the one it is downloaded with: up to .NET 9 the two
+// differ for ASP.NET Core and the Hosting Bundle.
+var cachedInstallers = map[string][]string{
+	packageAspNetCore: {"AspNetCoreSharedFrameworkBundle-{arch}.exe", "aspnetcore-runtime-{version}-win-{arch}.exe"},
+	packageRuntime:    {"dotnet-runtime-{version}-win-{arch}.exe"},
+	packageDesktop:    {"windowsdesktop-runtime-{version}-win-{arch}.exe"},
+	packageHosting:    {"WindowsServerHostingBundle.exe", "dotnet-hosting-{version}-win.exe"},
+}
+
+// cachedInstaller: file is a name Windows keeps the installer of this package under.
+func cachedInstaller(file, kind, version, arch string) bool {
+	names := strings.NewReplacer("{version}", version, "{arch}", arch)
+	return slices.ContainsFunc(cachedInstallers[kind], func(n string) bool { return strings.EqualFold(file, names.Replace(n)) })
 }
 
 // parsePackage: which package an entry of the uninstall list is; arch is "" for the Hosting Bundle, which brings both.
@@ -131,15 +139,13 @@ func packageID(kind, version, arch string) string {
 func ReleaseName(name, version, arch string) string { return name + " " + version + " (" + arch + ")" }
 
 // uninstallerOf: the package's installer where Windows keeps it, <ProgramData>\Package Cache\{GUID}\, under the name
-// Microsoft gives it; "" for anything else. Only administrators can write there, and nothing else is ever started.
+// Microsoft gives it; "" for anything else. Not every name tells the version, so the folder has to be the one of this
+// entry: its {GUID} is the entry's key. Only administrators can write there, and nothing else is ever started.
 func (inv *inventory) uninstallerOf(p InstalledProduct, kind, version, arch string) string {
-	file := fmt.Sprintf(cachedInstaller[kind], version, arch)
-	if arch == "" {
-		file = fmt.Sprintf(cachedInstaller[kind], version)
-	}
 	path, cache := cleanPath(p.Bundle), joinPath(inv.env.programData, "Package Cache")
-	if inv.env.programData == "" || !localPath(path) || !strings.EqualFold(baseOf(path), file) ||
+	if inv.env.programData == "" || !localPath(path) || !cachedInstaller(baseOf(path), kind, version, arch) ||
 		!samePath(dirOf(dirOf(path)), cache) || !guidPattern.MatchString(baseOf(dirOf(path))) ||
+		!strings.EqualFold(baseOf(dirOf(path)), baseOf(p.Key)) ||
 		p.Publisher != "Microsoft Corporation" {
 		return ""
 	}
