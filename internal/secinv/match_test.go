@@ -116,6 +116,11 @@ func TestWingetUpgradeFollowsThePolicy(t *testing.T) {
 		{"the app is listed but not allowed", Scopes{Allowed: []string{"security"},
 			Apps: map[string]string{"google.chrome": "chrome"}}, false, "", ReasonScopeNotAllowed},
 		{"nothing allowed", Scopes{}, false, "", ReasonScopeNotAllowed},
+		{"the policy holds the package", Scopes{Allowed: []string{"all", "app:chrome"}, Held: []string{"google.chrome"},
+			Apps: map[string]string{"google.chrome": "chrome"}}, false, "", ReasonHeld},
+		{"the policy holds the package, programs allowed", Scopes{Allowed: []string{"programs"}, Held: []string{"google.chrome"}},
+			false, "", ReasonHeld},
+		{"the policy holds another package", Scopes{Allowed: []string{"all"}, Held: []string{"example.app"}}, true, "all", ""},
 	}
 	for _, c := range cases {
 		got := check(t, findingsServer(), c.scopes, fd)

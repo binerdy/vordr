@@ -78,6 +78,35 @@ async def test_entity_ids_as_mqtt_had_them(hass: HomeAssistant, fake_hub: FakeHu
     assert hass.states.get("sensor.vordr_hub_connection").state == "approved"
 
 
+async def test_held_packages(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:
+    """ADR-0229: the count of pending updates names the packages the host's agent.yaml holds, with the operator's
+    reasons; the count of security updates does not, and without a held package there is no such attribute. With nothing
+    else to install the update entity is off."""
+    held = {"name": "Example.BackupClient", "from": "2.7.1", "to": "3.2.0", "reason": "its server stays on 2.x"}
+    package = {"name": held["name"], "from": "2.7.1", "to": "3.2.0", "major": True, "held": True}
+    fake_hub.hosts["pc"] = host_view(
+        "pc",
+        pending=1,
+        security=0,
+        installable=0,
+        kept_back=1,
+        kept_back_why="held",
+        held_packages=[held],
+        system={"installed_version": "TestOS 1", "packages": [package]},
+    )
+    fake_hub.hosts["golf"] = host_view("golf")
+    await setup(hass, entry)
+    pending = hass.states.get("sensor.vordr_pc_pending_updates")
+    assert pending.state == "1" and pending.attributes["held_packages"] == [held]
+    assert "held_packages" not in hass.states.get("sensor.vordr_pc_security_updates").attributes
+    assert "held_packages" not in hass.states.get("sensor.vordr_golf_pending_updates").attributes
+    upd = hass.states.get("update.vordr_pc_system")
+    assert upd.state == STATE_OFF
+    assert upd.attributes["release_summary"] == (
+        "Example.BackupClient 2.7.1 → 3.2.0 (new major version, held by agent.yaml)"
+    )
+
+
 async def test_values_and_unknowns(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:
     fake_hub.hosts["golf"] = host_view("golf")
     await setup(hass, entry)

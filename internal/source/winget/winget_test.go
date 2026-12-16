@@ -141,6 +141,85 @@ func TestUnknownVersionIsLeftOut(t *testing.T) {
 	}
 }
 
+// withHeldInstalled is an answer of the list script that finds the held ids installed.
+func withHeldInstalled(list string, ids ...string) string {
+	return strings.TrimSuffix(list, "}") + `,"held_installed":["` + strings.Join(ids, `","`) + `"]}`
+}
+
+// What agent.yaml holds stays pending, kept back with the operator's reason (ADR-0229); winget compares ids without
+// case, so the hold does too.
+func TestCheckKeepsBackWhatIsHeld(t *testing.T) {
+	w, r, _ := newWinget(true, out(withHeldInstalled(listTwo, "OpenJS.NodeJS.LTS")))
+	w.Held = map[string]string{"openjs.nodejs.lts": "the project needs 20"}
+	rep := w.Check(context.Background())
+	if rep.Pending != 2 || rep.KeptBack != 1 || rep.KeptBackWhy != protocol.KeptBackHeld {
+		t.Fatalf("report: %+v", rep)
+	}
+	if p := rep.Packages[1]; !p.KeptBack || p.Hold != "the project needs 20" || !p.Major {
+		t.Fatalf("held package: %+v", p)
+	}
+	if p := rep.Packages[0]; p.KeptBack || p.Hold != "" {
+		t.Fatalf("the other package: %+v", p)
+	}
+	if ids, ok := rep.Facts[FactHoldNotInstalled]; ok {
+		t.Fatalf("an installed package is named as not installed: %q", ids)
+	}
+	if !strings.HasPrefix(r.scripts[0], "$VordrHeld = @('openjs.nodejs.lts')\n") {
+		t.Fatalf("list script: %q", r.scripts[0][:60])
+	}
+
+	// Nothing held: no count, no reason, no fact.
+	w, r, _ = newWinget(true, out(listTwo))
+	rep = w.Check(context.Background())
+	if rep.KeptBack != 0 || rep.KeptBackWhy != protocol.KeptBackNone || rep.Facts[FactHoldNotInstalled] != "" ||
+		!strings.HasPrefix(r.scripts[0], "$VordrHeld = @()\n") {
+		t.Fatalf("nothing held: %+v, script %q", rep, r.scripts[0][:40])
+	}
+}
+
+// A hold that matches no installed package - a mistyped id - holds nothing: the fact names it. One that is installed
+// and up to date is none of those.
+func TestCheckNamesHoldsThatMatchNothing(t *testing.T) {
+	w, _, _ := newWinget(true, out(withHeldInstalled(listTwo, "Example.BackupClient")))
+	w.Held = map[string]string{"example.backupclient": "r", "example.backupcleint": "r", "example.another": "r"}
+	rep := w.Check(context.Background())
+	if got := rep.Facts[FactHoldNotInstalled]; got != "example.another, example.backupcleint" {
+		t.Fatalf("not installed: %q", got)
+	}
+	if rep.KeptBack != 0 || rep.KeptBackWhy != protocol.KeptBackNone || rep.Pending != 2 {
+		t.Fatalf("report: %+v", rep)
+	}
+}
+
+// No scope takes what agent.yaml holds: "all" and "programs" upgrade the rest, and with nothing else pending nothing
+// runs.
+func TestInstallLeavesWhatIsHeld(t *testing.T) {
+	held := map[string]string{"openjs.nodejs.lts": "the project needs 20"}
+	onlyNode := strings.Replace(listTwo, `{"id":"jqlang.jq","name":"jq","installed":"1.7.0","available":"1.7.1","source":"winget"},`, "", 1)
+	for _, scope := range []protocol.Scope{all, programs} {
+		w, _, l := newWinget(true, out(listTwo), out(onlyNode))
+		w.Held = held
+		l.lines = []string{`{"event":"start","id":"jqlang.jq"}`, `{"event":"result","id":"jqlang.jq","status":"Ok"}`, `{"event":"done"}`}
+		res, _, _ := install(w, scope, "")
+		if res.Code != protocol.CodeOK || !slices.Equal(res.Packages, []string{"jqlang.jq"}) {
+			t.Fatalf("%s: %+v", scope, res)
+		}
+		if !strings.HasPrefix(l.script, "$VordrIds = @('jqlang.jq')\n") {
+			t.Fatalf("%s, upgrade script: %q", scope, l.script[:60])
+		}
+	}
+	for name, c := range map[string]struct {
+		scope protocol.Scope
+		pkg   string
+	}{"all": {all, ""}, "programs": {programs, ""}, "the app itself": {protocol.Scope{Kind: protocol.ScopeApp, App: "node"}, "OpenJS.NodeJS.LTS"}} {
+		w, _, l := newWinget(true, out(onlyNode))
+		w.Held = held
+		if res, _, journaled := install(w, c.scope, c.pkg); res.Code != protocol.CodeOK || res.Planned != 0 || journaled || l.script != "" {
+			t.Errorf("%s, only the held one pending: %+v, journaled %v", name, res, journaled)
+		}
+	}
+}
+
 func TestCheckFailed(t *testing.T) {
 	for name, res := range map[string]runner.Result{
 		"cannot run": {Err: errors.New("not found")},

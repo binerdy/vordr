@@ -344,8 +344,8 @@ func (r *Registry) SetReportAt(node string, rep wire.Report, received time.Time)
 			e.HeldRelease = nil // a newer release, another branch, or installed: it counts from now (ADR-0208)
 		}
 		switch {
-		case e.HeldRelease != nil && pending == 1:
-			e.PendingSince = nil // only the held release is pending (ADR-0208)
+		case undecided(rep, pending, e.HeldRelease) == 0:
+			e.PendingSince = nil // all that is pending is held, by the operator's decision (ADR-0208, ADR-0229)
 		case e.PendingSince == nil:
 			at := seen
 			e.PendingSince = &at
@@ -377,6 +377,21 @@ func pendingCount(rep wire.Report) (int, bool) {
 		n += s.Pending
 	}
 	return n, len(rep.Sources) > 0
+}
+
+// undecided: how many of the pending updates of a complete report nobody decided to leave - not the packages the host's
+// agent.yaml holds (ADR-0229), nor the release the operator holds at the hub (held, ADR-0208). Only these count as
+// pending too long.
+func undecided(rep wire.Report, pending int, held *HeldRelease) int {
+	for _, s := range rep.Sources {
+		if s.KeptBackWhy == protocol.KeptBackHeld {
+			pending -= s.KeptBack
+		}
+	}
+	if held != nil {
+		pending--
+	}
+	return max(pending, 0)
 }
 
 // reportedSystem: the system as the first checked source of rep that names it gives it - facts os and os_version, each

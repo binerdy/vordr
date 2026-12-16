@@ -147,8 +147,20 @@ hub. For this, `install-service` puts `rollback.cmd` next to the binary and sets
 10 s and 1 min, on the third failure `rollback.cmd`. That puts the old binary back only while a self-update is open,
 and starts the service again. A manual installation removes a leftover update marker, like `install-agent.sh`.
 
-The agent skips pinned packages (`winget pin add --id <id> --blocking`). This way a program stays, for example, on
-the version that another tool manages.
+A program that must stay on its version, for example a backup client whose server is no longer updated, goes into
+`install.hold` in `agent.yaml`, with the reason ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)):
+
+```yaml
+install:
+  hold:
+    - {source: winget-package, package: Example.BackupClient, reason: "its server stays on 2.x"}
+```
+
+Then `check-config`, and restart the service `vordr-agent`. No install takes the package any more; it stays visible in
+Home Assistant with the reason. `vordr-agent check` names an entry that matches no installed package in the fact
+`winget_hold_not_installed`. `winget pin add` in your own shell does not do this: winget keeps pins per account, and the
+service runs under LocalSystem. Such a pin still makes sense for your own `winget upgrade`, which does not know
+`agent.yaml`.
 
 Windows Update (ADR-0086): the agent also reports the software updates from Windows Update, without drivers, feature
 updates, definition updates (Defender fetches those itself) and optional updates; security updates count as on Linux.

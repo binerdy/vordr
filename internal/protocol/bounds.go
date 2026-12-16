@@ -16,6 +16,13 @@ const (
 	MaxWindowDays    = 64  // entries in the days of a window; seven different ones are all there are
 )
 
+// Bounds of install.hold (ADR-0229): check-config refuses more, and the hub takes no longer reason and passes on no more
+// held packages.
+const (
+	MaxHolds         = 64  // entries of install.hold
+	MaxHoldReasonLen = 255 // bytes of an entry's reason
+)
+
 // MaxInventoryLocations bounds the locations of one inventory: the agent reports no more, and the hub keeps no more of
 // one (ADR-0195). agent.yaml names up to 50 patterns, each of which may match many project folders.
 const MaxInventoryLocations = 1024

@@ -31,6 +31,20 @@ func keptBackWhy(sources []source.Report) protocol.KeptBackReason {
 	return why
 }
 
+// heldPackages: the pending packages the host's agent.yaml holds (ADR-0229), each with the operator's reason, in report
+// order; at most as many as agent.yaml may hold.
+func heldPackages(rep wire.Report) []wire.HeldPackageView {
+	var out []wire.HeldPackageView
+	for _, s := range rep.Sources {
+		for _, p := range s.Packages {
+			if p.Hold != "" && len(out) < protocol.MaxHolds {
+				out = append(out, wire.HeldPackageView{Name: p.Name, From: p.From, To: p.To, Reason: p.Hold})
+			}
+		}
+	}
+	return out
+}
+
 // waitingOf: the vulnerable packages whose fix waits for someone else (ADR-0129); 0 when the view has no count.
 func waitingOf(pv *wire.PackagesView) int {
 	if pv.Waiting == nil {
@@ -85,6 +99,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 			if keptBack > 0 {
 				v.KeptBack, v.KeptBackWhy = &keptBack, keptBackWhy(rep.Sources)
 			}
+			v.HeldPackages = heldPackages(*rep)
 			if offers := otherBranchOffers(*rep); len(offers) == 1 {
 				v.OtherBranch = offers[0].To // what a hold names (ADR-0208)
 			}
@@ -218,7 +233,7 @@ func systemView(e Entry, pending *int, rep *wire.Report) *wire.SystemView {
 				return sv
 			}
 			sv.Packages = append(sv.Packages, wire.PackageView{Name: p.Name, From: p.From, To: p.To, Security: p.Security,
-				Major: p.Major})
+				Major: p.Major, Held: p.Hold != ""})
 		}
 	}
 	return sv

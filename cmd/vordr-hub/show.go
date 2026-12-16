@@ -98,6 +98,9 @@ func printShow(w io.Writer, n hub.NodeView, loc *time.Location) {
 	if len(v.Queued) > 0 {
 		line("queued", strings.Join(v.Queued, ", "))
 	}
+	for _, p := range v.HeldPackages { // ADR-0229
+		line("held", fmt.Sprintf("%s %s -> %s: %s", p.Name, p.From, p.To, p.Reason))
+	}
 	if v.NextInstall != nil {
 		line("next install", "not before "+at(*v.NextInstall)+" (minimum interval)")
 	}

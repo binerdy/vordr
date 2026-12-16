@@ -443,7 +443,9 @@ Since H5, the hub sends only codes and numbers, and the integration writes every
     appliance offers only in another branch (switch the device's update branch, or ignore the repair while it stays on
     its branch), `stale_install_mode` for apt's install mode `upgrade` (set `install.mode: full-upgrade`, or install by
     hand); without a reason, or with one the integration does not know, `stale_kept_back`, which names both
-    ([ADR-0204](../docs/adr/0204-the-firewall-reports-what-its-own-updater-offers.md));
+    ([ADR-0204](../docs/adr/0204-the-firewall-reports-what-its-own-updater-offers.md)); packages the host's
+    `agent.yaml` holds (`kept_back_why: held`) need no text, because the hub never counts them for `stale`
+    ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md));
   - the repair follows a changed key even while the problem stays the same; `vordr_problem` does not fire for it.
 - **Events** carry `message` in every supplied language, so that an automation chooses the language of its recipient,
   independent of the system language.

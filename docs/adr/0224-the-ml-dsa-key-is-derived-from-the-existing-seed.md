@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
-decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography; chose to derive the ML-DSA key from the existing seed); proposed by Claude
+decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography; chose to derive the ML-DSA key from the existing seed; accepted with the merge); proposed by Claude
 ---
 
 # The ML-DSA key is derived from the existing seed

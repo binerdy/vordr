@@ -82,6 +82,9 @@ was checked and has nothing to update, e.g. as a template condition
   problem ends while it stays visible as pending. A newer release brings the hint back; `vordr-hub unhold <node>` on
   the hub ends the hold
   ([ADR-0208](../docs/adr/0208-a-release-in-another-branch-can-be-held-from-home-assistant.md)).
+- Packages a Windows host holds in its `agent.yaml` (`install.hold`) stay in the count of pending updates, which names
+  them with the reason in its attribute `held_packages`; no button takes them, and they raise no problem
+  ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
 - Vulnerable packages that a refresh of a location's dependencies can raise to a fixed version make their repair hint
   fixable: "Fix" starts that refresh, as the service `vordr.refresh_dependencies` would, for the location the dialog
   names. Findings in another location bring the hint back for that location; findings that need another way stay in a

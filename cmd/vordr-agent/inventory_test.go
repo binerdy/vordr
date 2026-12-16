@@ -24,8 +24,19 @@ func TestInventoryScopes(t *testing.T) {
 		Apps: []policy.App{{ID: "chrome", Name: "Chrome", Source: "winget-package", Package: "Google.Chrome"},
 			{ID: "gitlab", Name: "GitLab", Source: "apt-package", Package: "gitlab-ce"}}}
 	s := agent.SecurityScopes(cfg)
-	if s.Apps["google.chrome"] != "chrome" || len(s.Apps) != 1 || len(s.Allowed) != 2 {
+	if s.Apps["google.chrome"] != "chrome" || len(s.Apps) != 1 || len(s.Allowed) != 2 || len(s.Held) != 0 {
 		t.Errorf("%+v", s)
+	}
+	cfg.Install.Hold = []policy.Hold{{Source: "winget-package", Package: "Example.BackupClient", Reason: "r"}}
+	if s := agent.SecurityScopes(cfg); len(s.Held) != 1 || s.Held[0] != "example.backupclient" { // ADR-0229
+		t.Errorf("held: %+v", s)
+	}
+	if s.RemoveDotnet {
+		t.Errorf("removing .NET is allowed without remove.unused_dotnet: %+v", s)
+	}
+	cfg.Remove.UnusedDotnet = true
+	if s := agent.SecurityScopes(cfg); !s.RemoveDotnet || len(s.Held) != 1 { // ADR-0228
+		t.Errorf("remove: %+v", s)
 	}
 }
 

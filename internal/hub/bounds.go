@@ -191,12 +191,15 @@ func boundReport(r *wire.Report) *outOfBounds {
 	return o
 }
 
-// pendingBound: one pending package - names and versions as text, its origins.
+// pendingBound: one pending package - names and versions as text, the reason it is held for, its origins.
 func pendingBound(p source.Package) string {
 	for _, s := range []string{p.Name, p.From, p.To} {
 		if why := nameText(s); why != "" {
 			return why
 		}
+	}
+	if why := textBound(p.Hold, protocol.MaxHoldReasonLen); why != "" {
+		return why
 	}
 	return listBound(p.Origins, maxOrigins, nameText)
 }

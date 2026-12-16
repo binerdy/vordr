@@ -247,6 +247,9 @@ func checkConfig(path string) int {
 		auto += " (scope " + cfg.Install.AutoScope + ")"
 	}
 	fmt.Printf("       install: scopes %s, default %q, auto %s, mode %s\n", scopes, cfg.Install.DefaultScope, auto, mode)
+	for _, h := range cfg.Install.Hold {
+		fmt.Printf("       held: %s (%s)\n", h.Package, h.Reason)
+	}
 	backup := ""
 	if cfg.AgentUpdate.BackupPublicKey != "" {
 		backup = " (with backup key)"
@@ -402,7 +405,7 @@ func check(path string, refresh bool) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	host := facts.Collect(ctx, runner.Exec{})
-	checker := agent.System(host, refresh, cfg.Install.Mode)
+	checker := agent.System(host, refresh, cfg.Install)
 	if cfg.Target != nil {
 		var res target.Result
 		if checker, _, host, res = targetSetup(ctx, cfg, log.New(os.Stderr, "", 0)); !res.OK() {
@@ -622,8 +625,8 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 		return 0
 	}
 	host := facts.Collect(ctx, runner.Exec{})
-	client := agent.NewClient(cfg, id, version, host, agent.System(host, true, cfg.Install.Mode), logger)
-	client.Installer = agent.SystemInstaller(host)
+	client := agent.NewClient(cfg, id, version, host, agent.System(host, true, cfg.Install), logger)
+	client.Installer = agent.SystemInstaller(host, cfg.Install)
 	client.Health = agent.NewHealth(cfg.Health)
 	client.Rebooter = agent.NewRebooter(cfg, client.Installer)
 	client.Containers = agent.NewContainers()

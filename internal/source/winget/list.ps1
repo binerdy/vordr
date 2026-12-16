@@ -1,5 +1,7 @@
 # Vördr winget source: the packages winget would upgrade, as one JSON object on stdout (internal/source/winget).
-# Pinned packages do not count (Get-WinGetPackage leaves them out of IsUpdateAvailable, as "winget upgrade" does).
+# What a pin of this account holds does not count (Get-WinGetPackage leaves it out of IsUpdateAvailable, as "winget
+# upgrade" does); the agent's own way to hold a package is install.hold (ADR-0229). $VordrHeld: the ids agent.yaml
+# holds (set by the agent before this script); held_installed says which of them are installed.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -20,15 +22,16 @@ if (-not $mod) {
 try {
     Import-Module $mod.Path
     $version = "$(Get-WinGetVersion)"
-    $pending = @(Get-WinGetPackage | Where-Object { $_.IsUpdateAvailable })
+    $installed = @(Get-WinGetPackage)
 } catch {
     # Whatever stops winget here (no App Installer, COM server, catalog): reported as failed; the text is for humans.
     Out-Vordr @{ status = 'failed'; error_type = $_.Exception.GetType().FullName; detail = "$_" }
     exit 0
 }
-$packages = @($pending | ForEach-Object {
+$heldInstalled = @($installed | Where-Object { $VordrHeld -contains $_.Id } | ForEach-Object { $_.Id })
+$packages = @($installed | Where-Object { $_.IsUpdateAvailable } | ForEach-Object {
         @{ id = $_.Id; name = $_.Name; installed = "$($_.InstalledVersion)"; available = "$($_.AvailableVersions[0])"
             source = "$($_.Source)" }
     })
 Out-Vordr @{ status = 'ok'; winget_version = $version; client_version = "$($mod.Version)"; user = [Environment]::UserName
-    packages = $packages }
+    packages = $packages; held_installed = $heldInstalled }

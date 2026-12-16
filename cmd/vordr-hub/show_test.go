@@ -1,10 +1,31 @@
 package main
 
 import (
+	"bytes"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/psewar/vordr/internal/hub"
+	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/wire"
 )
+
+// vordr-hub show names the packages the host's agent.yaml holds, each with the operator's reason (ADR-0229).
+func TestShowNamesHeldPackages(t *testing.T) {
+	var out bytes.Buffer
+	pending, security, installable, kept := 1, 0, 0, 1
+	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	printShow(&out, hub.NodeView{Node: "pc", State: wire.StateApproved, ReportAt: &at, Pending: &pending, Security: &security,
+		View: &wire.HostView{Pending: &pending, Security: &security, Installable: &installable, KeptBack: &kept,
+			KeptBackWhy: protocol.KeptBackHeld, HeldPackages: []wire.HeldPackageView{{Name: "Example.BackupClient",
+				From: "2.7.1", To: "3.2.0", Reason: "its server stays on 2.x"}}}}, time.UTC)
+	for _, want := range []string{"1 kept back (held)", "Example.BackupClient 2.7.1 -> 3.2.0: its server stays on 2.x"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is missing in:\n%s", want, out.String())
+		}
+	}
+}
 
 // vordr-hub show names the reboot window with the zone it is meant in, also on a host without an install window
 // (ADR-0187), and whether a reason opens it.

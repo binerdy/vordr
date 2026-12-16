@@ -255,11 +255,12 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0219](0219-windows-update-names-the-cves-of-each-pending-update.md) | Windows Update names the CVEs of each pending update, and the agent says which update service the host uses | proposed | 2026-12-01 |
 | [0220](0220-a-failed-check-of-an-appliance-is-repeated-before-it-is-reported.md) | A failed check of an appliance is repeated before it is reported | accepted | 2026-12-03 |
 | [0221](0221-the-button-of-a-repair-names-what-it-does.md) | The button of a repair names what it does | accepted | 2026-12-04 |
-| [0222](0222-people-are-never-named-and-commit-identities-are-checked.md) | People are never named, and the identities of commits are checked | proposed | 2026-12-09 |
-| [0223](0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md) | Signatures are hybrid: Ed25519 and ML-DSA-65 | proposed | 2026-12-15 |
-| [0224](0224-the-ml-dsa-key-is-derived-from-the-existing-seed.md) | The ML-DSA key is derived from the existing seed | proposed | 2026-12-15 |
-| [0225](0225-the-move-to-hybrid-keys-learns-once-then-requires.md) | The move to hybrid keys learns each key once, then requires it | proposed | 2026-12-15 |
-| [0226](0226-the-tls-key-exchange-is-post-quantum-and-reported.md) | The TLS key exchange is post-quantum by default and reported as a fact | proposed | 2026-12-15 |
+| [0222](0222-people-are-never-named-and-commit-identities-are-checked.md) | People are never named, and the identities of commits are checked | accepted | 2026-12-09 |
+| [0223](0223-signatures-are-hybrid-ed25519-and-ml-dsa-65.md) | Signatures are hybrid: Ed25519 and ML-DSA-65 | accepted | 2026-12-15 |
+| [0224](0224-the-ml-dsa-key-is-derived-from-the-existing-seed.md) | The ML-DSA key is derived from the existing seed | accepted | 2026-12-15 |
+| [0225](0225-the-move-to-hybrid-keys-learns-once-then-requires.md) | The move to hybrid keys learns each key once, then requires it | accepted | 2026-12-15 |
+| [0226](0226-the-tls-key-exchange-is-post-quantum-and-reported.md) | The TLS key exchange is post-quantum by default and reported as a fact | accepted | 2026-12-15 |
 | [0227](0227-the-scope-programs-installs-what-winget-manages.md) | The scope `programs` installs what winget manages and never Windows Update | proposed | 2026-12-16 |
 | [0228](0228-unused-dotnet-packages-are-removed-by-their-own-installer.md) | An unused .NET package is removed by its own installer, with a verb `remove` that `agent.yaml` allows with one switch | proposed | 2026-12-16 |
+| [0229](0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md) | A winget package is held in agent.yaml and shown as held | proposed | 2026-12-16 |
 <!-- adr-index:end -->

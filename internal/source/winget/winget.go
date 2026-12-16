@@ -12,8 +12,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -41,6 +43,10 @@ const (
 	// and PowerShell 7 is not installed for all users
 	ClientNeedsPowerShell7 = "needs_powershell_7"
 
+	// FactHoldNotInstalled names the ids of install.hold that match no installed package winget knows: a mistyped id, or
+	// a package that is gone. Such an entry holds nothing.
+	FactHoldNotInstalled = "winget_hold_not_installed"
+
 	ContextElevated = "elevated" // fact install_context: installers may change the machine
 	ContextUser     = "user"     // not elevated: only packages agent.yaml names one by one (no UAC prompt to answer)
 )
@@ -63,6 +69,9 @@ type Winget struct {
 	FreeBytes  func() (uint64, bool) // free space on the system drive; false: unknown
 	Busy       func() bool           // Windows Installer is in another installation
 	Pending    func() source.Reboot  // what Windows says about a reboot
+	// Held: the packages agent.yaml holds (install.hold, ADR-0229), by id in lower case, each with the reason. A check
+	// reports them as kept back, an install never names them.
+	Held map[string]string
 }
 
 // New returns the source for this host; on other systems it finds no PowerShell and is absent.
@@ -97,12 +106,14 @@ type listed struct {
 		Available string `json:"available"`
 		Source    string `json:"source"`
 	} `json:"packages"`
+	// HeldInstalled: of the held ids the script was given, the ones winget finds installed, with an update or without.
+	HeldInstalled []string `json:"held_installed"`
 }
 
 // list asks winget for the packages it would upgrade. code is empty when the answer is usable.
 func (w *Winget) list(ctx context.Context) (listed, runner.Result, protocol.Code) {
 	var l listed
-	res := w.Run.Run(ctx, nil, w.PowerShell, w.args(listScript)...)
+	res := w.Run.Run(ctx, nil, w.PowerShell, w.args(withHeld(slices.Sorted(maps.Keys(w.Held))))...)
 	switch {
 	case !res.Ran() || res.ExitCode != 0:
 		return l, res, protocol.CodeFailedPackageManager
@@ -150,7 +161,17 @@ func (w *Winget) Check(ctx context.Context) source.Report {
 		if p.Source != "" {
 			pkg.Origins = []string{p.Source}
 		}
+		if why, held := w.held(p.ID); held {
+			pkg.KeptBack, pkg.Hold = true, why
+			rep.KeptBack++
+		}
 		rep.Packages = append(rep.Packages, pkg)
+	}
+	if rep.KeptBack > 0 {
+		rep.KeptBackWhy = protocol.KeptBackHeld // winget holds nothing back itself (ADR-0207)
+	}
+	if ids := w.heldNotInstalled(l.HeldInstalled); len(ids) > 0 {
+		rep.Facts[FactHoldNotInstalled] = strings.Join(ids, ", ")
 	}
 	if len(unknown) > 0 {
 		rep.Facts["winget_unknown_version"] = strings.Join(unknown, ", ")
@@ -161,6 +182,23 @@ func (w *Winget) Check(ctx context.Context) source.Report {
 		rep.State = protocol.SourceUpdatesAvailable
 	}
 	return rep
+}
+
+// held: the reason agent.yaml holds the package for; false when it does not. winget compares ids without case.
+func (w *Winget) held(id string) (string, bool) {
+	why, ok := w.Held[strings.ToLower(id)]
+	return why, ok
+}
+
+// heldNotInstalled: the held ids that are not among the installed ones, sorted.
+func (w *Winget) heldNotInstalled(installed []string) []string {
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(w.Held)) {
+		if !slices.ContainsFunc(installed, func(have string) bool { return strings.EqualFold(have, id) }) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // Reboot: what Windows itself records about a pending reboot (pendingReboot).
@@ -206,13 +244,19 @@ func ScriptArgs(script string) []string {
 		base64.StdEncoding.EncodeToString(raw)}
 }
 
-// withIDs puts the package ids in front of the upgrade script. Every id matches IDPattern, which allows no quote.
-func withIDs(ids []string) string {
+// withIDs puts the package ids in front of the upgrade script.
+func withIDs(ids []string) string { return "$VordrIds = " + psList(ids) + "\n" + upgradeScript }
+
+// withHeld puts the ids agent.yaml holds in front of the list script, which says which of them are installed.
+func withHeld(ids []string) string { return "$VordrHeld = " + psList(ids) + "\n" + listScript }
+
+// psList: ids as a PowerShell array. Every id matches IDPattern, which allows no quote.
+func psList(ids []string) string {
 	quoted := make([]string, len(ids))
 	for i, id := range ids {
 		quoted[i] = "'" + strings.ReplaceAll(id, "'", "''") + "'"
 	}
-	return "$VordrIds = @(" + strings.Join(quoted, ", ") + ")\n" + upgradeScript
+	return "@(" + strings.Join(quoted, ", ") + ")"
 }
 
 func lastLine(out []byte) string {

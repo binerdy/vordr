@@ -43,8 +43,8 @@ func TestWingetLive(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	host := facts.Collect(ctx, runner.Exec{})
-	agent := NewClient(cfg, id, "live", host, System(host, true, cfg.Install.Mode), quiet)
-	agent.Installer = SystemInstaller(host)
+	agent := NewClient(cfg, id, "live", host, System(host, true, cfg.Install), quiet)
+	agent.Installer = SystemInstaller(host, cfg.Install)
 	if agent.Installer == nil {
 		t.Fatal("no installer on this Windows host")
 	}

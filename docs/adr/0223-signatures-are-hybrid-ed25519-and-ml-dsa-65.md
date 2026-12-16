@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
-decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography; chose the hybrid of Ed25519 and ML-DSA-65 over the alternatives below); proposed by Claude
+decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography; chose the hybrid of Ed25519 and ML-DSA-65 over the alternatives below; accepted with the merge); proposed by Claude
 ---
 
 # Signatures are hybrid: Ed25519 and ML-DSA-65

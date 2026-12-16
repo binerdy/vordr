@@ -281,7 +281,73 @@ type Install struct {
 	// stay pending) or full-upgrade (installs them too; a run that would remove packages is still refused). Empty:
 	// full-upgrade (ADR-0076).
 	Mode string `yaml:"mode"`
+	// Hold: packages no install takes, whoever asks (ADR-0229); they stay pending, kept back.
+	Hold []Hold `yaml:"hold"`
 }
+
+// Hold is one package agent.yaml holds. Only winget needs it here: a package of apt is held on the host itself
+// (apt-mark hold), which every run of apt respects.
+type Hold struct {
+	Source  string `yaml:"source"`  // winget-package
+	Package string `yaml:"package"` // winget package id ("jqlang.jq")
+	Reason  string `yaml:"reason"`  // why, for whoever sees the package waiting; Home Assistant shows it
+}
+
+// HeldWinget: the winget packages install.hold names, by their id in lower case (winget compares ids without case),
+// each with its reason.
+func (in Install) HeldWinget() map[string]string {
+	out := map[string]string{}
+	for _, h := range in.Hold {
+		if h.Source == sourceWinget {
+			out[strings.ToLower(h.Package)] = h.Reason
+		}
+	}
+	return out
+}
+
+// checkHold checks install.hold. An entry that would hold nothing is refused: the operator relies on it, and a package
+// that moves in spite of it is the damage it is there to prevent.
+func (in Install) checkHold() []Issue {
+	var out []Issue
+	add := func(field, format string, a ...any) { out = append(out, Issue{field, fmt.Sprintf(format, a...)}) }
+	if len(in.Hold) > protocol.MaxHolds {
+		add("install.hold", "at most %d packages", protocol.MaxHolds)
+	}
+	seen := map[string]bool{}
+	for i, h := range in.Hold {
+		f := fmt.Sprintf("install.hold[%d]", i)
+		id := strings.ToLower(h.Package)
+		switch {
+		case h.Source == sourceApt:
+			add(f+".source", "%q: hold a package of apt on the host itself (apt-mark hold %s), every run of apt "+
+				"respects that", h.Source, h.Package)
+		case h.Source != sourceWinget:
+			add(f+".source", "%q is unknown (known: %s)", h.Source, sourceWinget)
+		case goos != "windows":
+			add(f+".source", "%q: winget runs only on Windows, on this host the entry would hold nothing", h.Source)
+		case !winget.IDPattern.MatchString(h.Package):
+			add(f+".package", "%q is not a valid winget package id", h.Package)
+		case seen[id]:
+			add(f+".package", "%q appears twice", h.Package)
+		}
+		seen[id] = true
+		switch {
+		case strings.TrimSpace(h.Reason) == "":
+			add(f+".reason", "missing - say why the package stays, Home Assistant shows it with the update")
+		case len(h.Reason) > protocol.MaxHoldReasonLen:
+			add(f+".reason", "longer than %d bytes", protocol.MaxHoldReasonLen)
+		case !protocol.PlainText(h.Reason):
+			add(f+".reason", "%q has a control character (a tab, a line break)", h.Reason)
+		}
+	}
+	return out
+}
+
+// The values of source in apps and install.hold.
+const (
+	sourceApt    = "apt-package"
+	sourceWinget = "winget-package"
+)
 
 const (
 	ModeUpgrade     = "upgrade"
@@ -524,13 +590,16 @@ func (c *Config) Validate() []Issue {
 			add(f+".name", "%q has a control character (a tab, a line break)", a.Name)
 		}
 		switch a.Source {
-		case "apt-package":
+		case sourceApt:
 			if !packagePattern.MatchString(a.Package) {
 				add(f+".package", "%q is not a valid package name", a.Package)
 			}
-		case "winget-package":
+		case sourceWinget:
 			if !winget.IDPattern.MatchString(a.Package) {
 				add(f+".package", "%q is not a valid winget package id", a.Package)
+			} else if _, held := c.Install.HeldWinget()[strings.ToLower(a.Package)]; held {
+				add(f+".package", "%q is held by install.hold: an install of this app would never change anything; "+
+					"take one of the two out", a.Package)
 			}
 		default:
 			add(f+".source", "%q is unknown (known: apt-package, winget-package)", a.Source)
@@ -619,6 +688,7 @@ func (c *Config) Validate() []Issue {
 	case !slices.Contains(in.AllowedScopes, in.AutoScope):
 		add("install.auto_scope", "%q is not in install.allowed_scopes", in.AutoScope)
 	}
+	out = append(out, in.checkHold()...)
 	if in.Window != nil {
 		out = append(out, in.Window.check("install.window")...)
 	}

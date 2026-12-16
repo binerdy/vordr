@@ -217,4 +217,6 @@ const (
 	// KeptBackOtherBranch: the device offers them only in another branch of its updates, which the operator switches
 	// in the device's own settings (ADR-0204).
 	KeptBackOtherBranch KeptBackReason = "other_branch"
+	// KeptBackHeld: agent.yaml holds them (install.hold, ADR-0229): no install takes them, whoever asks.
+	KeptBackHeld KeptBackReason = "held"
 )

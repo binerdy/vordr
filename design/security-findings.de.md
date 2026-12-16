@@ -142,7 +142,9 @@ dazu, sich als Maschinenkonto zu verbinden. Gründe: ADR-0216.
 
 Das Produkt (oder das Produkt, das die Komponente mitbringt) ist ein winget-Paket mit neuerer Version. Der Scope ist
 `app:<id>`, wenn `agent.yaml` dieses Paket als App führt und erlaubt, sonst `programs`, sonst `all`; keins erlaubt ist
-`scope_not_allowed`. Voraussetzungen wie bei jedem winget-Lauf (architecture.de.md 11.1): das Modul, PowerShell 7
+`scope_not_allowed`, und ein Paket, das `agent.yaml` hält (`install.hold`), ist `held`
+([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
+Voraussetzungen wie bei jedem winget-Lauf (architecture.de.md 11.1): das Modul, PowerShell 7
 unter LocalSystem. Gebaut.
 
 ### 5.2 `dotnet-update`

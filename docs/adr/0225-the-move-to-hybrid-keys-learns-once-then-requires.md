@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
-decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography in one step, without edits to existing configurations); proposed by Claude
+decision-makers: maintainer (2026-12-15, asked to move Vördr to post-quantum cryptography in one step, without edits to existing configurations; accepted with the merge); proposed by Claude
 ---
 
 # The move to hybrid keys learns each key once, then requires it

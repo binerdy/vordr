@@ -499,7 +499,8 @@ a run installing them, whatever the reason. That also catches cases for which th
 ([ADR-0014](../docs/adr/0014-stale-after-seven-days.md)). A release the device offers only in another branch, which the
 operator holds from Home Assistant, does not count while it is all that is pending; the hub ends the hold once the
 host no longer offers exactly that release, and `vordr-hub unhold <node>` ends it by hand
-([ADR-0208](../docs/adr/0208-a-release-in-another-branch-can-be-held-from-home-assistant.md)).
+([ADR-0208](../docs/adr/0208-a-release-in-another-branch-can-be-held-from-home-assistant.md)). Packages the host's
+`agent.yaml` holds (`install.hold`, 11.1) never count ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
 
 ### 7.6 Self-update of the agent
 
@@ -548,7 +549,7 @@ Name "Vördr <node>", identifier `("vordr", "host:<node>")`, manufacturer "Vörd
 | `update.vordr_<id>_containers` | update | Container images | outdated and vulnerable images, rebuilds by button; on only while the button would take something (11.5) | `packages.containers` on the host |
 | `update.vordr_<id>_packages_<location>` | update | Packages <location> | pip/npm packages of a location; Install = all candidates, service `vordr.update_package` = one, `vordr.refresh_dependencies` = dependencies with a finding (11.4) | the location is in `packages.update` and the hub has OSV data |
 | `sensor.vordr_<id>_last_run` | sensor (enum) | Last run | phase or result code (7.3) of the last job; attributes `job_id`, `verb`, `scope`, `started`, `finished`, `reason`, `log_excerpt` | always |
-| `sensor.vordr_<id>_pending_updates` | sensor | Pending updates | count; unknown if the check failed | the last report names a package source |
+| `sensor.vordr_<id>_pending_updates` | sensor | Pending updates | count; unknown if the check failed; attributes `held_release` (7.5) and `held_packages` (11.1) name what is held | the last report names a package source |
 | `sensor.vordr_<id>_security_updates` | sensor | Security updates | count | as above |
 | `sensor.vordr_<id>_last_report` | sensor (timestamp) | Last report | time of the last `report` | always |
 | `binary_sensor.vordr_<id>_reboot_required` | binary_sensor | Reboot required | on/off; **unknown** if no signal answered (`checked` empty, e.g. an agent that cannot read every process, 7.4); attributes `reason`, `packages`, `checked`, `services` | always |
@@ -651,6 +652,8 @@ install:
   window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}
   min_interval_h: 6
   timeout_min: 60
+  hold:                             # Windows: winget packages no install takes (11.1, ADR-0229)
+    - {source: winget-package, package: Example.BackupClient, reason: "its server stays on 2.x"}
 reboot:
   allowed: false
   window: {days: [sun], start: "03:00", end: "04:00"}
@@ -1209,8 +1212,9 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
 [ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)):
 
 - **Check:** `Get-WinGetPackage`, of which those with `IsUpdateAvailable` (id, installed and latest version, source).
-  Pinned packages (`winget pin`) do not count. The module follows this like `winget upgrade`: A package with a blocking
-  pin stays out, even if the catalog has a newer version.
+  Packages with a blocking pin in the account the agent runs as do not count: the module follows winget there. The
+  service runs as LocalSystem, and winget keeps its pins per account, so a pin from the operator's own shell does not
+  reach it.
 - **Major version jumps** ([ADR-0052](../docs/adr/0052-major-version-jumps.md)):
   - **What is marked:** A package whose version starts with a different number carries `major` (e.g.
     3.9 → 4.0).
@@ -1218,8 +1222,19 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
   - **Where it appears:** The hub passes it on, HA writes "new major version" into the summary of the update entry
     (integration 0.10.7).
   - **Only winget marks:** The stable updates of a distribution stay within their major version.
-  - **Whoever does not want a jump** pins the package (`winget pin add --id <id> --blocking`); "all" then leaves it
-    out.
+  - **Whoever does not want a jump** holds the package (`install.hold`, next point); "all" then leaves it out.
+- **Holding a package** ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)):
+  `install.hold` in `agent.yaml` lists packages no install takes, whoever asks, each with `source: winget-package`,
+  the winget id as `package` and a mandatory `reason`.
+  - **What becomes of them:** They stay pending and are marked `kept_back` with `kept_back_why: held`, so they do not
+    count as installable and the update entry does not turn on for them. They never make the host `stale` (7.5).
+  - **Where they appear:** The hub passes them on as `held_packages` with both versions and the reason: as an attribute
+    of the pending updates in HA, marked in the summary of the update entry (integration 0.60.0), and in
+    `vordr-hub show`.
+  - **An entry that would hold nothing** is refused by `check-config`: an unknown source, an invalid or repeated id, a
+    missing reason, a system without winget, an app from `apps` with the same package. An id that matches no installed
+    package only the host can know: every check names it in the fact `winget_hold_not_installed`.
+  - **Packages of apt** are held on the host with `apt-mark hold`; `check-config` says so.
 - **Install:** `Update-WinGetPackage -Mode Silent` per package, one after the other, in one PowerShell process. It
   reports one JSON line per package with winget's own status (`PSInstallResultStatus`), the exit code of the installer
   and `RebootRequired`. From this:

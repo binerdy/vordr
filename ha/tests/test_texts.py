@@ -588,6 +588,9 @@ async def test_release_summary_fits(hass: HomeAssistant) -> None:
     assert texts.release_summary([app], 1) == "Contoso.ExampleTool.LTS 1.4.2 → 2.0.1 (new major version)"
     both = {"name": "x", "from": "1", "to": "2", "security": True, "major": True}
     assert texts.release_summary([both], 1) == "x 1 → 2 (security, new major version)"
+    # A package the host's agent.yaml holds (ADR-0229).
+    held = {"name": "x", "from": "1", "to": "2", "major": True, "held": True}
+    assert texts.release_summary([held], 1) == "x 1 → 2 (new major version, held by agent.yaml)"
 
 
 @pytest.mark.parametrize(

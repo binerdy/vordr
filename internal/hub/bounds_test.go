@@ -53,7 +53,7 @@ func reportAtTheBounds() wire.Report {
 	s.KeptBackWhy = protocol.KeptBackReason(keyOf(64))
 	s.Packages = withFirst(10000, source.Package{Name: "pkg", From: "1", To: "2"}, source.Package{Name: textOf(1024),
 		From: textOf(1024), To: textOf(1024), Origins: withFirst(64, "Debian:12/stable", textOf(1024)), Security: true,
-		Major: true, KeptBack: true})
+		Major: true, KeptBack: true, Hold: textOf(protocol.MaxHoldReasonLen)})
 	s.Removals = withFirst(10000, "old", textOf(1024))
 	s.Facts = map[string]string{}
 	for i := range 64 {
@@ -179,6 +179,10 @@ func TestTheHubBoundsEveryFieldOfAReport(t *testing.T) {
 			func(r *wire.Report) { src(r).Packages[0].Name += "x" }, noPackages},
 		"a version with an escape": {"sources[].packages", dropCharacters,
 			func(r *wire.Report) { src(r).Packages[3].To = "1.0\x1b[2J" }, noPackages},
+		"a hold's reason too long": {"sources[].packages", dropTooLong,
+			func(r *wire.Report) { src(r).Packages[0].Hold += "x" }, noPackages},
+		"a hold's reason with a line break": {"sources[].packages", dropCharacters,
+			func(r *wire.Report) { src(r).Packages[4].Hold = "one\ntwo" }, noPackages},
 		"65 origins": {"sources[].packages", dropTooMany,
 			func(r *wire.Report) { src(r).Packages[0].Origins = append(src(r).Packages[0].Origins, "x") }, noPackages},
 		"an origin not UTF-8": {"sources[].packages", dropCharacters,

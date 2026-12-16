@@ -203,9 +203,9 @@ class Texts:
     def release_summary(self, packages: list[dict[str, Any]], pending: int) -> str | None:
         """Pending packages "name old → new", within what HA shows; "…" when more are pending than listed. Security
         updates and major version jumps (the hub's `major`, e.g. 1.4.2 → 2.0.1) are marked, and so are fixes taken at
-        the shorter minimum age (ADR-0111)."""
+        the shorter minimum age (ADR-0111) and packages the host's agent.yaml holds (ADR-0229)."""
         lang = self.system_language()
-        keys = ("security", "major", "waiting", "flagged", "fix")
+        keys = ("security", "major", "held", "waiting", "flagged", "fix")
         markers = {key: self._get(lang, f"common.{key}") for key in keys}
         out = ""
         for pkg in packages:

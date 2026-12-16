@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,10 +44,11 @@ func collectSecurity(ctx context.Context, sys secinv.System, opt secinv.Options)
 }
 
 // SecurityScopes: what agent.yaml lets a job do, so that a remedy says whether Vördr can fix a finding by a button - the
-// allowed scopes, the apps that name a winget package, and whether an unused .NET package may be removed.
+// allowed scopes, the apps that name a winget package, the packages no install takes (ADR-0229), and whether an unused
+// .NET package may be removed.
 func SecurityScopes(cfg policy.Config) secinv.Scopes {
 	s := secinv.Scopes{Allowed: append([]string{}, cfg.Install.AllowedScopes...), Apps: map[string]string{},
-		RemoveDotnet: cfg.Remove.UnusedDotnet}
+		Held: slices.Sorted(maps.Keys(cfg.Install.HeldWinget())), RemoveDotnet: cfg.Remove.UnusedDotnet}
 	for _, a := range cfg.Apps {
 		if a.Source == "winget-package" && protocol.ValidAppID(a.ID) {
 			s.Apps[strings.ToLower(a.Package)] = a.ID

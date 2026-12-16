@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
-decision-makers: maintainer (2026-12-09, asked to bring the check in line with the rule for every public repository; kept the published history as it is); proposed by Claude
+decision-makers: maintainer (2026-12-09, asked to bring the check in line with the rule for every public repository; kept the published history as it is; accepted with the merge); proposed by Claude
 ---
 
 # People are never named, and the identities of commits are checked

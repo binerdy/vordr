@@ -229,6 +229,7 @@ const (
 // Reason codes of a remedy.
 const (
 	ReasonScopeNotAllowed   = "scope_not_allowed"      // the fix is an install the host's policy does not allow
+	ReasonHeld              = "held"                   // the host's policy holds the package (install.hold, ADR-0229)
 	ReasonNoRemoveVerb      = "no_remove_verb"         // removing a file is not built (ADR-0218), or the agent is older than removing .NET (ADR-0228)
 	ReasonRemoveNotAllowed  = "remove_not_allowed"     // the host's policy does not allow removing .NET (remove.unused_dotnet)
 	ReasonStillNeeded       = "still_needed"           // the packages that bring it cannot go (DotnetPackage.Blocked)

@@ -30,6 +30,8 @@ type Options struct {
 type Scopes struct {
 	Allowed []string          `json:"allowed"` // install.allowed_scopes
 	Apps    map[string]string `json:"apps"`    // winget package id in lower case -> id of the app with source winget-package
+	// Held: the winget package ids, in lower case, that install.hold keeps from every install (ADR-0229).
+	Held []string `json:"held,omitempty"`
 	// RemoveDotnet: a remove job may take away a .NET package nothing needs (remove.unused_dotnet, ADR-0228).
 	RemoveDotnet bool `json:"removeDotnet,omitempty"`
 }

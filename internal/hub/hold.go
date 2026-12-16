@@ -91,7 +91,7 @@ func (r *Registry) HoldRelease(node, to, by string, now time.Time) AdminCode {
 		}
 		e.HeldRelease = nil
 		if e.PendingSince == nil && e.LastReport != nil {
-			if pending, known := pendingCount(*e.LastReport); known && pending > 0 {
+			if pending, known := pendingCount(*e.LastReport); known && undecided(*e.LastReport, pending, nil) > 0 {
 				at := now
 				e.PendingSince = &at
 			}
@@ -105,7 +105,7 @@ func (r *Registry) HoldRelease(node, to, by string, now time.Time) AdminCode {
 			return AdminNotOffered
 		}
 		e.HeldRelease = &HeldRelease{Source: offer.Source, Name: offer.Name, To: to, At: now, By: by}
-		if pending, _ := pendingCount(*e.LastReport); pending == 1 {
+		if pending, _ := pendingCount(*e.LastReport); undecided(*e.LastReport, pending, e.HeldRelease) == 0 {
 			e.PendingSince = nil
 		}
 	}

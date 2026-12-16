@@ -49,8 +49,12 @@ type Package struct {
 	Major bool `json:"major,omitempty"`
 	// KeptBack: still pending, but no install of scope all brings it: the host's install.mode for scope all (upgrade)
 	// leaves it, since it needs packages added or removed, and only full-upgrade would take it (ADR-0127); or the
-	// device offers it only in another branch of its updates (ADR-0204). Report.KeptBackWhy says which.
+	// device offers it only in another branch of its updates (ADR-0204); or agent.yaml holds it, and then no install of
+	// any scope does (ADR-0229). Report.KeptBackWhy says which.
 	KeptBack bool `json:"kept_back,omitempty"`
+	// Hold: the operator's reason for holding it, from install.hold of agent.yaml (ADR-0229); set exactly when
+	// agent.yaml holds it.
+	Hold string `json:"hold,omitempty"`
 }
 
 // MajorJump: from and to begin with different numbers ("20.11.1" -> "22.2.0", "2.7.1000" -> "3.0.2000"). Otherwise
@@ -86,7 +90,7 @@ type Report struct {
 	Code     protocol.Code        `json:"code,omitempty"` // set with check_failed
 	Pending  int                  `json:"pending"`
 	Security int                  `json:"security"`
-	// KeptBack: of Pending, the packages marked KeptBack (ADR-0127, ADR-0204).
+	// KeptBack: of Pending, the packages marked KeptBack (ADR-0127, ADR-0204, ADR-0229).
 	KeptBack int `json:"kept_back,omitempty"`
 	// KeptBackWhy: why the source holds them back (ADR-0207); set exactly when KeptBack is above zero. An agent before
 	// it leaves it empty.

@@ -152,8 +152,20 @@ des Dienstes ein: Neustart nach 10 s und 1 min, beim dritten Fehlschlag `rollbac
 zurück, solange ein Selbst-Update offen ist, und startet den Dienst wieder. Eine Installation von Hand entfernt eine
 liegengebliebene Update-Markierung, wie `install-agent.sh`.
 
-Angeheftete Pakete (`winget pin add --id <id> --blocking`) lässt der Agent aus. So bleibt z. B. ein Programm auf der
-Version, die ein anderes Werkzeug verwaltet.
+Ein Programm, das auf seiner Version bleiben muss, z. B. ein Backup-Client, dessen Server nicht mehr aktualisiert wird,
+kommt mit dem Grund unter `install.hold` in die `agent.yaml` ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)):
+
+```yaml
+install:
+  hold:
+    - {source: winget-package, package: Example.BackupClient, reason: "ihr Server bleibt auf 2.x"}
+```
+
+Danach `check-config` und den Dienst `vordr-agent` neu starten. Kein Install nimmt das Paket mehr; in Home Assistant
+bleibt es mit dem Grund sichtbar. Einen Eintrag, der kein installiertes Paket trifft, nennt `vordr-agent check` im Fakt
+`winget_hold_not_installed`. `winget pin add` in der eigenen Shell leistet das nicht: winget führt Pins je Konto, und
+der Dienst läuft unter LocalSystem. Für das eigene `winget upgrade`, das die `agent.yaml` nicht kennt, bleibt ein
+solcher Pin sinnvoll.
 
 Windows Update (ADR-0086): Der Agent meldet auch die Software-Updates von Windows Update, ohne Treiber, Funktions-,
 Definitions- (Defender holt sie selbst) und optionale Updates; Sicherheitsupdates zählen wie unter Linux. Der Knopf

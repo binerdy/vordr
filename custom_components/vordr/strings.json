@@ -1197,6 +1197,7 @@
   "common": {
     "latest_version": "{pending} pending ({security} security)",
     "major": "new major version",
+    "held": "held by agent.yaml",
     "same_major": "or {tag} in the same major version",
     "security": "security",
     "packages_installed": "{count} packages",

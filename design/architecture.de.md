@@ -525,7 +525,8 @@ Lauf sie einspielt, gleich aus welchem Grund. Das fängt auch Fälle, für die e
 anbietet und das der Betreiber aus Home Assistant zurückstellt, zählt nicht, solange es das Einzige ist, was aussteht;
 die Leitstelle beendet die Zurückstellung, sobald der Host nicht mehr genau dieses Release anbietet, und
 `vordr-hub unhold <node>` beendet sie von Hand
-([ADR-0208](../docs/adr/0208-a-release-in-another-branch-can-be-held-from-home-assistant.md)).
+([ADR-0208](../docs/adr/0208-a-release-in-another-branch-can-be-held-from-home-assistant.md)). Pakete, die die
+`agent.yaml` des Hosts hält (`install.hold`, 11.1), zählen nie ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
 
 ### 7.6 Selbst-Update des Agenten
 
@@ -574,7 +575,7 @@ Name „Vördr <node>“, Kennung `("vordr", "host:<node>")`, Hersteller „Vör
 | `update.vordr_<id>_containers` | update | Container-Images | veraltete und verwundbare Images, Neubauten per Knopf; an nur, solange der Knopf etwas nähme (11.5) | `packages.containers` am Host |
 | `update.vordr_<id>_packages_<ort>` | update | Pakete <ort> | pip/npm-Pakete eines Orts; Installieren = alle Kandidaten, Dienst `vordr.update_package` = eines, `vordr.refresh_dependencies` = Abhängigkeiten mit Fund (11.4) | der Ort steht in `packages.update` und die Leitstelle hat OSV-Daten |
 | `sensor.vordr_<id>_last_run` | sensor (enum) | Letzter Lauf | Phase oder Ergebniscode (7.3) des letzten Auftrags; Attribute `job_id`, `verb`, `scope`, `started`, `finished`, `reason`, `log_excerpt` | immer |
-| `sensor.vordr_<id>_pending_updates` | sensor | Ausstehende Updates | Anzahl; unbekannt, wenn die Prüfung scheiterte | der letzte Bericht eine Paketquelle nennt |
+| `sensor.vordr_<id>_pending_updates` | sensor | Ausstehende Updates | Anzahl; unbekannt, wenn die Prüfung scheiterte; die Attribute `held_release` (7.5) und `held_packages` (11.1) nennen, was gehalten wird | der letzte Bericht eine Paketquelle nennt |
 | `sensor.vordr_<id>_security_updates` | sensor | Sicherheitsupdates | Anzahl | wie oben |
 | `sensor.vordr_<id>_last_report` | sensor (timestamp) | Letzte Meldung | Zeitpunkt des letzten `report` | immer |
 | `binary_sensor.vordr_<id>_reboot_required` | binary_sensor | Neustart nötig | an/aus; **unbekannt**, wenn kein Signal antwortete (`checked` leer, z. B. ein Agent, der nicht jeden Prozess lesen kann, 7.4); Attribute `reason`, `packages`, `checked`, `services` | immer |
@@ -677,6 +678,8 @@ install:
   window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}
   min_interval_h: 6
   timeout_min: 60
+  hold:                             # Windows: winget-Pakete, die kein Install nimmt (11.1, ADR-0229)
+    - {source: winget-package, package: Example.BackupClient, reason: "ihr Server bleibt auf 2.x"}
 reboot:
   allowed: false
   window: {days: [sun], start: "03:00", end: "04:00"}
@@ -1263,8 +1266,9 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
 [ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)):
 
 - **Check:** `Get-WinGetPackage`, davon die mit `IsUpdateAvailable` (Id, installierte und neueste Version, Quelle).
-  Angeheftete Pakete (`winget pin`) zählen nicht. Das Modul hält sich daran wie `winget upgrade`: Ein blockierend
-  angeheftetes Paket bleibt draussen, auch wenn der Katalog eine neuere Version hat.
+  Pakete mit einem blockierenden Pin in dem Konto, unter dem der Agent läuft, zählen nicht: Das Modul folgt dort
+  winget. Der Dienst läuft als LocalSystem, und winget führt seine Pins je Konto; ein Pin aus der Shell des Betreibers
+  erreicht ihn deshalb nicht.
 - **Hauptversionssprünge** ([ADR-0052](../docs/adr/0052-major-version-jumps.md)):
   - **Was markiert wird:** Ein Paket, dessen Version mit einer anderen Zahl beginnt, trägt `major` (z. B.
     3.9 → 4.0).
@@ -1272,8 +1276,19 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
   - **Wo es erscheint:** Die Leitstelle reicht es durch, HA schreibt „neue Hauptversion“ in die Zusammenfassung des
     Update-Eintrags (Integration 0.10.7).
   - **Nur winget markiert:** Die stabilen Updates einer Distribution bleiben in ihrer Hauptversion.
-  - **Wer einen Sprung nicht will,** heftet das Paket an (`winget pin add --id <id> --blocking`); „alle“ lässt es
-    dann aus.
+  - **Wer einen Sprung nicht will,** hält das Paket (`install.hold`, nächster Punkt); „alle“ lässt es dann aus.
+- **Ein Paket halten** ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)):
+  `install.hold` in der `agent.yaml` nennt Pakete, die kein Install nimmt, egal wer fragt, je mit
+  `source: winget-package`, der winget-Id als `package` und einem Pflichtgrund `reason`.
+  - **Was aus ihnen wird:** Sie bleiben ausstehend und tragen `kept_back` mit `kept_back_why: held`. So zählen sie
+    nicht als installierbar, und der Update-Eintrag geht ihretwegen nicht an. Sie machen den Host nie `stale` (7.5).
+  - **Wo sie erscheinen:** Die Leitstelle reicht sie als `held_packages` mit beiden Versionen und dem Grund durch: in
+    HA als Attribut der ausstehenden Updates, markiert in der Zusammenfassung des Update-Eintrags (Integration
+    0.60.0), und in `vordr-hub show`.
+  - **Einen Eintrag, der nichts hielte,** lehnt `check-config` ab: eine unbekannte Quelle, eine ungültige oder doppelte
+    Id, einen fehlenden Grund, ein System ohne winget, eine App aus `apps` mit demselben Paket. Ob eine Id kein
+    installiertes Paket trifft, weiss nur der Host: Jeder Check nennt sie im Fakt `winget_hold_not_installed`.
+  - **Pakete von apt** hält man auf dem Host mit `apt-mark hold`; `check-config` sagt das.
 - **Install:** `Update-WinGetPackage -Mode Silent` je Paket, nacheinander, in einem PowerShell-Prozess. Er meldet je
   Paket eine JSON-Zeile mit winget's eigenem Status (`PSInstallResultStatus`), dem Exit-Code des Installers und
   `RebootRequired`. Daraus:

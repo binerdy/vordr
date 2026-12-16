@@ -25,6 +25,10 @@ install:
   # mode: upgrade                   # scope all: default full-upgrade; upgrade leaves packages with new dependencies
   min_interval_h: 6
   timeout_min: 60
+  # Windows: winget packages no install takes, whoever asks (ADR-0229). They stay pending and held back, and Home
+  # Assistant shows the reason. A winget pin of your own account does not hold them here: the agent runs as LocalSystem.
+  # hold:                           # at most 64; package: the winget id; reason: required, at most 255 bytes
+  #   - {source: winget-package, package: Example.BackupClient, reason: "its server stays on 2.x"}
 
 reboot:
   allowed: false

@@ -5,10 +5,12 @@ package winget_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/psewar/vordr/internal/hub"
+	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/runner"
 	"github.com/psewar/vordr/internal/source"
 	"github.com/psewar/vordr/internal/source/winget"
@@ -30,8 +32,9 @@ func (a *answers) Run(context.Context, []string, string, ...string) runner.Resul
 func out(s string) runner.Result { return runner.Result{Stdout: []byte(s)} }
 
 // What winget reports reaches the hub whole (ADR-0195), in the cases its own tests play: upgrades with one the source
-// leaves out and one of an unknown installed version, none, the client missing, a failure with PowerShell's text, the
-// service without PowerShell 7, a script that did not run or answer.
+// leaves out and one of an unknown installed version, one agent.yaml holds with the longest reason it may have and one
+// that is not installed, none, the client missing, a failure with PowerShell's text, the service without PowerShell 7,
+// a script that did not run or answer.
 func TestTheHubTakesWhatWingetReports(t *testing.T) {
 	const list = `{"status":"ok","winget_version":"v1.29.380","client_version":"1.29.380","user":"bob","packages":[` +
 		`{"id":"jqlang.jq","name":"jq","installed":"1.7.0","available":"1.7.1","source":"winget"},` +
@@ -57,7 +60,8 @@ func TestTheHubTakesWhatWingetReports(t *testing.T) {
 			PowerShell: `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, Elevated: true, System: c.system,
 			Now:       func() time.Time { return time.Date(2026, 10, 30, 2, 0, 0, 0, time.UTC) },
 			FreeBytes: func() (uint64, bool) { return 50 << 30, true }, Busy: func() bool { return false },
-			Pending: func() source.Reboot { return source.Reboot{Required: true, Checked: []string{"windows_update"}} }}
+			Pending: func() source.Reboot { return source.Reboot{Required: true, Checked: []string{"windows_update"}} },
+			Held:    map[string]string{"openjs.nodejs.lts": strings.Repeat("r", protocol.MaxHoldReasonLen), "example.gone": "r"}}
 		reboot := w.Reboot()
 		rep := wire.Report{T: wire.TReport, CheckedAt: w.Now(), Sources: []source.Report{w.Check(context.Background())},
 			Reboot: &reboot}

@@ -551,8 +551,12 @@ func dotnetPackage(fx string) string {
 }
 
 // allow sets whether this host's policy lets an install job carry out a winget upgrade, and with which scope: the app
-// that names the package, else programs, else all.
+// that names the package, else programs, else all. A package the policy holds is taken by none (ADR-0229).
 func (inv *inventory) allow(r *Remedy, scopes Scopes, id string) {
+	if slices.Contains(scopes.Held, strings.ToLower(id)) {
+		r.Reason = ReasonHeld
+		return
+	}
 	if app, ok := scopes.Apps[strings.ToLower(id)]; ok && slices.Contains(scopes.Allowed, "app:"+app) {
 		r.Automatable, r.Scope = true, "app:"+app
 		return

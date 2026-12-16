@@ -172,9 +172,18 @@ class HostCount(VordrHostEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        # ADR-0208: a release in another branch the operator holds stays pending; the count says which one it is.
-        held = self.host.get("held_release") if self._field == "pending" else None
-        return {"held_release": held} if isinstance(held, str) and held else None
+        # What the operator decided to leave stays pending; the count says what it is: a release in another branch held
+        # at the hub (ADR-0208), the packages the host's agent.yaml holds, with the operator's reasons (ADR-0229).
+        if self._field != "pending":
+            return None
+        attrs: dict[str, Any] = {}
+        release, packages = self.host.get("held_release"), self.host.get("held_packages")
+        if isinstance(release, str) and release:
+            attrs["held_release"] = release
+        if isinstance(packages, list) and packages:
+            keys = ("name", "from", "to", "reason")
+            attrs["held_packages"] = [{k: p[k] for k in keys if p.get(k)} for p in packages]
+        return attrs or None
 
 
 class HostPackageFindings(VordrHostEntity, SensorEntity):

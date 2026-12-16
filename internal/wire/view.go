@@ -21,12 +21,16 @@ type HostView struct {
 	// Security is nil exactly when Pending is.
 	Security *int `json:"security"`
 	// KeptBack: of Pending, the updates no install of scope all brings: those the host's install.mode upgrade leaves
-	// (ADR-0127), or a release the device offers only in another branch (ADR-0204); nil when there are none.
+	// (ADR-0127), a release the device offers only in another branch (ADR-0204), or the packages its agent.yaml holds
+	// (ADR-0229); nil when there are none.
 	KeptBack *int `json:"kept_back,omitempty"`
 	// KeptBackWhy: why the host holds them back (ADR-0207), so that Home Assistant names the one step that brings
 	// them; empty when KeptBack is nil, when a source names no reason (an agent before ADR-0207) and when two sources
 	// name different ones.
 	KeptBackWhy protocol.KeptBackReason `json:"kept_back_why,omitempty"`
+	// HeldPackages: of Pending, the packages the host's agent.yaml holds, with the operator's reasons (ADR-0229). They
+	// stay pending and kept back, but do not count as pending too long.
+	HeldPackages []HeldPackageView `json:"held_packages,omitempty"`
 	// OtherBranch: the release the host offers only in another branch of its updates (ADR-0204), as a hold names it
 	// (ADR-0208); empty without one, and where the host offers more than one.
 	OtherBranch string `json:"other_branch,omitempty"`
@@ -453,6 +457,15 @@ type PackageView struct {
 	To       string `json:"to"`
 	Security bool   `json:"security,omitempty"`
 	Major    bool   `json:"major,omitempty"` // the upgrade changes the major version (source.MajorJump)
+	Held     bool   `json:"held,omitempty"`  // the host's agent.yaml holds it: no install takes it (ADR-0229)
+}
+
+// HeldPackageView is one pending package the host's agent.yaml holds (install.hold, ADR-0229).
+type HeldPackageView struct {
+	Name   string `json:"name"`
+	From   string `json:"from,omitempty"`
+	To     string `json:"to"`
+	Reason string `json:"reason"` // the operator's words, as agent.yaml has them
 }
 
 // RebootView: Required is nil when no signal answered on this host (e.g. an agent that cannot see every process) -

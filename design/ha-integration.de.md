@@ -470,7 +470,9 @@ aus ihren Übersetzungsdateien ([ADR-0027](../docs/adr/0027-protocol-2-codes-and
     Geräts wechseln oder die Reparatur ignorieren, solange es auf seinem Zweig bleibt), `stale_install_mode` für den
     Installationsmodus `upgrade` von apt (`install.mode: full-upgrade` setzen oder von Hand installieren); ohne Grund
     oder mit einem, den die Integration nicht kennt, `stale_kept_back`, das beide nennt
-    ([ADR-0204](../docs/adr/0204-the-firewall-reports-what-its-own-updater-offers.md));
+    ([ADR-0204](../docs/adr/0204-the-firewall-reports-what-its-own-updater-offers.md)); Pakete, die die `agent.yaml`
+    des Hosts hält (`kept_back_why: held`), brauchen keinen Text, weil die Leitstelle sie nie für `stale` zählt
+    ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md));
   - die Reparatur folgt einem geänderten Schlüssel auch, wenn das Problem dasselbe bleibt; `vordr_problem` feuert
     dafür nicht.
 - **Ereignisse** tragen `message` in jeder mitgelieferten Sprache, damit eine Automation die Sprache ihres

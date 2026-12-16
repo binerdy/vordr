@@ -134,7 +134,9 @@ Reasons: ADR-0216.
 
 The product (or the product that brings the component) is a winget package with a newer version. The scope is
 `app:<id>` when `agent.yaml` lists that package as an app and allows it, else `programs`, else `all`; none allowed is
-`scope_not_allowed`. Prerequisites as for every winget run (architecture.md 11.1): the module, PowerShell 7 under
+`scope_not_allowed`, and a package `agent.yaml` holds (`install.hold`) is `held`
+([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
+Prerequisites as for every winget run (architecture.md 11.1): the module, PowerShell 7 under
 LocalSystem. Built.
 
 ### 5.2 `dotnet-update`

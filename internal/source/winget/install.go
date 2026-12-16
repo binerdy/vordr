@@ -38,7 +38,7 @@ type upgradeEvent struct {
 
 // Install carries out one install run: prechecks, a plan from winget's list for the scope, the upgrades one after the
 // other with winget's status per package, then the verification against a fresh list. Scope security finds nothing:
-// winget does not classify updates.
+// winget does not classify updates. What agent.yaml holds (Held) is in no plan.
 //
 // ctx bounds the run until the first package is being upgraded. An installer is never stopped half way, so the
 // upgrades themselves only end at installTimeout.
@@ -75,6 +75,9 @@ func (w *Winget) Install(ctx context.Context, req source.InstallRequest, install
 	for _, p := range l.Packages {
 		if !IDPattern.MatchString(p.ID) || unknownVersion(p.Installed) {
 			continue
+		}
+		if _, held := w.held(p.ID); held {
+			continue // agent.yaml holds it: no scope takes it (ADR-0229)
 		}
 		if req.Scope.Kind == protocol.ScopeAll || req.Scope.Kind == protocol.ScopePrograms ||
 			(req.Scope.Kind == protocol.ScopeApp && strings.EqualFold(p.ID, req.Package)) {
