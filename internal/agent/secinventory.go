@@ -20,7 +20,7 @@ import (
 const SecurityInventoryTimeout = 15 * time.Minute
 
 // SecurityInventory returns what reads the security inventory of this Windows host (design/security-findings.md 3.1,
-// ADR-0215) with the roots of agent.yaml security_inventory, and nil on any other system. The client sends it after
+// ADR-0215) where agent.yaml security_inventory says to search, and nil on any other system. The client sends it after
 // each check to a hub that announced wire.FeatureSystemInventory; the hub checks findings lists against it and reads
 // nothing on the host (ADR-0216).
 func SecurityInventory(cfg policy.Config, version string) func(ctx context.Context) secinv.Inventory {
@@ -34,7 +34,7 @@ func SecurityInventory(cfg policy.Config, version string) func(ctx context.Conte
 
 func securityOptions(cfg policy.Config, version string) secinv.Options {
 	return secinv.Options{Node: cfg.Node, AgentVersion: version, Roots: cfg.SecurityInventory.Roots,
-		Scopes: SecurityScopes(cfg)}
+		AllDrives: cfg.SecurityInventory.AllDrives, Scopes: SecurityScopes(cfg)}
 }
 
 func collectSecurity(ctx context.Context, sys secinv.System, opt secinv.Options) secinv.Inventory {
@@ -57,9 +57,13 @@ func SecurityScopes(cfg policy.Config) secinv.Scopes {
 	return s
 }
 
-// systemInventoryMessage is the message for an inventory, within wire.MaxSystemInventory: without the applications
-// when it would be larger (the hub matches without them), and none (false) when it still is - the log says so, the hub
-// keeps the last one.
+// shortList: how many entries the lists that only name things keep in a message that would be too large.
+const shortList = 20
+
+// systemInventoryMessage is the message for an inventory, within wire.MaxSystemInventory. When it would be larger it goes
+// without the applications (the hub matches without them), then with short lists of the applications nothing starts and
+// of identical libraries: those only name them, what a runtime or package is assessed as stays. When it still is, there
+// is none (false) - the log says so, the hub keeps the last one.
 func systemInventoryMessage(in secinv.Inventory, logger *log.Logger) (wire.SystemInventory, bool) {
 	msg := wire.SystemInventory{T: wire.TSystemInventory, Inventory: in}
 	if fits(msg) {
@@ -71,9 +75,32 @@ func systemInventoryMessage(in secinv.Inventory, logger *log.Logger) (wire.Syste
 		logger.Printf("system inventory: sent without its %d applications - larger than the hub takes", n)
 		return msg, true
 	}
+	shortenLists(&msg.Inventory)
+	if fits(msg) {
+		logger.Printf("system inventory: sent without its %d applications and with at most %d of them per runtime and "+
+			"package - larger than the hub takes", n, shortList)
+		return msg, true
+	}
 	logger.Printf("system inventory: not sent - larger than the hub takes (%d bytes) even without the applications",
 		wire.MaxSystemInventory)
 	return msg, false
+}
+
+// shortenLists cuts the lists in copies: the inventory belongs to the caller.
+func shortenLists(in *secinv.Inventory) {
+	short := func(list []string) []string { return list[:min(len(list), shortList)] }
+	in.Dotnet.Runtimes = slices.Clone(in.Dotnet.Runtimes)
+	for i := range in.Dotnet.Runtimes {
+		in.Dotnet.Runtimes[i].UnhostedApplications = short(in.Dotnet.Runtimes[i].UnhostedApplications)
+	}
+	in.Dotnet.Packages = slices.Clone(in.Dotnet.Packages)
+	for i := range in.Dotnet.Packages {
+		in.Dotnet.Packages[i].UnhostedApplications = short(in.Dotnet.Packages[i].UnhostedApplications)
+	}
+	in.OpenSSL = slices.Clone(in.OpenSSL)
+	for i := range in.OpenSSL {
+		in.OpenSSL[i].IdenticalTo = short(in.OpenSSL[i].IdenticalTo)
+	}
 }
 
 func fits(msg wire.SystemInventory) bool {

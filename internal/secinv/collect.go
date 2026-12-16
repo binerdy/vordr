@@ -17,6 +17,9 @@ type Options struct {
 	AgentVersion string
 	// Roots: further folders with applications, searched with their subfolders (absolute local paths).
 	Roots []string
+	// AllDrives: search every local fixed disk, the user profiles included, instead of the known locations and Roots
+	// only (ADR-0232).
+	AllDrives bool
 	// Findings: the findings the list has for this host, nil without a list. List describes the list.
 	Findings []Finding
 	List     *ListInfo
@@ -86,7 +89,7 @@ func Run(ctx context.Context, sys System, opt Options) Report {
 		now = time.Now
 	}
 	started := now()
-	inv := collect(ctx, sys, opt.Roots, opt.Findings, opt.WithoutWinget)
+	inv := collect(ctx, sys, opt, opt.Findings)
 	in := inv.export(opt, started)
 	rep := Report{Format: Format, Host: in.Host, Scan: in.Scan, FindingsList: opt.List, Dotnet: in.Dotnet,
 		OpenSSL: in.OpenSSL, Winget: in.Winget, Findings: []FindingCheck{}, Warnings: in.Warnings}
@@ -105,7 +108,7 @@ func Collect(ctx context.Context, sys System, opt Options) Inventory {
 		now = time.Now
 	}
 	started := now()
-	inv := collect(ctx, sys, opt.Roots, nil, opt.WithoutWinget)
+	inv := collect(ctx, sys, opt, nil)
 	in := inv.export(opt, started)
 	in.Scan.Seconds = math.Round(now().Sub(started).Seconds()*10) / 10
 	return in
@@ -154,8 +157,8 @@ func (inv *inventory) warn(code string) {
 	}
 }
 
-func collect(ctx context.Context, sys System, roots []string, findings []Finding, withoutWinget bool) *inventory {
-	inv := &inventory{sys: sys, env: readEnvironment(sys), scan: Scan{Method: "known-locations"}}
+func collect(ctx context.Context, sys System, opt Options, findings []Finding) *inventory {
+	inv := &inventory{sys: sys, env: readEnvironment(sys), scan: Scan{Method: MethodKnownLocations}}
 	env := inv.env
 	expand := func(s string) string { return expandPercent(s, sys.Getenv) }
 	if !sys.Elevated() {
@@ -205,7 +208,7 @@ func collect(ctx context.Context, sys System, roots []string, findings []Finding
 	// Where to look: the program folders, ProgramData and inetpub with their subfolders, the folders of the starters,
 	// and without subfolders System32, SysWOW64 and the folders of the findings' paths.
 	var recursive, flat []string
-	for _, r := range roots {
+	for _, r := range opt.Roots {
 		if r = cleanPath(r); localPath(r) {
 			recursive = append(recursive, r)
 		}
@@ -226,8 +229,24 @@ func collect(ctx context.Context, sys System, roots []string, findings []Finding
 			}
 		}
 	}
-	exclude := []string{env.windows, joinPath(env.systemDrive, "$Recycle.Bin"),
-		joinPath(env.systemDrive, "System Volume Information"), joinPath(env.systemDrive, "Users")}
+	exclude, drives := []string{env.windows}, []string{env.systemDrive}
+	if opt.AllDrives {
+		// Every local fixed disk. Of Windows itself only the profiles of the accounts services run as.
+		inv.scan.Method, inv.scan.UserProfiles = MethodAllDrives, true
+		drives = sys.FixedDrives()
+		if len(drives) == 0 {
+			inv.warn(WarnScanIncomplete)
+		}
+		recursive = append(recursive, drives...)
+		recursive = append(recursive, joinPath(env.windows, "ServiceProfiles"),
+			joinPath(env.windows, "System32", "config", "systemprofile"),
+			joinPath(env.windows, "SysWOW64", "config", "systemprofile"))
+	} else {
+		exclude = append(exclude, joinPath(env.systemDrive, "Users"))
+	}
+	for _, d := range drives {
+		exclude = append(exclude, joinPath(d, "$Recycle.Bin"), joinPath(d, "System Volume Information"))
+	}
 	s := &search{sys: sys, files: map[string]string{}, seen: map[string]bool{}}
 	for _, d := range recursive {
 		s.walk(ctx, d, true, exclude)
@@ -254,7 +273,7 @@ func collect(ctx context.Context, sys System, roots []string, findings []Finding
 	inv.readPackages()
 	inv.readLibraries(s.ordered(), findings)
 	inv.winget = WingetList{State: WingetNotAsked}
-	if !withoutWinget {
+	if !opt.WithoutWinget {
 		inv.winget = sys.Winget(ctx)
 	}
 	if inv.winget.State != WingetOK && inv.winget.State != WingetNotAsked {
@@ -295,7 +314,8 @@ func wanted(name string) bool {
 
 // walk searches start, with its subfolders when recurse is set. A folder named explicitly is searched in full, also
 // below an excluded one (a service under the user profiles); junctions and links are not followed. Only a folder on a
-// local fixed disk is searched: a network drive would make the agent connect as the machine account.
+// local fixed disk is searched: a network drive would make the agent connect as the machine account. A path the report
+// cannot carry (reportable) counts as a folder that could not be read: the hub would refuse the whole inventory.
 func (s *search) walk(ctx context.Context, start string, recurse bool, exclude []string) {
 	start = cleanPath(start)
 	if start == "" || !s.sys.FixedDrive(start) {
@@ -329,8 +349,16 @@ func (s *search) walk(ctx context.Context, start string, recurse bool, exclude [
 			switch {
 			case e.Reparse:
 			case e.Dir && recurse && !slices.ContainsFunc(skip, func(x string) bool { return under(path, x) }):
+				if !reportable(path) {
+					s.unreadable++
+					continue
+				}
 				stack = append(stack, path)
 			case !e.Dir && wanted(e.Name):
+				if !reportable(path) {
+					s.unreadable++
+					continue
+				}
 				if k := pathKey(path); s.files[k] == "" {
 					s.files[k] = path
 					s.order = append(s.order, path)
@@ -364,9 +392,11 @@ func (inv *inventory) hostedBy(dir string) []string {
 }
 
 func (inv *inventory) readApplications(files []string) {
+	sdks := copiedSDKs(files)
 	for _, file := range files {
 		name := baseOf(file)
-		if !strings.HasSuffix(strings.ToLower(name), ".runtimeconfig.json") || inv.underDotnet(file) {
+		if !strings.HasSuffix(strings.ToLower(name), ".runtimeconfig.json") || inv.underDotnet(file) ||
+			copiedFramework(file) || slices.ContainsFunc(sdks, func(d string) bool { return under(file, d) }) {
 			continue // the SDK and the shared frameworks bring their own; they are no application of this host
 		}
 		cfg, ok := readConfig(inv.sys, file)

@@ -98,6 +98,9 @@ packages:
 security_inventory:
   roots: []                             # further folders with applications, searched with their subfolders, e.g.
                                         # ['D:\Apps']; absolute, on a local fixed disk
+  all_drives: false                     # search every local fixed disk instead, the user profiles included. Then no
+                                        # folder is left to doubt before an unused .NET package is removed; the search
+                                        # takes longer, and paths in user profiles reach the hub (ADR-0232)
 
 # Windows: what a job may take away from this host. unused_dotnet: a .NET package (ASP.NET Core, .NET or Desktop Runtime,
 # Hosting Bundle) that nothing here needs, by button only; the agent checks again right before and never restarts the

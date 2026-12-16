@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -158,6 +159,27 @@ func TestSystemInventoryMessageWithinBounds(t *testing.T) {
 	if msg, ok := systemInventoryMessage(in, logger); !ok || len(msg.Dotnet.Applications) != 0 || !fits(msg) ||
 		!strings.Contains(logged.String(), "without its 4000 applications") {
 		t.Fatalf("applications: %v %d %q", ok, len(msg.Dotnet.Applications), logged.String())
+	}
+	// What an application is needed for stays when its users fill the message: only the lists that name them get short.
+	users := make([]string, 4000)
+	for i := range users {
+		users[i] = `D:\Work\` + strings.Repeat("u", 300) + fmt.Sprint(i)
+	}
+	in.Dotnet.Runtimes[0].UnhostedApplications, in.Dotnet.Runtimes[0].Assessment = users, secinv.AssessOnlyUnhosted
+	in.Dotnet.Packages = []secinv.DotnetPackage{{ID: "runtime-8.0.11-x64", UnhostedApplications: users,
+		Blocked: []string{secinv.BlockUnhosted}}}
+	in.OpenSSL = []secinv.Library{{Path: `D:\a\libssl-3-x64.dll`, IdenticalTo: users}}
+	logged.Reset()
+	msg, ok := systemInventoryMessage(in, logger)
+	if !ok || !fits(msg) || len(msg.Dotnet.Runtimes[0].UnhostedApplications) != shortList ||
+		len(msg.Dotnet.Packages[0].UnhostedApplications) != shortList || len(msg.OpenSSL[0].IdenticalTo) != shortList ||
+		msg.Dotnet.Runtimes[0].Assessment != secinv.AssessOnlyUnhosted ||
+		!slices.Equal(msg.Dotnet.Packages[0].Blocked, []string{secinv.BlockUnhosted}) ||
+		!strings.Contains(logged.String(), "at most 20 of them") {
+		t.Fatalf("many users: %v %q", ok, logged.String())
+	}
+	if len(in.Dotnet.Runtimes[0].UnhostedApplications) != len(users) || len(in.OpenSSL[0].IdenticalTo) != len(users) {
+		t.Fatal("the caller's inventory was cut")
 	}
 	for i := range 4000 {
 		in.Products = append(in.Products, secinv.InstalledProduct{Name: strings.Repeat("p", 300) + fmt.Sprint(i)})

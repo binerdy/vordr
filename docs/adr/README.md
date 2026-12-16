@@ -265,4 +265,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0229](0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md) | A winget package is held in agent.yaml and shown as held | accepted | 2026-12-16 |
 | [0230](0230-several-installs-in-a-row-one-comes-back-per-interval.md) | A host takes several installs in a row, and one comes back every minimum interval | proposed | 2026-12-16 |
 | [0231](0231-pip-check-fails-an-update-only-for-what-it-did-not-report-before.md) | pip check fails an update only for what it did not report before | accepted | 2026-12-16 |
+| [0232](0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md) | The agent searches all drives where agent.yaml says so | accepted | 2026-12-17 |
 <!-- adr-index:end -->

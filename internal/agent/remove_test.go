@@ -71,7 +71,7 @@ func (f *fakeDotnet) inventory(context.Context) secinv.Inventory {
 }
 
 func (f *fakeDotnet) remover() *DotnetRemover {
-	return &DotnetRemover{Inventory: f.inventory, Busy: func() bool { return f.busy },
+	return &DotnetRemover{Inventory: f.inventory, Installed: f.inventory, Busy: func() bool { return f.busy },
 		OpenFile: func(_ context.Context, dir string) (string, error) {
 			if dir != leftoverPath {
 				return "", errors.New("asked for " + dir)
@@ -134,6 +134,25 @@ func TestRemoveTakesAPackageAwayAndVerifies(t *testing.T) {
 	c.change(removeJob(), out.send, c.removeRun)
 	if st := out.final(); st.Code != protocol.CodeRejectedRateLimited || len(f.calls) != 1 {
 		t.Errorf("right after it: %+v", st)
+	}
+}
+
+// The search for applications decides before the removal; afterwards only what is installed is read (ADR-0232).
+func TestRemoveSearchesOnlyBefore(t *testing.T) {
+	f := newFakeDotnet()
+	c, out := removeClient(t, f, policy.Install{})
+	var order []string
+	c.Remover.Inventory = func(ctx context.Context) secinv.Inventory {
+		order = append(order, "search")
+		return f.inventory(ctx)
+	}
+	c.Remover.Installed = func(ctx context.Context) secinv.Inventory {
+		order = append(order, "installed")
+		return f.inventory(ctx)
+	}
+	c.change(removeJob(), out.send, c.removeRun)
+	if st := out.final(); st.Code != protocol.CodeOK || !slices.Equal(order, []string{"search", "installed"}) {
+		t.Errorf("%+v, read %q", st, order)
 	}
 }
 

@@ -81,6 +81,20 @@ func (*windowsSystem) FixedDrive(path string) bool {
 	return windows.GetDriveType(root) == windows.DRIVE_FIXED
 }
 
+func (s *windowsSystem) FixedDrives() []string {
+	mask, err := windows.GetLogicalDrives()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for i := range 26 {
+		if root := string(rune('A'+i)) + `:\`; mask&(1<<i) != 0 && s.FixedDrive(root) {
+			out = append(out, root)
+		}
+	}
+	return out
+}
+
 // FileVersion reads the version resource: the fixed part for the file version (language-neutral numbers), the
 // first string table for the rest.
 func (*windowsSystem) FileVersion(path string) VersionInfo {

@@ -17,11 +17,12 @@ import (
 // inventory prints what this Windows host carries that vulnerability scans report on - shared .NET runtimes and who
 // uses them, OpenSSL libraries with owner and users - and, with a findings list, what the host says about each
 // finding the list has for it (design/security-findings.md, ADR-0215, ADR-0216). It only reads and asks no hub.
-func inventory(cfgPath, listPath string, roots []string) int {
+func inventory(cfgPath, listPath string, roots []string, allDrives bool) int {
 	cfg, ok := loadPolicy(cfgPath)
 	if !ok {
 		return 2
 	}
+	cfg.SecurityInventory.AllDrives = cfg.SecurityInventory.AllDrives || allDrives
 	sys, ok := secinv.Local()
 	if !ok {
 		fmt.Fprintln(os.Stderr, "inventory: Windows only - it reads the .NET runtimes, OpenSSL libraries and the "+
@@ -61,11 +62,12 @@ func readList(path string) ([]byte, error) {
 // list without one is no error, the report says so (server_not_listed).
 func inventoryOptions(cfg policy.Config, listPath string, roots []string, read func(string) ([]byte, error),
 	fixed func(string) bool, names ...string) (secinv.Options, error) {
-	opt := secinv.Options{Node: cfg.Node, Scopes: agent.SecurityScopes(cfg)}
+	opt := secinv.Options{Node: cfg.Node, AllDrives: cfg.SecurityInventory.AllDrives, Scopes: agent.SecurityScopes(cfg)}
 	// The roots of agent.yaml first, checked by check-config already, then those of the command line.
 	for _, r := range append(append([]string{}, cfg.SecurityInventory.Roots...), roots...) {
 		if !secinv.LocalPath(r) || !fixed(r) {
-			return opt, fmt.Errorf("root %q (--root or security_inventory.roots): an absolute folder on a local fixed disk, such as D:\\Apps", r)
+			return opt, fmt.Errorf("root %q (--root or security_inventory.roots): an absolute folder on a local fixed disk, such as D:\\Apps; "+
+				"--all-drives searches whole drives", r)
 		}
 		opt.Roots = append(opt.Roots, r)
 	}

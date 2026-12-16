@@ -22,6 +22,8 @@ type System interface {
 	// FixedDrive reports whether the drive of an absolute path is a local fixed disk (not removable, not a network
 	// share, not optical).
 	FixedDrive(path string) bool
+	// FixedDrives: the roots of the local fixed disks that have a drive letter (`C:\`).
+	FixedDrives() []string
 	// FileVersion reads the version resource of a program or library; the zero value when it has none.
 	FileVersion(path string) VersionInfo
 	// Products: the entries of the uninstall list, 64- and 32-bit.
