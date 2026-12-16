@@ -30,7 +30,8 @@ import (
 //  5. installs exactly the vetted plan: pip with --no-deps and the plan's versions pinned, npm with the same --before;
 //     without install scripts (npm) and without building source distributions (pip), unless agent.yaml allows it
 //     for the location;
-//  6. reads the location again: every package at its candidate, and pip check passes.
+//  6. reads the location again: every package at its candidate, and pip check reports nothing it did not report
+//     before the install (ADR-0231).
 //
 // Nothing is installed before step 5; a refusal leaves the location as it was.
 
@@ -350,9 +351,11 @@ func (u *Updater) verify(ctx context.Context, p planner, loc Location, targets [
 		res.Code, res.Detail = protocol.CodeFailedVerification, "not installed afterwards: "+strings.Join(missing, ", ")
 		return res
 	}
-	if detail, ok := p.check(ctx); !ok {
-		res.Code, res.Detail = protocol.CodeFailedVerification, detail
+	detail, ok := p.check(ctx)
+	if !ok {
+		res.Code = protocol.CodeFailedVerification
 	}
+	res.Detail = detail // also when it passed: what the check found and did not count (ADR-0231)
 	return res
 }
 
@@ -377,6 +380,8 @@ type pipPlanner struct {
 	loc   Location
 	tmp   string
 	short shortAges // fixes the hub named (ADR-0111)
+	// known: what pip check reported before the install, line by line (ADR-0231).
+	known map[string]bool
 }
 
 func (p *pipPlanner) python() string {
@@ -448,6 +453,14 @@ func (p *pipPlanner) plan(ctx context.Context, targets []target) ([]protocol.Vet
 }
 
 func (p *pipPlanner) install(ctx context.Context, _ []target, plan []protocol.VetPackage) ([]byte, UpdateResult) {
+	// What pip check reports now was there before this run; verify counts only what comes on top (ADR-0231). A
+	// check that did not run leaves nothing known, so every later line counts.
+	p.known = map[string]bool{}
+	if r := p.run(ctx, "check"); r.Ran() && r.ExitCode != 0 {
+		for _, l := range reportLines(r.Stdout) {
+			p.known[l] = true
+		}
+	}
 	args := append([]string{"install", "--no-deps"}, p.common()...) // exactly the vetted plan, nothing resolved anew
 	for _, e := range plan {
 		args = append(args, e.Name+"=="+e.Version)
@@ -460,12 +473,45 @@ func (p *pipPlanner) install(ctx context.Context, _ []target, plan []protocol.Ve
 	return log, UpdateResult{}
 }
 
+// check runs pip check after the install. A location can hold requirements pip calls broken that no update of it
+// touches, for instance distribution packages a virtual environment sees through the system's site-packages; they
+// would fail every update of the location. So only a line pip check did not report before the install fails the
+// run (ADR-0231). pip check has one exit code for any number of problems and no structured output, so its report
+// is compared line by line, as text that is not read further; a line names package and version, so a problem of a
+// package the run changed counts as new.
 func (p *pipPlanner) check(ctx context.Context) (string, bool) {
 	r := p.run(ctx, "check")
-	if !r.Ran() || r.ExitCode != 0 {
-		return "pip check: " + tail(append(r.Stdout, r.Stderr...)), false
+	if !r.Ran() {
+		return "pip check did not run: " + tail(append(r.Stdout, r.Stderr...)), false
 	}
-	return "", true
+	if r.ExitCode == 0 {
+		return "", true
+	}
+	lines := reportLines(r.Stdout)
+	var fresh []string
+	for _, l := range lines {
+		if !p.known[l] {
+			fresh = append(fresh, l)
+		}
+	}
+	switch {
+	case len(lines) == 0: // failed without naming a problem: nothing to compare
+		return "pip check: " + tail(append(r.Stdout, r.Stderr...)), false
+	case len(fresh) > 0:
+		return "pip check: " + tail([]byte(strings.Join(fresh, "\n"))), false
+	}
+	return fmt.Sprintf("pip check reports %d problem(s) it reported before the update as well", len(lines)), true
+}
+
+// reportLines: the non-empty lines of a tool's report, trimmed.
+func reportLines(b []byte) []string {
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // --- npm (global, Node-RED, projects) -----------------------------------------------------------------------------

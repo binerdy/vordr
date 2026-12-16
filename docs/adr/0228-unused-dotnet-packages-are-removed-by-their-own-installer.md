@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: maintainer (2026-12-16, asked for the removal of an unused .NET release as the fix of a finding); proposed by Claude
+decision-makers: maintainer (2026-12-16, asked for the removal of an unused .NET release as the fix of a finding; accepted with the merge); proposed by Claude
 ---
 
 # An unused .NET package is removed by its own installer, with a verb `remove` that `agent.yaml` allows with one switch

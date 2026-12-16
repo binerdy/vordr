@@ -24,7 +24,10 @@ type fakePM struct {
 	plan     map[string]string // what the dry run resolves: name -> version (targets included)
 	npmError string            // npm --json error code for the dry run
 	install  bool              // install really changes the versions
-	check    int               // pip check exit code
+	check    int               // not 0: pip check reports a problem of its own after the install
+	broken   []string          // what pip check reports before the install already, and again after it
+	checkErr bool              // pip check after the install fails without naming a problem
+	ran      bool              // the install ran
 	calls    [][]string        // every command, as args
 	lockOld  map[string]string // npm-dir: the lock before
 	resolved map[string]string // npm: where the dry run says a planned name comes from (ADR-0128); none: no "resolved"
@@ -45,6 +48,7 @@ func (f *fakePM) Run(_ context.Context, c Command) runner.Result {
 		raw, _ := json.Marshal(rep)
 		_ = os.WriteFile(c.Args[i+1], raw, 0o644)
 	case strings.Contains(args, "pip install"):
+		f.ran = true
 		if f.install {
 			for _, a := range c.Args {
 				if n, v, ok := strings.Cut(a, "=="); ok {
@@ -57,7 +61,17 @@ func (f *fakePM) Run(_ context.Context, c Command) runner.Result {
 			}
 		}
 	case strings.Contains(args, "pip check"):
-		return runner.Result{ExitCode: f.check, Stdout: []byte("broken requirement")}
+		lines := append([]string{}, f.broken...)
+		switch {
+		case f.ran && f.checkErr:
+			return runner.Result{ExitCode: 2, Stderr: []byte("pip crashed")}
+		case f.ran && f.check != 0:
+			lines = append(lines, "requests 2.32.3 requires idna, which is not installed.")
+		}
+		if len(lines) == 0 {
+			return runner.Result{Stdout: []byte("No broken requirements found.\n")}
+		}
+		return runner.Result{ExitCode: 1, Stdout: []byte(strings.Join(lines, "\n") + "\n")}
 	case strings.Contains(args, "--package-lock-only"):
 		if f.npmError != "" {
 			return runner.Result{ExitCode: 1, Stdout: []byte(`{"error":{"code":"` + f.npmError + `","summary":"x"}}`)}
@@ -209,6 +223,55 @@ func TestPipUpdate(t *testing.T) {
 			}
 			if c.want == protocol.CodeOK && !slices.Equal(res.Changed, []string{"requests 2.31.0 -> 2.32.3"}) {
 				t.Errorf("changed %v", res.Changed)
+			}
+		})
+	}
+}
+
+// pip check after the install fails the run only for what it did not report before it (ADR-0231): a requirement
+// that was broken before, of a package the run does not touch, stays out of the verdict and is named in the detail.
+func TestPipCheckCountsOnlyNewProblems(t *testing.T) {
+	old := []string{"other 1.0 requires gone, which is not installed.", "more 2.0 requires absent, which is not installed."}
+	for _, c := range []struct {
+		name     string
+		broken   []string
+		check    int
+		checkErr bool
+		want     protocol.Code
+		detail   string // part of the detail
+		without  string // must not be in the detail
+	}{
+		{name: "nothing broken", want: protocol.CodeOK},
+		{name: "broken before, unchanged", broken: old, want: protocol.CodeOK, detail: "2 problem(s)"},
+		{name: "broken before, one more after", broken: old, check: 1, want: protocol.CodeFailedVerification,
+			detail: "requests 2.32.3 requires idna", without: "other 1.0"},
+		{name: "new after", check: 1, want: protocol.CodeFailedVerification, detail: "requests 2.32.3 requires idna"},
+		{name: "check fails without a report", broken: old, checkErr: true, want: protocol.CodeFailedVerification,
+			detail: "pip crashed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			loc, site := venvLocation(t)
+			pm := &fakePM{t: t, site: site, plan: map[string]string{"requests": "2.32.3"}, install: true,
+				broken: c.broken, check: c.check, checkErr: c.checkErr}
+			res := newUpdater(t, pm, vetAll(nil)).Update(context.Background(), loc, "", func() error { return nil })
+			if res.Code != c.want {
+				t.Fatalf("code %s, want %s: %s", res.Code, c.want, res.Detail)
+			}
+			if !strings.Contains(res.Detail, c.detail) || (c.without != "" && strings.Contains(res.Detail, c.without)) {
+				t.Errorf("detail %q", res.Detail)
+			}
+			// The first check comes before the install: it is the state the run found.
+			first, inst := -1, -1
+			for i, call := range pm.calls {
+				switch args := strings.Join(call, " "); {
+				case strings.Contains(args, "pip check") && first < 0:
+					first = i
+				case strings.Contains(args, "pip install --no-deps"):
+					inst = i
+				}
+			}
+			if first < 0 || inst < 0 || first > inst {
+				t.Errorf("pip check at %d, install at %d", first, inst)
 			}
 		})
 	}

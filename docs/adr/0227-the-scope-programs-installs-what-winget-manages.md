@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: maintainer (2026-12-16, asked for a way to update everything except Windows itself); proposed by Claude
+decision-makers: maintainer (2026-12-16, asked for a way to update everything except Windows itself; accepted with the merge); proposed by Claude
 ---
 
 # The scope `programs` installs what winget manages and never Windows Update

@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: maintainer (2026-12-16, asked for a fixed way to hold a winget package for the agent and to show what is held); proposed by Claude
+decision-makers: maintainer (2026-12-16, asked for a fixed way to hold a winget package for the agent and to show what is held; accepted with the merge); proposed by Claude
 ---
 
 # A winget package is held in agent.yaml and shown as held
