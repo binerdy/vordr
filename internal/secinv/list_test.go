@@ -232,15 +232,22 @@ func TestWingetAnswer(t *testing.T) {
 // version that is (ADR-0235); what winget gives no single answer for keeps its update.
 func TestTheWingetScriptFindsOlderCopies(t *testing.T) {
 	got := parseWinget(wingettest.Answer(t, winget.BesideScript+"\n"+wingetScript))
-	type version struct{ available, beside string }
+	type version struct{ available, beside, besideEntry string }
 	seen := map[string]version{}
 	for _, p := range got.Packages {
-		seen[p.ID+" "+p.Installed] = version{p.Available, p.Beside}
+		seen[p.ID+" "+p.Installed] = version{p.Available, p.Beside, p.BesideEntry}
+		entry := strings.ToLower(p.ID + " " + p.Installed)
+		if p.ID == "Example.Current" {
+			entry = "" // winget names none
+		}
+		if p.Entry != entry {
+			t.Errorf("%s %s: entry %q, want %q", p.ID, p.Installed, p.Entry, entry)
+		}
 	}
-	want := map[string]version{"Example.Single 1.0": {"2.0", ""}, "Example.Current 3.0": {"", ""},
-		"Example.Copies 4.1.0": {"", "4.1.1"}, "Example.Copies 4.1.1": {"", ""}, "Example.Ahead 5.0": {"", "5.2"},
-		"Example.Behind 6.0": {"6.2", ""}, "Example.Two 7.0": {"7.1", ""}, "Example.Error 8.0": {"8.1", ""},
-		"Example.Unknown Unknown": {"9.0", ""}}
+	want := map[string]version{"Example.Single 1.0": {"2.0", "", ""}, "Example.Current 3.0": {"", "", ""},
+		"Example.Copies 4.1.0": {"", "4.1.1", "example.copies 4.1.1"}, "Example.Copies 4.1.1": {"", "", ""},
+		"Example.Ahead 5.0": {"", "5.2", "example.ahead 5.2"}, "Example.Behind 6.0": {"6.2", "", ""},
+		"Example.Two 7.0": {"7.1", "", ""}, "Example.Error 8.0": {"8.1", "", ""}, "Example.Unknown Unknown": {"9.0", "", ""}}
 	if got.State != WingetOK || !maps.Equal(seen, want) {
 		t.Errorf("%s: %v, want %v", got.State, seen, want)
 	}

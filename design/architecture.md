@@ -178,6 +178,7 @@ The set of verbs is closed. What is not listed here does not exist
 | `check` | – | query the sources again (package lists, Windows Update search) | always allowed; at most every 5 min |
 | `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<location>[/<name>]` (pip/npm, 11.4), `image:<project>/<service>` or `images` (container images, 11.5); `outside_window` (6.4) | install updates | scope is in `install.allowed_scopes` (for `pkg:` the location in `packages.update`; for `images` every service that an `image:` entry names), window open or a reason, preconditions met |
 | `remove` | `scope`: `dotnet:<package>` (Windows); `outside_window` (6.4) | uninstall a .NET package nothing on the host needs ([security-findings.md](security-findings.md) 7.1) | `remove.unused_dotnet`, window open or a reason, minimum interval, and the agent's own check right before finds it unused |
+| `remove` | `scope`: `older:<winget package>/<version>` (Windows); `outside_window` (6.4) | uninstall an older copy of a program whose newest version is installed beside it ([security-findings.md](security-findings.md) 7.2) | `remove.older_copies`, window open or a reason, minimum interval, and the agent's own check right before finds that only this copy goes |
 | `reboot` | `outside_window` (6.4) | reboot | `reboot.allowed`, window open or a reason (not with `reboot.window_only`), a reboot is actually needed, the last one did not fail, and `reboot.idle_check` says idle (10.2) |
 | `agent_update` | signed manifest, one-time token | agent swaps itself | `agent_update.enabled`; manifest signed by the operator |
 | `cancel` | `job_id` | abort a run; **not built** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): defined in the protocol, the hub sends none and an agent answers it with `rejected_unsupported` | would hold only until the package installation begins; after that the package manager runs to the end, otherwise the system would stay half updated |
@@ -185,7 +186,9 @@ The set of verbs is closed. What is not listed here does not exist
 
 `app:<id>` points to an entry of the app list that the agent reports itself from its configuration. Package names
 never come from the hub. `dotnet:<package>` names a package the agent itself reported as unused, and the agent looks
-it up again before it acts ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)).
+it up again before it acts ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md));
+the same holds for a copy `older:…` names
+([ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)).
 
 Deliberately absent: run commands, transfer files, change configuration, reinstall packages, remove any other package,
 restart arbitrary services.
@@ -428,8 +431,8 @@ Results (`problem` = sets `binary_sensor.<node>_problem`):
 | `rejected_not_allowed` | the local policy forbids the verb (e.g. `reboot` with `reboot.allowed: false`) | the host's policy | no |
 | `rejected_unsupported` | this agent version or platform cannot do the verb; the hub should not have sent it | update the agent | yes |
 | `rejected_not_idle` | the host's own idle check (`reboot.idle_check`) says it is busy, or could not say that it is idle; nothing was rebooted ([ADR-0155](../docs/adr/0155-an-idle-check-of-the-host-can-hold-a-reboot.md)) | wait until the host's own tasks are done, then reboot again | no |
-| `rejected_in_use` | removal of a .NET package: a site, a service, a task, an application on the disk or a running process needs it; the detail names them, and nothing was removed ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)) | leave it, or move what uses it to a newer .NET first | no |
-| `rejected_changed` | removal of a .NET package: it is gone, or the host can no longer tell that nothing needs it; nothing was removed | look at the host's next inventory | no |
+| `rejected_in_use` | removal of a .NET package or an older copy: a site, a service, a task, an application on the disk or a running process needs it; the detail names them, and nothing was removed ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md), [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)) | leave it, or first stop or move what uses it | no |
+| `rejected_changed` | removal of a .NET package or an older copy: it is gone, or the host can no longer tell that nothing needs it and nothing else goes with it; nothing was removed | look at the host's next inventory | no |
 | `rejected_last_reboot_failed` | the last reboot through Vördr did not take (`failed_verification`), and the host has not booted another way since ([ADR-0153](../docs/adr/0153-a-reboot-that-did-not-take-holds-further-reboots-until-the-host-boots-another-way.md)) | reboot the host another way once; look why the last reboot did not help | yes |
 | `precheck_disk_space` | too little space (package cache, `/boot`) | clean up | yes |
 | `precheck_package_db_broken` | package database interrupted (`dpkg --audit` not empty) | `dpkg --configure -a` by hand | yes |
@@ -610,9 +613,10 @@ An `update` entity expects two versions; for a set of packages there is no singl
 ### 8.4 Commands and thresholds
 
 Commands come as `command` over `/v1/ha` ([ha-integration.md](ha-integration.md), section 5): `check`, `install`
-(default scope), `install_security`, `install_app:<id>`, `remove_dotnet:<package>`, `reboot`, `agent_update`, plus the
-commands for pip/npm locations and container images (11.4, 11.5). The hub checks each against the verbs and the reported policy of the host
-and against the client's role (12) before it signs a job; the agent checks it itself anyway.
+(default scope), `install_security`, `install_app:<id>`, `remove_dotnet:<package>`,
+`remove_older:<winget package>/<version>`, `reboot`, `agent_update`, plus the commands for pip/npm locations and
+container images (11.4, 11.5). The hub checks each against the verbs and the reported policy of the host and against the
+client's role (12) before it signs a job; the agent checks it itself anyway.
 
 Taken over from the earlier agent: entities appear and disappear only on a complete view, and "not yet decided" is
 something other than "should not exist" (tri-state, ha-integration.md 6a).
@@ -1249,10 +1253,12 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
   - **How it is told:** For every upgradable package the script asks winget once more by its exact id, as an upgrade
     does. Is the newest version installed, the entry is an older copy. Without a single clear answer it stays a pending
     update.
-  - **What becomes of it:** It is not pending, no install takes it, and it raises no problem. Only uninstalling it on
-    the host removes it.
+  - **What becomes of it:** It is not pending, no install takes it, and it raises no problem. Only an uninstall removes
+    it: by the agent, where `remove.older_copies` allows it and only this copy goes
+    ([security-findings.md](security-findings.md) 7.2), else by a person on the host.
   - **Where it appears:** As `older_beside` with both versions: in the report, in the hub's view, as an attribute of the
-    pending updates in HA (integration 0.61.0) and in `vordr-hub show`.
+    pending updates in HA (integration 0.61.0) and in `vordr-hub show`. The view also says whether the host can uninstall
+    it by itself, and why not.
 - **Install:** `Update-WinGetPackage -Mode Silent` per package, one after the other, in one PowerShell process. It
   reports one JSON line per package with winget's own status (`PSInstallResultStatus`), the exit code of the installer
   and `RebootRequired`. From this:

@@ -282,7 +282,7 @@
               "rejected_not_allowed": "Abgelehnt: vom Host nicht erlaubt",
               "rejected_unsupported": "Abgelehnt: nicht unterstützt",
               "rejected_not_idle": "Abgelehnt: Host beschäftigt (Leerlauf-Prüfung)",
-              "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht dieses .NET-Paket",
+              "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht oder benutzt dieses Paket",
               "rejected_changed": "Abgelehnt: das Paket hat sich seit dem Angebot geändert",
               "rejected_last_reboot_failed": "Abgelehnt: der letzte Neustart hat nicht gewirkt",
               "precheck_disk_space": "Zu wenig Speicherplatz",
@@ -327,7 +327,7 @@
               "rejected_not_allowed": "Richtlinie des Hosts prüfen",
               "rejected_unsupported": "Agent aktualisieren",
               "rejected_not_idle": "Warten, bis die eigenen Aufgaben des Hosts fertig sind (seine Leerlauf-Prüfung, reboot.idle_check), dann erneut neu starten",
-              "rejected_in_use": "Das Paket lassen, oder zuerst auf ein neueres .NET umstellen, was es braucht",
+              "rejected_in_use": "Das Paket lassen, oder zuerst beenden oder umstellen, was es braucht",
               "rejected_changed": "Das nächste Sicherheitsinventar des Hosts ansehen, dann neu entscheiden",
               "rejected_last_reboot_failed": "Den Host einmal anders neu starten und nachsehen, warum der letzte Neustart nicht half (z. B. welchen Kernel der Bootloader startet)",
               "precheck_disk_space": "Platz schaffen (Paket-Cache, /boot)",
@@ -373,7 +373,7 @@
               "rejected_not_allowed": "Abgelehnt: vom Host nicht erlaubt",
               "rejected_unsupported": "Abgelehnt: nicht unterstützt",
               "rejected_not_idle": "Abgelehnt: Host beschäftigt (Leerlauf-Prüfung)",
-              "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht dieses .NET-Paket",
+              "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht oder benutzt dieses Paket",
               "rejected_changed": "Abgelehnt: das Paket hat sich seit dem Angebot geändert",
               "rejected_last_reboot_failed": "Abgelehnt: der letzte Neustart hat nicht gewirkt",
               "precheck_disk_space": "Zu wenig Speicherplatz",
@@ -451,7 +451,7 @@
           "rejected_not_allowed": "Abgelehnt: vom Host nicht erlaubt",
           "rejected_unsupported": "Abgelehnt: nicht unterstützt",
           "rejected_not_idle": "Abgelehnt: Host beschäftigt (Leerlauf-Prüfung)",
-          "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht dieses .NET-Paket",
+          "rejected_in_use": "Abgelehnt: etwas auf dem Host braucht oder benutzt dieses Paket",
           "rejected_changed": "Abgelehnt: das Paket hat sich seit dem Angebot geändert",
           "rejected_last_reboot_failed": "Abgelehnt: der letzte Neustart hat nicht gewirkt",
           "precheck_disk_space": "Zu wenig Speicherplatz",
@@ -948,7 +948,7 @@
     },
     "problem_rejected_in_use": {
       "title": "Vördr: Update-Problem auf {node}",
-      "description": "Abgelehnt: etwas auf dem Host braucht dieses .NET-Paket.\n\nNächster Schritt: Das Paket lassen, oder zuerst auf ein neueres .NET umstellen, was es braucht."
+      "description": "Abgelehnt: etwas auf dem Host braucht oder benutzt dieses Paket.\n\nNächster Schritt: Das Paket lassen, oder zuerst beenden oder umstellen, was es braucht."
     },
     "problem_rejected_changed": {
       "title": "Vördr: Update-Problem auf {node}",

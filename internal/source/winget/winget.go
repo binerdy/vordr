@@ -30,7 +30,7 @@ var (
 	listScript string
 	//go:embed upgrade.ps1
 	upgradeScript string
-	// BesideScript defines Get-VordrBeside, for every script that says what winget would upgrade (ADR-0235).
+	// BesideScript defines Get-VordrBeside and Get-VordrNewest, for every script that says what winget would upgrade (ADR-0235).
 	//go:embed beside.ps1
 	BesideScript string
 )

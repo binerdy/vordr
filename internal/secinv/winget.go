@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"strings"
+	"unicode"
 
 	"github.com/psewar/vordr/internal/runner"
 	"github.com/psewar/vordr/internal/source"
@@ -31,16 +32,26 @@ func listWinget(ctx context.Context, w *winget.Winget) WingetList {
 	return parseWinget(res)
 }
 
+// entryName: the name of a key in the uninstall list as winget gives it, "" for anything that is none.
+func entryName(s string) string {
+	if len(s) > MaxTextLen || strings.Contains(s, `\`) || strings.ContainsFunc(s, unicode.IsControl) {
+		return ""
+	}
+	return s
+}
+
 func parseWinget(res runner.Result) WingetList {
 	var answer struct {
 		Status   string `json:"status"`
 		Packages []struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Installed string `json:"installed"`
-			Available string `json:"available"`
-			Source    string `json:"source"`
-			Beside    string `json:"beside"`
+			ID          string `json:"id"`
+			Name        string `json:"name"`
+			Installed   string `json:"installed"`
+			Available   string `json:"available"`
+			Source      string `json:"source"`
+			Entry       string `json:"entry"`
+			Beside      string `json:"beside"`
+			BesideEntry string `json:"beside_entry"`
 		} `json:"packages"`
 	}
 	lines := strings.Split(strings.TrimSpace(string(res.Stdout)), "\n")
@@ -63,7 +74,8 @@ func parseWinget(res runner.Result) WingetList {
 			continue
 		}
 		out.Packages = append(out.Packages, WingetPackage{ID: p.ID, Name: p.Name, Installed: p.Installed,
-			Available: p.Available, Source: p.Source, Beside: p.Beside})
+			Available: p.Available, Source: p.Source, Entry: entryName(p.Entry), Beside: p.Beside,
+			BesideEntry: entryName(p.BesideEntry)})
 	}
 	return out
 }

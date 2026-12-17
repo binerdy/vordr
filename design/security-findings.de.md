@@ -26,7 +26,7 @@ Menschen, mit Grund.
 | `microsoft-update` | ein Update von Windows oder einem anderen Microsoft-Produkt | gebaut: `install` mit `security` oder `all`, per Knopf; welches Update ihn hat: noch nicht gebaut (5.7) |
 | `application-update` | das Update des Werkzeugs oder der Applikation, die ihn mitbringt | gebaut, wenn der Besitzer ein winget-Paket ist; sonst dessen eigener Weg, Vördr nennt ihn (5.5) |
 | `dotnet-remove` | ein .NET-Paket deinstallieren, das niemand braucht | gebaut: `remove` mit `dotnet:<paket>`, per Knopf (5.3, 7.1) |
-| `remove-candidate` | eine Datei ohne Besitzer und Nutzer wegräumen | `remove` mit `file:<id>`, noch nicht gebaut (5.6, 7.2) |
+| `remove-candidate` | eine Datei ohne Besitzer und Nutzer wegräumen | `remove` mit `file:<id>`, noch nicht gebaut (5.6, 7.3) |
 | `dotnet-migrate` | ein Build der Applikation auf einem unterstützten .NET | bewusst nicht: Vördr nennt die Applikationen (5.4) |
 | `vendor-update-missing` | noch nichts: der Hersteller hat kein neueres Release | bewusst nicht: Vördr sagt es (5.8) |
 | `manual` | ein Mensch | der Grund als Code (5.8) |
@@ -231,8 +231,8 @@ ein Aufschub ist der Prozess der Organisation. `manual` mit seinem Grund: Das Pr
 Paketquelle von Vördr kennt es (`no_package_source`, sein eigener Updater behebt es); nichts sagt, woher die Datei
 kommt (`no_owner_found`); der Host kann es nicht sagen (`undecided`); die neuste Version ist neben dieser älteren
 Kopie installiert, die nur ihre eigene Deinstallation entfernt (`newest_beside`,
-[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)). Ohne
-Antwort von winget (`winget.state`) kann ein `winget-upgrade` nicht genannt werden und wird `manual`.
+[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)); 7.2 sagt, wann der Agent
+das kann. Ohne Antwort von winget (`winget.state`) kann ein `winget-upgrade` nicht genannt werden und wird `manual`.
 
 ## 6. Funde über die Leitstelle
 
@@ -304,7 +304,45 @@ remove:
   Installers.
 - **Der Weg zurück** ist, dieselbe Version wieder zu installieren.
 
-### 7.2 Verwaiste Dateien
+### 7.2 Ältere Kopien neben der neusten Version
+
+Gebaut; entschieden in [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md).
+
+```yaml
+remove:
+  older_copies: true   # standardmässig aus; nur Windows
+```
+
+- **Beurteilt im Inventar:** `olderCopies` hat jede Kopie, die winget getrennt von ihrer neusten Version führt, mit
+  `removable`, den Gründen dagegen und dem, was sie benutzt. Sie kann gehen, wenn Windows Installer sie für die ganze
+  Maschine installiert hat, jede Datei nennt, die mitgeht, und keine davon zu etwas anderem gehört.
+
+  | Grund | Bedeutung |
+  |---|---|
+  | `entry_unclear` | winget sagt nicht, welcher Eintrag der Deinstallationsliste sie ist, oder zwei passen |
+  | `not_windows_installer` | sie hat ein eigenes Deinstallationsprogramm |
+  | `other_account` | für ein einzelnes Konto installiert; nur dieses Konto kann sie deinstallieren |
+  | `files_unknown` | Windows Installer nennt nicht jede Datei, die mitginge |
+  | `newest_unclear` | es ist nicht bekannt, welche Dateien die neuste Version hat |
+  | `shared` | ihre Deinstallation nähme Dateien oder einen Dienst mit, die die neuste Version, ein anderes Programm oder Windows hat |
+  | `in_use` | eine Site, ein Dienst, eine Aufgabe oder ein Prozess startet aus ihren Ordnern oder hat ihre Dateien geladen |
+  | `not_elevated`, `iis_config_unreadable`, `tasks_unreadable` | die Prüfung ist unvollständig |
+
+- **Was beide Versionen teilen,** bleibt, wenn Windows Installer es für beide zählt: Eine Datei unter einer Komponente
+  geht erst mit der letzten Installation. Dieselbe Datei unter zwei Komponenten ist `shared`.
+- **Angebot:** wie bei den .NET-Paketen, mit `capabilities.remove_older`, dem Befehl `remove_older:<paket>/<version>`
+  und dem Umfang `older:<paket>/<version>`, zum Beispiel `older:Example.App/4.1.0`. `older_beside` der Ansicht trägt
+  `removable`, `blocked` und `used_by`, auch wo die Richtlinie das Entfernen nicht erlaubt.
+- **Direkt davor:** Der Agent fragt winget noch einmal, beurteilt die Kopie neu und sucht unter den Dateien, die gehen,
+  offene Programme und Bibliotheken. In Gebrauch ist `rejected_in_use`, alles andere dagegen `rejected_changed`.
+- **Das Entfernen:** `msiexec /x {ProductCode} /qn /norestart` mit Protokoll. Es schliesst kein Programm und startet den
+  Host nie neu.
+- **Danach** muss jede Datei, die die neuste Version hatte, noch da sein; eine verlorene ist `failed_verification` mit
+  dem Rat, die neuste Version zu reparieren. Dann entscheidet die Deinstallationsliste wie in 7.1.
+- **Nicht geprüft:** Einstellungen. Eine Umgebungsvariable, ein Skript oder eine Konfigurationsdatei kann den Ordner der
+  alten Version noch nennen; der Client sagt das, bevor jemand bestätigt.
+
+### 7.3 Verwaiste Dateien
 
 Noch nicht gebaut; vorgeschlagen in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
 
@@ -322,9 +360,10 @@ Host.
 | neue Nachricht `system_inventory` (Agent → Leitstelle) | das Inventar aus 3.1, hinter einem Feature der Leitstelle | 3, gebaut |
 | `/v1/ha` `findings` / `findings_result` | ein Client gibt der Leitstelle die Liste eines Hosts | 3, gebaut |
 | `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes, .NET-Pakete | 3, gebaut |
-| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet` (4, gebaut); `remove.files` | 3, 4 |
-| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete |
-| `HostView.capabilities` | `remove_dotnet` (gebaut); `remove_file` | 4 |
+| `HostView.older_beside` | pro älterer Kopie `removable`, `blocked`, `used_by` | 4, gebaut |
+| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies` (4, gebaut); `remove.files` | 3, 4 |
+| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete und ältere Kopien |
+| `HostView.capabilities` | `remove_dotnet`, `remove_older` (gebaut); `remove_file` | 4 |
 
 ## 9. Bedrohungsmodell
 

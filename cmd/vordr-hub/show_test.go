@@ -34,9 +34,16 @@ func TestShowNamesOlderCopies(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
 	printShow(&out, hub.NodeView{Node: "pc", State: wire.StateApproved, ReportAt: &at, Pending: &none, Security: &none,
 		View: &wire.HostView{Pending: &none, Security: &none, Installable: &none,
-			OlderBeside: []wire.OlderVersionView{{Name: "Example.App", Version: "4.1.0", Newest: "4.1.1"}}}}, time.UTC)
-	if want := "Example.App 4.1.0, with 4.1.1 installed beside it: uninstall it on the host"; !strings.Contains(out.String(), want) {
-		t.Errorf("%q is missing in:\n%s", want, out.String())
+			Capabilities: wire.Capabilities{RemoveOlder: []string{"Example.Free/1.0"}}, // ADR-0236
+			OlderBeside: []wire.OlderVersionView{{Name: "Example.App", Version: "4.1.0", Newest: "4.1.1"},
+				{Name: "Example.Free", Version: "1.0", Newest: "2.0", Removable: true},
+				{Name: "Example.Used", Version: "1.0", Newest: "2.0", Blocked: []string{"in_use"}, UsedBy: []string{"service x"}}}}}, time.UTC)
+	for _, want := range []string{"Example.App 4.1.0, with 4.1.1 installed beside it: uninstall it on the host\n",
+		"Example.Free 1.0, with 2.0 installed beside it: a client can have it uninstalled\n",
+		"Example.Used 1.0, with 2.0 installed beside it: uninstall it on the host (not from here: in_use, service x)\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is missing in:\n%s", want, out.String())
+		}
 	}
 }
 

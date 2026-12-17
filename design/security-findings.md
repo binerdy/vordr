@@ -24,7 +24,7 @@ names what fixes it. Where its principles allow, a button fixes it; the rest it 
 | `microsoft-update` | an update of Windows or another Microsoft product | built: `install` with `security` or `all`, by button; which update has it: not built yet (5.7) |
 | `application-update` | the update of the tool or application that brings it | built when the owner is a winget package; otherwise its own way, Vördr names it (5.5) |
 | `dotnet-remove` | uninstalling a .NET package nothing needs | built: `remove` with `dotnet:<package>`, by button (5.3, 7.1) |
-| `remove-candidate` | moving away a file without owner and user | `remove` with `file:<id>`, not built yet (5.6, 7.2) |
+| `remove-candidate` | moving away a file without owner and user | `remove` with `file:<id>`, not built yet (5.6, 7.3) |
 | `dotnet-migrate` | a build of the application on a supported .NET | deliberately not: Vördr names the applications (5.4) |
 | `vendor-update-missing` | nothing yet: the vendor has no newer release | deliberately not: Vördr says so (5.8) |
 | `manual` | a person | the reason as a code (5.8) |
@@ -218,8 +218,8 @@ deferral is the organisation's process. `manual` with its reason: the product is
 Vördr knows it (`no_package_source`, its own updater fixes it); nothing says where the file comes from
 (`no_owner_found`); the host cannot tell (`undecided`); the newest version is installed beside this older copy, which
 only its own uninstall removes (`newest_beside`,
-[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)). Without winget's answer (`winget.state`), a
-`winget-upgrade` cannot be named and becomes `manual`.
+[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)); 7.2 says when the agent
+can do that. Without winget's answer (`winget.state`), a `winget-upgrade` cannot be named and becomes `manual`.
 
 ## 6. Findings through the hub
 
@@ -286,7 +286,44 @@ remove:
   that were open; still there is `failed_verification`, or `failed_package_manager` with the installer's exit code.
 - **The way back** is installing the same version again.
 
-### 7.2 Orphaned files
+### 7.2 Older copies beside the newest version
+
+Built; decided in [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md).
+
+```yaml
+remove:
+  older_copies: true   # off by default; Windows only
+```
+
+- **Judged in the inventory:** `olderCopies` has every copy winget lists apart from its newest version, with `removable`,
+  the reasons against it and what uses it. It can go when Windows Installer put it there for the whole machine, says
+  every file that goes, and none of them belongs to anything else.
+
+  | Reason | Meaning |
+  |---|---|
+  | `entry_unclear` | winget does not say which entry of the uninstall list it is, or two fit |
+  | `not_windows_installer` | it has an uninstaller of its own |
+  | `other_account` | installed for a single account; only that account can uninstall it |
+  | `files_unknown` | Windows Installer does not say every file that would go |
+  | `newest_unclear` | it is not known which files the newest version has |
+  | `shared` | its uninstall would take files or a service the newest version, another program or Windows has |
+  | `in_use` | a site, service, task or process starts from its folders or has its files loaded |
+  | `not_elevated`, `iis_config_unreadable`, `tasks_unreadable` | the check is incomplete |
+
+- **What both versions share** stays when Windows Installer counts it for both: a file under one component goes only
+  with the last installation. The same file under two components is `shared`.
+- **Offer:** as for .NET packages, with `capabilities.remove_older`, the command `remove_older:<package>/<version>` and
+  the scope `older:<package>/<version>`, for example `older:Example.App/4.1.0`. The view's `older_beside` carries
+  `removable`, `blocked` and `used_by`, also where the policy does not allow the removal.
+- **Right before:** the agent asks winget again, judges the copy anew and looks for open programs and libraries among
+  the files that go. In use is `rejected_in_use`, anything else against it `rejected_changed`.
+- **The removal:** `msiexec /x {ProductCode} /qn /norestart` with a log. It closes no program and never restarts the host.
+- **Afterwards** every file the newest version had must still be there; a lost one is `failed_verification` with the
+  advice to repair the newest version. Then the uninstall list decides as in 7.1.
+- **Not checked:** settings. An environment variable, a script or a configuration file may still name the folder of the
+  old version; the client says so before the person confirms.
+
+### 7.3 Orphaned files
 
 Not built yet; proposed in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
 
@@ -303,9 +340,10 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 | new message `system_inventory` (agent → hub) | the inventory of 3.1, behind a hub feature | 3, built |
 | `/v1/ha` `findings` / `findings_result` | a client hands the hub a host's list | 3, built |
 | `HostView.security_findings` | counts per status, findings with remedy, runtimes, .NET packages | 3, built |
-| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet` (4, built); `remove.files` | 3, 4 |
-| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages |
-| `HostView.capabilities` | `remove_dotnet` (built); `remove_file` | 4 |
+| `HostView.older_beside` | per older copy `removable`, `blocked`, `used_by` | 4, built |
+| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies` (4, built); `remove.files` | 3, 4 |
+| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages and older copies |
+| `HostView.capabilities` | `remove_dotnet`, `remove_older` (built); `remove_file` | 4 |
 
 ## 9. Threat model
 

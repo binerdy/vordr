@@ -89,7 +89,9 @@ Host wurde geprüft und hat nichts zu aktualisieren, z. B. als Template-Bedingun
   ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
 - Eine ältere Kopie eines Windows-Programms, die sein Installer neben der neusten Version stehen liess, ist kein
   ausstehendes Update. Das Attribut `older_beside` derselben Zahl nennt sie mit beiden Versionen; man deinstalliert sie
-  auf dem Host ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)).
+  auf dem Host ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)). Einen
+  Knopf dafür hat die Integration nicht: Andere Clients der Leitstelle können sie vom Agenten deinstallieren lassen
+  ([ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)).
 - Verwundbare Pakete, die ein Auffrischen der Abhängigkeiten eines Orts auf eine behobene Version heben kann, machen
   ihren Reparaturhinweis behebbar: „Beheben“ startet dieses Auffrischen, wie der Dienst `vordr.refresh_dependencies`
   es täte, für den Ort, den der Dialog nennt. Funde an einem anderen Ort bringen den Hinweis für diesen Ort zurück;

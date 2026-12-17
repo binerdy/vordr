@@ -236,6 +236,26 @@ func TestRemoveUnusedDotnetIsForWindows(t *testing.T) {
 	}
 }
 
+// remove.older_copies (ADR-0236) is off unless agent.yaml says so, only for Windows, and no install scope.
+func TestRemoveOlderCopiesIsForWindows(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	for system, want := range map[string]int{"linux": 1, "windows": 0} {
+		goos = system
+		cfg, issues := Parse([]byte("remove: {older_copies: true}\n"))
+		if !cfg.Remove.OlderCopies || cfg.Remove.UnusedDotnet || len(issues) != want ||
+			want == 1 && issues[0].Field != "remove.older_copies" {
+			t.Errorf("%s: %v, issues = %v", system, cfg.Remove, issues)
+		}
+		if cfg, _ := Parse([]byte("remove: {unused_dotnet: true}\n")); cfg.Remove.OlderCopies {
+			t.Errorf("%s: on without the key", system)
+		}
+	}
+	if _, issues := Parse([]byte("install: {allowed_scopes: [security, 'older:Example.App/4.1.0']}\n")); len(issues) == 0 ||
+		issues[0].Field != "install.allowed_scopes" {
+		t.Errorf("as an install scope: %v", issues)
+	}
+}
+
 // The scope programs is winget's (ADR-0227): valid on Windows, also as the install button's scope and next to the
 // others, and refused where there is no winget. It is never what runs automatically.
 func TestProgramsScopeIsForWindows(t *testing.T) {

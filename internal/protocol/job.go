@@ -19,7 +19,7 @@ type Job struct {
 	ID        string    `json:"job_id"`
 	Node      string    `json:"node"`
 	Verb      Verb      `json:"verb"`
-	Scope     string    `json:"scope,omitempty"`  // install: security | all | app:<id> ...; remove: dotnet:<package>
+	Scope     string    `json:"scope,omitempty"`  // install: security | all | app:<id> ...; remove: dotnet:<package>, older:<copy>
 	Target    string    `json:"target,omitempty"` // cancel only: the job id to cancel
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -178,7 +178,7 @@ func VerifyJob(sj SignedJob, hubKey []byte, node string, now time.Time, guard *R
 	return j, InvalidNone
 }
 
-// validParameters: install carries a scope, remove the scope of one .NET package, cancel a target job id, agent_update
+// validParameters: install carries a scope, remove the scope of what it takes away, cancel a target job id, agent_update
 // a manifest with its signature and a download token, backup a guest; nothing else carries any of these, and an install
 // never names a package to remove. Only install, reboot and remove may carry a reason to run outside the window.
 func validParameters(j Job) bool {
@@ -196,7 +196,7 @@ func validParameters(j Job) bool {
 	switch j.Verb {
 	case VerbInstall, VerbRemove:
 		s, ok := ParseScope(j.Scope)
-		return ok && (s.Kind == ScopeDotnet) == (j.Verb == VerbRemove) && j.Target == "" && !update
+		return ok && s.Removes() == (j.Verb == VerbRemove) && j.Target == "" && !update
 	case VerbCancel:
 		return j.Scope == "" && jobIDPattern.MatchString(j.Target) && !update
 	case VerbAgentUpdate:

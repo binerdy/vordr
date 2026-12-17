@@ -197,6 +197,20 @@ minimum interval and the burst of `install` hold for it, not `allowed_scopes`. U
 an older one refuses the file. `vordr-agent check-config` says whether the switch is on; installing the same version
 again is the way back.
 
+Older copies of a program (ADR-0236): some installers put a new version beside the old one, and no update removes the
+old copy. With this switch a client can have the agent uninstall it:
+
+```yaml
+remove:
+  older_copies: true
+```
+
+The agent uninstalls only what Windows Installer installed for the whole machine, and only when that takes nothing the
+newest version or another program has and nothing runs from it. Everything else stays a step on the host;
+`vordr-hub show` and the clients name the reason, for example `other_account`: sign in with the account that installed
+it and uninstall it there. Settings such as environment variables are not checked: look whether `PATH` or a script
+still names the folder of the old version. The same window, interval and burst hold as above.
+
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

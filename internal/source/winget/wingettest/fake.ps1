@@ -1,14 +1,21 @@
 # A stand-in for Microsoft.WinGet.Client, put before a script under test: functions win over cmdlets, so the script
 # asks these and no module is loaded. What winget lists with two copies of a program: each copy on its own in the whole
 # list, both as one package when asked for the id.
-function New-Package($id, $installed, $available, $update) {
-    $p = [pscustomobject]@{ Id = $id; Name = "$id name"; InstalledVersion = $installed; AvailableVersions = @($available, '0.1')
-        IsUpdateAvailable = $update; Source = 'winget' }
-    $p | Add-Member -MemberType ScriptMethod -Name CompareToVersion -PassThru -Value {
-        param($than)
+class FakePackage {
+    [string]$Id; [string]$Name; [string]$InstalledVersion; [string[]]$AvailableVersions; [bool]$IsUpdateAvailable
+    [string]$Source; [object]$CatalogPackageCOM
+    [string] CompareToVersion([string]$than) {
         if ($this.InstalledVersion -eq 'Unknown') { return 'Unknown' }
         return @('Lesser', 'Equal', 'Greater')[1 + ([version]$this.InstalledVersion).CompareTo([version]$than)]
     }
+}
+# Its entry in the uninstall list is "<id> <installed>" in lower case, except for a package of the store, which has none.
+function New-Package($id, $installed, $available, $update) {
+    $codes = @("$id $installed".ToLowerInvariant())
+    if ($id -eq 'Example.Current') { $codes = @() }
+    [FakePackage]@{ Id = $id; Name = "$id name"; InstalledVersion = $installed; AvailableVersions = @($available, '0.1')
+        IsUpdateAvailable = $update; Source = 'winget'
+        CatalogPackageCOM = [pscustomobject]@{ InstalledVersion = [pscustomobject]@{ ProductCodes = $codes } } }
 }
 function Get-Module { [pscustomobject]@{ Version = [version]'1.29.380'; Path = 'fake' } }
 function Import-Module { }

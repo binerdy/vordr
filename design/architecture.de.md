@@ -186,6 +186,7 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 | `check` | – | Quellen neu abfragen (Paketlisten, Windows-Update-Suche) | immer erlaubt; höchstens alle 5 min |
 | `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<ort>[/<name>]` (pip/npm, 11.4), `image:<projekt>/<dienst>` oder `images` (Container-Images, 11.5); `outside_window` (6.4) | Updates einspielen | Umfang steht in `install.allowed_scopes` (bei `pkg:` der Ort in `packages.update`; bei `images` jeder Dienst, den ein `image:`-Eintrag nennt), Fenster offen oder ein Grund, Vorbedingungen erfüllt |
 | `remove` | `scope`: `dotnet:<paket>` (Windows); `outside_window` (6.4) | ein .NET-Paket deinstallieren, das auf dem Host niemand braucht ([security-findings.de.md](security-findings.de.md) 7.1) | `remove.unused_dotnet`, Fenster offen oder ein Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor findet es ungebraucht |
+| `remove` | `scope`: `older:<winget-paket>/<version>` (Windows); `outside_window` (6.4) | eine ältere Kopie eines Programms deinstallieren, dessen neuste Version daneben installiert ist ([security-findings.de.md](security-findings.de.md) 7.2) | `remove.older_copies`, Fenster offen oder Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor ergibt, dass nur diese Kopie geht |
 | `reboot` | `outside_window` (6.4) | Neustart | `reboot.allowed`, Fenster offen oder ein Grund (nicht mit `reboot.window_only`), ein Neustart ist tatsächlich nötig, der letzte ist nicht gescheitert, und `reboot.idle_check` sagt „frei“ (10.2) |
 | `agent_update` | signiertes Manifest, Einmal-Token | Agent tauscht sich selbst | `agent_update.enabled`; Manifest vom Betreiber signiert |
 | `cancel` | `job_id` | Lauf abbrechen; **nicht gebaut** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): im Protokoll festgelegt, die Leitstelle sendet es nicht, und ein Agent beantwortet es mit `rejected_unsupported` | gälte nur bis zum Beginn der Paketinstallation; danach läuft der Paketmanager zu Ende, sonst bliebe das System halb aktualisiert |
@@ -193,7 +194,9 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 
 `app:<id>` verweist auf einen Eintrag der App-Liste, die der Agent selbst aus seiner Konfiguration meldet. Paketnamen
 kommen nie vom Hub. `dotnet:<paket>` nennt ein Paket, das der Agent selbst als ungebraucht gemeldet hat, und er schlägt
-es noch einmal nach, bevor er handelt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)).
+es noch einmal nach, bevor er handelt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md));
+dasselbe gilt für eine Kopie, die `older:…` nennt
+([ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)).
 
 Bewusst nicht vorhanden: Befehle ausführen, Dateien übertragen, Konfiguration ändern, Pakete neu installieren, andere
 Pakete entfernen, beliebige Dienste neu starten.
@@ -453,8 +456,8 @@ Ergebnisse (`problem` = setzt `binary_sensor.<node>_problem`):
 | `rejected_not_allowed` | die lokale Richtlinie verbietet das Verb (z. B. `reboot` bei `reboot.allowed: false`) | Richtlinie des Hosts | nein |
 | `rejected_unsupported` | diese Agent-Version oder Plattform kann das Verb nicht; der Hub hätte es nicht schicken dürfen | Agent aktualisieren | ja |
 | `rejected_not_idle` | die eigene Leerlauf-Prüfung des Hosts (`reboot.idle_check`) sagt „beschäftigt“ oder konnte nicht sagen, dass er frei ist; nichts wurde neu gestartet ([ADR-0155](../docs/adr/0155-an-idle-check-of-the-host-can-hold-a-reboot.md)) | warten, bis die eigenen Aufgaben des Hosts fertig sind, dann erneut neu starten | nein |
-| `rejected_in_use` | Entfernen eines .NET-Pakets: Eine Site, ein Dienst, eine Aufgabe, eine Applikation auf der Platte oder ein laufender Prozess braucht es; das Detail nennt sie, und nichts wurde entfernt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md)) | es lassen, oder zuerst auf ein neueres .NET umstellen, was es braucht | nein |
-| `rejected_changed` | Entfernen eines .NET-Pakets: Es ist weg, oder der Host kann nicht mehr sagen, dass niemand es braucht; nichts wurde entfernt | das nächste Inventar des Hosts ansehen | nein |
+| `rejected_in_use` | Entfernen eines .NET-Pakets oder einer älteren Kopie: Eine Site, ein Dienst, eine Aufgabe, eine Applikation auf der Platte oder ein laufender Prozess braucht es; das Detail nennt sie, und nichts wurde entfernt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md), [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)) | es lassen, oder zuerst beenden oder umstellen, was es braucht | nein |
+| `rejected_changed` | Entfernen eines .NET-Pakets oder einer älteren Kopie: Es ist weg, oder der Host kann nicht mehr sagen, dass niemand es braucht und nichts anderes mitgeht; nichts wurde entfernt | das nächste Inventar des Hosts ansehen | nein |
 | `rejected_last_reboot_failed` | der letzte Neustart über Vördr hat nicht gewirkt (`failed_verification`), und der Host ist seither nicht anders neu gestartet ([ADR-0153](../docs/adr/0153-a-reboot-that-did-not-take-holds-further-reboots-until-the-host-boots-another-way.md)) | den Host einmal anders neu starten; nachsehen, warum der letzte Neustart nicht half | ja |
 | `precheck_disk_space` | zu wenig Platz (Paket-Cache, `/boot`) | aufräumen | ja |
 | `precheck_package_db_broken` | Paketdatenbank unterbrochen (`dpkg --audit` nicht leer) | `dpkg --configure -a` von Hand | ja |
@@ -637,9 +640,10 @@ Eine `update`-Entität erwartet zwei Versionen; für eine Paketmenge gibt es kei
 ### 8.4 Befehle und Schwellen
 
 Befehle kommen als `command` über `/v1/ha` ([ha-integration.de.md](ha-integration.de.md), Abschnitt 5): `check`, `install`
-(Standardumfang), `install_security`, `install_app:<id>`, `remove_dotnet:<paket>`, `reboot`, `agent_update`, dazu die
-Befehle für pip/npm-Orte und Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts
-und gegen die Rolle des Clients (12), bevor sie einen Auftrag signiert; der Agent prüft trotzdem selbst.
+(Standardumfang), `install_security`, `install_app:<id>`, `remove_dotnet:<paket>`,
+`remove_older:<winget-paket>/<version>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte und
+Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts und
+gegen die Rolle des Clients (12), bevor sie einen Auftrag signiert; der Agent prüft trotzdem selbst.
 
 Übernommen aus dem Vorbild-Projekt: Entitäten entstehen und verschwinden nur auf eine vollständige Sicht hin, und
 „noch nicht entschieden“ ist etwas anderes als „soll nicht existieren“ (Tri-State, ha-integration.de.md 6a).
@@ -1305,10 +1309,12 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
   - **Woran es erkannt wird:** Für jedes aktualisierbare Paket fragt das Skript winget noch einmal mit der genauen Id,
     wie ein Update es tut. Ist die neuste Version installiert, ist der Eintrag eine ältere Kopie. Ohne eine einzige,
     klare Antwort bleibt es ein ausstehendes Update.
-  - **Was aus ihr wird:** Sie ist nicht ausstehend, kein Install nimmt sie, und sie löst kein Problem aus. Nur die
-    Deinstallation auf dem Host entfernt sie.
+  - **Was aus ihr wird:** Sie ist nicht ausstehend, kein Install nimmt sie, und sie löst kein Problem aus. Nur eine
+    Deinstallation entfernt sie: durch den Agenten, wo `remove.older_copies` es erlaubt und nur diese Kopie geht
+    ([security-findings.de.md](security-findings.de.md) 7.2), sonst durch einen Menschen auf dem Host.
   - **Wo sie erscheint:** Als `older_beside` mit beiden Versionen: im Bericht, in der Ansicht der Leitstelle, in HA als
-    Attribut der ausstehenden Updates (Integration 0.61.0) und in `vordr-hub show`.
+    Attribut der ausstehenden Updates (Integration 0.61.0) und in `vordr-hub show`. Die Ansicht sagt auch, ob der Host
+    sie selbst deinstallieren kann, und warum nicht.
 - **Install:** `Update-WinGetPackage -Mode Silent` je Paket, nacheinander, in einem PowerShell-Prozess. Er meldet je
   Paket eine JSON-Zeile mit winget's eigenem Status (`PSInstallResultStatus`), dem Exit-Code des Installers und
   `RebootRequired`. Daraus:

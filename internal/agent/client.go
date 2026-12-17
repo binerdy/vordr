@@ -76,11 +76,12 @@ type Client struct {
 	// Backups: backups of this hypervisor's guests before they install (guest_backup, ADR-0096); nil elsewhere, then
 	// backup is not announced.
 	Backups *GuestBackups
-	// Remover: takes away a .NET package nothing needs (remove.unused_dotnet, ADR-0228); nil elsewhere, then remove is
-	// not announced.
-	Remover *DotnetRemover
-	Log     *log.Logger
-	Now     func() time.Time
+	// Remover: takes away a .NET package nothing needs (remove.unused_dotnet, ADR-0228). OlderRemover: uninstalls an older
+	// copy beside the newest version (remove.older_copies, ADR-0236). nil elsewhere; without both, remove is not announced.
+	Remover      *DotnetRemover
+	OlderRemover *OlderRemover
+	Log          *log.Logger
+	Now          func() time.Time
 
 	CheckInterval time.Duration
 
@@ -512,7 +513,7 @@ func (c *Client) Verbs() []protocol.Verb {
 	if c.Backups != nil {
 		verbs = append(verbs, protocol.VerbBackup)
 	}
-	if c.Remover != nil {
+	if c.Remover != nil || c.OlderRemover != nil {
 		verbs = append(verbs, protocol.VerbRemove)
 	}
 	return verbs

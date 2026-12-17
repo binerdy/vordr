@@ -30,6 +30,9 @@ const (
 	// ScopeDotnet: "dotnet:<package>" names one .NET package to remove, never one to install (VerbRemove, ADR-0228):
 	// its kind, its version and its architecture, "dotnet:aspnetcore-8.0.31-x64" or "dotnet:hosting-8.0.34".
 	ScopeDotnet ScopeKind = "dotnet"
+	// ScopeOlder: "older:<winget package>/<version>" names an older copy of a program to uninstall while its newest version
+	// stays, never one to install (VerbRemove, ADR-0236).
+	ScopeOlder ScopeKind = "older"
 )
 
 // Scope of an install job. App is the id of an entry in the agent's own app list, never a package name. Location and
@@ -39,7 +42,7 @@ type Scope struct {
 	Kind     ScopeKind
 	App      string
 	Location string
-	Package  string // "" = every package of the location with a candidate; of a dotnet scope the .NET package
+	Package  string // "" = every package of the location with a candidate; of a dotnet scope the .NET package, of an older scope "<winget package>/<version>"
 	// Project and Service of an image scope name a Compose service by its labels; nothing else of the job reaches the
 	// engine or a command line.
 	Project string
@@ -68,12 +71,19 @@ var dotnetPackagePattern = regexp.MustCompile(
 // ValidDotnetPackage reports whether id names a .NET package as a dotnet scope does.
 func ValidDotnetPackage(id string) bool { return dotnetPackagePattern.MatchString(id) }
 
+// olderCopyPattern: a winget package id and a version as the uninstall list writes them. Nothing of it becomes a path or
+// an argument: the agent looks it up among the copies it found itself.
+var olderCopyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}/[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$`)
+
+// ValidOlderCopy reports whether key names an older copy as an older scope does.
+func ValidOlderCopy(key string) bool { return olderCopyPattern.MatchString(key) }
+
 // ValidAppID reports whether id is a well-formed app id (lowercase, digits, "_" and "-", at most 32 characters).
 // Location ids follow the same rules.
 func ValidAppID(id string) bool { return appIDPattern.MatchString(id) }
 
 // ParseScope reads "security", "all", "programs", "app:<id>", "pkg:<location>", "pkg:<location>/<name>",
-// "deps:<location>", "image:<project>/<service>", "images" or "dotnet:<package>".
+// "deps:<location>", "image:<project>/<service>", "images", "dotnet:<package>" or "older:<winget package>/<version>".
 func ParseScope(s string) (Scope, bool) {
 	switch {
 	case s == string(ScopeSecurity):
@@ -102,6 +112,8 @@ func ParseScope(s string) (Scope, bool) {
 		return Scope{Kind: ScopeDeps, Location: strings.TrimPrefix(s, "deps:")}, true
 	case strings.HasPrefix(s, "dotnet:") && ValidDotnetPackage(strings.TrimPrefix(s, "dotnet:")):
 		return Scope{Kind: ScopeDotnet, Package: strings.TrimPrefix(s, "dotnet:")}, true
+	case strings.HasPrefix(s, "older:") && ValidOlderCopy(strings.TrimPrefix(s, "older:")):
+		return Scope{Kind: ScopeOlder, Package: strings.TrimPrefix(s, "older:")}, true
 	}
 	return Scope{}, false
 }
@@ -121,9 +133,14 @@ func (s Scope) String() string {
 		return "image:" + s.Project + "/" + s.Service
 	case ScopeDotnet:
 		return "dotnet:" + s.Package
+	case ScopeOlder:
+		return "older:" + s.Package
 	}
 	return string(s.Kind)
 }
+
+// Removes reports whether the scope names what a remove job takes away (ADR-0228, ADR-0236) rather than an install.
+func (s Scope) Removes() bool { return s.Kind == ScopeDotnet || s.Kind == ScopeOlder }
 
 // Images reports whether the scope updates container images (ADR-0119) rather than packages.
 func (s Scope) Images() bool { return s.Kind == ScopeImage || s.Kind == ScopeImages }

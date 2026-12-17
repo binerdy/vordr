@@ -272,6 +272,9 @@ func checkConfig(path string) int {
 	if cfg.Remove.UnusedDotnet {
 		fmt.Printf("       remove: a .NET package nothing needs, by button, in the install window or with a reason\n")
 	}
+	if cfg.Remove.OlderCopies {
+		fmt.Printf("       remove: an older copy of a program beside its newest version, by button, in the install window or with a reason\n")
+	}
 	fmt.Printf("       %s\n", rebootSummary(cfg.Reboot))
 	if b := cfg.GuestBackup; b != nil {
 		fmt.Printf("       guest backups before installs: to %s, at most %d min each (never pruned)\n", b.Storage, b.TimeoutMin)
@@ -649,6 +652,10 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 	client.Remover = agent.NewDotnetRemover(cfg, version)            // only with remove.unused_dotnet (ADR-0228)
 	if client.Remover == nil && cfg.Remove.UnusedDotnet {
 		logger.Printf("removing .NET off: the agent runs without administrator rights")
+	}
+	client.OlderRemover = agent.NewOlderRemover(cfg) // only with remove.older_copies (ADR-0236)
+	if client.OlderRemover == nil && cfg.Remove.OlderCopies {
+		logger.Printf("removing older copies off: the agent runs without administrator rights")
 	}
 	updater, why := agent.NewSelfUpdate(cfg, path)
 	client.Updater = updater
