@@ -166,7 +166,9 @@ package with everything it brings (`dotnet.packages`):
   (`rollForward: Disable`) counts as its user.
 - **`doubts`,** without a newer patch beside it: what the search did not see, as codes (`user_profiles`,
   `other_folders`, `directories_unreadable`, `processes_unreadable`). The first two are gone when all drives are
-  searched (3.1).
+  searched (3.1). Processes that Windows protects, its own and those of an antivirus, are no doubt: they load no
+  installed .NET. The report only counts them (`scan.protectedProcesses`,
+  [ADR-0233](../docs/adr/0233-processes-windows-protects-are-no-doubt-about-dotnet.md)).
 - **`blocked`:** why it stays. `in_use` (with the applications, SDKs and processes), `only_unhosted` (an application
   nothing starts would take it), `iis_module` (it brings the IIS module all ASP.NET Core sites use), `dotnet_host` (it
   brings the `dotnet.exe` the other releases start with), `no_uninstaller`, or what left the check incomplete.

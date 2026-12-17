@@ -195,13 +195,15 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 		}
 	}
 	var denied []string
-	inv.modules, denied = sys.Modules()
+	inv.modules, denied, inv.scan.ProtectedProcesses = sys.Modules()
 	inv.scan.UnreadableProcessNames = []string{}
 	if len(denied) > 0 {
-		inv.warn(WarnModulesUnreadable)
 		inv.scan.UnreadableProcesses = len(denied)
 		slices.Sort(denied)
 		inv.scan.UnreadableProcessNames = slices.Compact(denied)
+	}
+	if len(denied) > 0 || inv.scan.ProtectedProcesses > 0 {
+		inv.warn(WarnModulesUnreadable)
 	}
 	inv.products = sys.Products()
 

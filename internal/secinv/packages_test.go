@@ -75,7 +75,7 @@ func packageWith(t *testing.T, f *fakeSys, id string, opt Options) DotnetPackage
 // A patch left behind beside a newer one can go without any doubt: .NET gives every application the newer one.
 func TestASupersededPackageIsRemovableWithoutDoubts(t *testing.T) {
 	f := leftovers()
-	f.denied = []string{"csrss.exe"}
+	f.denied = []string{"backup.exe"}
 	p := packageOf(t, f, "aspnetcore-8.0.31-x64")
 	if !p.Removable || p.SupersededBy != "8.0.34" || len(p.Doubts) != 0 || len(p.Blocked) != 0 {
 		t.Errorf("superseded: %+v", p)
@@ -89,7 +89,7 @@ func TestASupersededPackageIsRemovableWithoutDoubts(t *testing.T) {
 // The last patch of a version line nothing uses can go too, with what the check did not see.
 func TestAnUnusedPackageIsRemovableWithItsDoubts(t *testing.T) {
 	f := leftovers()
-	f.denied = []string{"csrss.exe"}
+	f.denied = []string{"backup.exe"}
 	p := packageOf(t, f, "hosting-8.0.34")
 	if !p.Removable || p.SupersededBy != "" || len(p.Releases) != 4 ||
 		!slices.Equal(p.Doubts, []string{DoubtUserProfiles, DoubtOtherFolders, DoubtProcesses}) {
@@ -103,12 +103,13 @@ func TestAllDrivesLeaveNoFolderToDoubt(t *testing.T) {
 	f := leftovers()
 	f.file(`D:\Backup\dotnet\shared\Microsoft.AspNetCore.App\8.0.13\Microsoft.AspNetCore.App.runtimeconfig.json`,
 		configFor(BaseFramework, "8.0.13", ""))
+	f.protected = 14 // csrss.exe, MsMpEng.exe and the like are no doubt
 	if p := packageWith(t, f, id, Options{AllDrives: true}); !p.Removable || len(p.Doubts) != 0 {
 		t.Errorf("all drives: %+v", p)
 	}
 	f.dir(`E:\Closed`)
 	f.unreadable[pathKey(`E:\Closed`)] = true
-	f.denied = []string{"csrss.exe"}
+	f.denied = []string{"backup.exe"}
 	if p := packageWith(t, f, id, Options{AllDrives: true}); !p.Removable ||
 		!slices.Equal(p.Doubts, []string{DoubtDirectories, DoubtProcesses}) {
 		t.Errorf("a folder and a process not readable: %+v", p)

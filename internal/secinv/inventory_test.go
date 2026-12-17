@@ -387,7 +387,7 @@ func TestWarnings(t *testing.T) {
 	f := server()
 	f.user = true
 	f.machine["DOTNET_ROLL_FORWARD"] = "Major"
-	f.denied = []string{"csrss.exe", "smss.exe", "csrss.exe"}
+	f.denied, f.protected = []string{"backup.exe", "agent.exe", "backup.exe"}, 2
 	f.dir(`C:\Windows\System32\Tasks`)
 	f.unreadable[pathKey(`C:\Windows\System32\Tasks`)] = true // there, but not readable without administrator rights
 	f.winget = WingetList{State: WingetClientMissing}
@@ -395,11 +395,23 @@ func TestWarnings(t *testing.T) {
 	r := inventoryOf(t, f)
 	want := []string{WarnNotElevated, WarnMachineRollForward, WarnIISConfigUnreadable, WarnTasksUnreadable,
 		WarnModulesUnreadable, WarnWingetUnavailable}
-	if !slices.Equal(r.Warnings, want) || r.Scan.UnreadableProcesses != 3 || r.Host.Elevated {
-		t.Errorf("warnings %q, processes %d", r.Warnings, r.Scan.UnreadableProcesses)
+	if !slices.Equal(r.Warnings, want) || r.Scan.UnreadableProcesses != 3 || r.Scan.ProtectedProcesses != 2 ||
+		!slices.Equal(r.Scan.UnreadableProcessNames, []string{"agent.exe", "backup.exe"}) || r.Host.Elevated {
+		t.Errorf("warnings %q, scan %+v", r.Warnings, r.Scan)
 	}
 	if r.Winget.State != WingetClientMissing {
 		t.Errorf("winget %+v", r.Winget)
+	}
+}
+
+// Protected processes alone: the warning stays, a library one of them has loaded would not show, but none is named.
+func TestProtectedProcessesAreCountedNotNamed(t *testing.T) {
+	f := server()
+	f.protected = 14
+	r := inventoryOf(t, f)
+	if !slices.Contains(r.Warnings, WarnModulesUnreadable) || r.Scan.ProtectedProcesses != 14 ||
+		r.Scan.UnreadableProcesses != 0 || len(r.Scan.UnreadableProcessNames) != 0 {
+		t.Errorf("warnings %q, scan %+v", r.Warnings, r.Scan)
 	}
 }
 
