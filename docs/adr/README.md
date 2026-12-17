@@ -267,4 +267,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0231](0231-pip-check-fails-an-update-only-for-what-it-did-not-report-before.md) | pip check fails an update only for what it did not report before | accepted | 2026-12-16 |
 | [0232](0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md) | The agent searches all drives where agent.yaml says so | accepted | 2026-12-17 |
 | [0233](0233-processes-windows-protects-are-no-doubt-about-dotnet.md) | Processes Windows protects are no doubt about .NET | accepted | 2026-12-17 |
+| [0234](0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md) | A library beside the programs that may load it is no leftover | accepted | 2026-12-17 |
 <!-- adr-index:end -->

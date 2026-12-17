@@ -496,9 +496,29 @@ func (inv *inventory) owner(path string) *InstalledProduct {
 	return best
 }
 
-// belongsTo: the starters and applications whose folder holds path.
+// programFolder: the folder of the program a starter in dir belongs to. A program that starts from a folder bin has its
+// other parts beside that folder, not in it. A folder that holds the programs of others, or a drive, is no program's.
+func (inv *inventory) programFolder(dir string) string {
+	parent := dirOf(dir)
+	if !strings.EqualFold(baseOf(dir), "bin") || isDriveRoot(parent) {
+		return dir
+	}
+	for _, shared := range []string{inv.env.programFiles, inv.env.programFiles86, inv.env.programData, inv.env.windows} {
+		if shared != "" && under(shared, parent) {
+			return dir
+		}
+	}
+	return parent
+}
+
+// belongsTo: the starters whose program's folder holds path, and the applications whose folder does.
 func (inv *inventory) belongsTo(path string) []string {
-	out := inv.hostedBy(dirOf(path))
+	out := []string{}
+	for _, s := range inv.starters {
+		if l := s.Label(); under(path, inv.programFolder(s.Dir)) && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
 	for _, a := range inv.apps {
 		if l := "application " + a.Name; under(path, a.Directory) && !slices.Contains(out, l) {
 			out = append(out, l)
@@ -539,6 +559,9 @@ func (inv *inventory) readLibraries(files []string, findings []Finding) {
 			l.EmbeddedVersion = opt(embeddedOf(inv.sys, file))
 		}
 		owner := inv.owner(file)
+		if owner == nil && len(l.BelongsTo) == 0 && !under(file, inv.env.windows) {
+			l.BelongsTo = programsBeside(inv.sys, file)
+		}
 		if owner != nil {
 			l.Owner = opt(strings.TrimSpace(owner.Name + " " + owner.Version))
 		}

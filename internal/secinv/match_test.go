@@ -26,6 +26,11 @@ func findingsServer() *fakeSys {
 		Publisher: "Igor Pavlov", Location: `C:\Program Files\7-Zip\`})
 	f.file(`C:\Tools\proxy\proxy.exe`, "MZ proxy").version = VersionInfo{FileVersion: "1.24.0.0", ProductName: "proxy"}
 	f.file(`C:\Windows\System32\kernelbase.dll`, "MZ windows").version = VersionInfo{FileVersion: "10.0.20348.1"}
+	lib := VersionInfo{FileVersion: "3.0.13.0"}
+	f.file(`D:\Orphan\tool\libcrypto-3-x64.dll`, "MZ tool").version = lib
+	f.file(`D:\Orphan\tool\tool.exe`, "MZ")
+	f.file(`D:\Orphan\agent\externals\libcrypto-3-x64.dll`, "MZ agent").version = lib
+	f.services = append(f.services, Service{Name: "agent", ImagePath: `"D:\Orphan\agent\bin\agent.exe"`})
 	f.winget = WingetList{State: WingetOK, Packages: []WingetPackage{
 		{ID: "Google.Chrome", Name: "Google Chrome", Installed: "158.0.8127.37", Available: "159.0.1.2", Source: "winget"},
 		{ID: "Microsoft.DotNet.Runtime.10", Name: "Microsoft .NET Runtime - 10.0.2 (x64)", Installed: "10.0.2",
@@ -173,6 +178,12 @@ func TestRemedyKinds(t *testing.T) {
 		{"a copy without owner and user", Finding{Software: "openssl", Vendor: "openssl", Version: "3.0.13",
 			Paths: []string{`c:\windows\system32\libcrypto-3-x64.dll`}}, KindRemoveCandidate, ReasonNoRemoveVerb,
 			`D:\Apps\web10\libcrypto-3-x64.dll`},
+		{"a library beside a portable program", Finding{Software: "openssl", Vendor: "openssl", Version: "3.0.13",
+			Paths: []string{`d:\orphan\tool\libcrypto-3-x64.dll`}}, KindApplicationUpdate, ReasonOwnerUpdates,
+			"in the folder of program tool.exe"},
+		{"a library beside the folder bin of a service", Finding{Software: "openssl", Vendor: "openssl", Version: "3.0.13",
+			Paths: []string{`d:\orphan\agent\externals\libcrypto-3-x64.dll`}}, KindApplicationUpdate, ReasonOwnerUpdates,
+			"in the folder of service agent"},
 		{"a portable program", Finding{Software: "proxy", Version: "1.24.0",
 			Paths: []string{`c:\tools\proxy\proxy.exe`}}, KindRemoveCandidate, ReasonNoRemoveVerb, "no owner"},
 		{"a file of Windows", Finding{Software: "windows", Vendor: "microsoft", Version: "10.0.20348.1",

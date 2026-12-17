@@ -383,6 +383,80 @@ func TestOpenSSLLibraries(t *testing.T) {
 	}
 }
 
+// A service that starts from <program>\bin owns what lies beside bin as well, such as the Git a build agent brings.
+func TestALibraryBesideTheBinFolderOfAService(t *testing.T) {
+	f := server()
+	f.services = []Service{
+		{Name: "agent", ImagePath: `"D:\Orphan\agent\bin\agent.exe"`},
+		{Name: "lone", ImagePath: `D:\bin\lone.exe`},
+		{Name: "shared", ImagePath: `"C:\Program Files\bin\shared.exe"`},
+		{Name: "flat", ImagePath: `"D:\Orphan\flat\app\flat.exe"`},
+	}
+	const inTool = `D:\Orphan\agent\externals.2\git\lib\libcrypto-3-x64.dll`
+	f.file(inTool, "MZ a")
+	f.file(`D:\Orphan\flat\lib\libcrypto-3-x64.dll`, "MZ b")
+	f.file(`C:\Program Files\Left\libcrypto-3-x64.dll`, "MZ c")
+	f.file(`D:\Orphan\agent\tools\old.runtimeconfig.json`, configFor("Microsoft.NETCore.App", "8.0.0", ""))
+	r := inventoryOf(t, f)
+	if l := libraryOf(t, r, inTool); l.Assessment != AssessInAppFolder || !slices.Equal(l.BelongsTo, []string{"service agent"}) {
+		t.Errorf("beside bin: %+v", l)
+	}
+	// The folder of the service is app, not bin; a drive and Program Files are no program's folder.
+	for _, path := range []string{`D:\Orphan\flat\lib\libcrypto-3-x64.dll`, `C:\Program Files\Left\libcrypto-3-x64.dll`,
+		`D:\Orphan\OpenSSL\libssl-3-x64.dll`} {
+		if l := libraryOf(t, r, path); l.Assessment != AssessNoOwner || len(l.BelongsTo) != 0 {
+			t.Errorf("%s belongs to nobody: %+v", path, l)
+		}
+	}
+	// An application beside bin is still one nothing starts: it runs on its own .NET, or not at all.
+	if a := appOf(r, "old"); a == nil || len(a.HostedBy) != 0 {
+		t.Errorf("an application beside bin: %+v", a)
+	}
+}
+
+func TestProgramsBesideALibrary(t *testing.T) {
+	const dir = `D:\Orphan\tool\`
+	cases := []struct {
+		name  string
+		files []string
+		want  []string
+	}{
+		{"a portable program", []string{"Tool.exe", "readme.txt"}, []string{"program Tool.exe"}},
+		{"a module of a script language", []string{"_ssl.pyd"}, []string{"library _ssl.pyd"}},
+		{"programs before libraries, the rest counted", []string{"a.dll", "z.exe", "y.exe", "b.dll", "c.dll"},
+			[]string{"program y.exe", "program z.exe", "library a.dll", "2 more"}},
+		{"only what OpenSSL brings", []string{"libssl-3-x64.dll", "openssl.exe", "legacy.dll", "CAPI.dll", "unins000.exe",
+			"openssl.cfg"}, []string{}},
+	}
+	for _, c := range cases {
+		f := server()
+		f.file(dir+"libcrypto-3-x64.dll", "MZ")
+		for _, name := range c.files {
+			f.file(dir+name, "MZ")
+		}
+		f.dir(dir + "sub.exe")
+		l := libraryOf(t, inventoryOf(t, f), dir+"libcrypto-3-x64.dll")
+		want := AssessInAppFolder
+		if len(c.want) == 0 {
+			want = AssessNoOwner
+		}
+		if !slices.Equal(l.BelongsTo, c.want) || l.Assessment != want {
+			t.Errorf("%s: %s %q, want %q", c.name, l.Assessment, l.BelongsTo, c.want)
+		}
+	}
+	// A product's own folder says who brings the library; in Windows' folders every program is a neighbour.
+	f := server()
+	f.file(`C:\Program Files\OpenSSL-Win64\bin\other.exe`, "MZ")
+	f.file(`C:\Windows\System32\notepad.exe`, "MZ")
+	r := inventoryOf(t, f)
+	for path, want := range map[string]string{`C:\Program Files\OpenSSL-Win64\bin\libssl-3-x64.dll`: AssessPartOfProduct,
+		`C:\Windows\System32\libcrypto-3-x64.dll`: AssessNoOwner} {
+		if l := libraryOf(t, r, path); l.Assessment != want || len(l.BelongsTo) != 0 {
+			t.Errorf("%s: %+v", path, l)
+		}
+	}
+}
+
 func TestWarnings(t *testing.T) {
 	f := server()
 	f.user = true

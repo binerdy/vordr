@@ -3,12 +3,52 @@ package secinv
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // OpenSSL: the libraries and the program under the names OpenSSL builds for Windows have carried since 0.9.8.
 var opensslName = regexp.MustCompile(`(?i)^(lib(ssl|crypto).*\.dll|libeay32\.dll|ssleay32\.dll|openssl\.exe)$`)
+
+// Files an OpenSSL installation brings besides them: its engines and providers, and the uninstaller.
+var opensslPart = regexp.MustCompile(`(?i)^((capi|dasync|fips|legacy|loader_attic|ossltest|padlock)\.dll|unins\d+\.exe)$`)
+
+// codeFile: files that can load a library, programs and libraries (Python's .pyd included).
+var codeFile = regexp.MustCompile(`(?i)\.(exe|dll|pyd)$`)
+
+// maxBeside: how many programs beside a library are named.
+const maxBeside = 3
+
+// programsBeside: what lies in the folder of an OpenSSL library and is not OpenSSL's own, programs first. Windows looks
+// for a library in the folder of the program that loads it before anywhere else, so each of them may need it, running
+// or not.
+func programsBeside(sys System, library string) []string {
+	entries, err := sys.ReadDir(dirOf(library))
+	if err != nil {
+		return []string{}
+	}
+	programs, libraries := []string{}, []string{}
+	for _, e := range entries {
+		switch {
+		case e.Dir || !codeFile.MatchString(e.Name) || opensslName.MatchString(e.Name) || opensslPart.MatchString(e.Name):
+		case !reportable(e.Name): // the hub would refuse the whole inventory
+		case strings.HasSuffix(strings.ToLower(e.Name), ".exe"):
+			programs = append(programs, "program "+e.Name)
+		default:
+			libraries = append(libraries, "library "+e.Name)
+		}
+	}
+	slices.Sort(programs)
+	slices.Sort(libraries)
+	out := append(programs, libraries...)
+	if n := len(out) - maxBeside; n > 0 {
+		out = append(out[:maxBeside], fmt.Sprintf("%d more", n))
+	}
+	return out
+}
 
 // embeddedVersion: the version OpenSSL compiles into libcrypto ("OpenSSL 3.0.13 30 Jan 2024").
 var embeddedPattern = regexp.MustCompile(`OpenSSL ([0-9]+\.[0-9]+\.[0-9]+[a-z]?)\s`)
