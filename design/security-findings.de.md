@@ -71,7 +71,9 @@ In Go gelesen, ohne etwas zu starten, das es findet
   eine ohne ist oft ein altes Deployment.
 - **OpenSSL:** Bibliotheken und `openssl.exe` nach Namen, mit Versionsangabe, der eingebauten Version bei Builds ohne
   sie, SHA-256, Besitzer aus der Deinstallationsliste, Ordnern von Startern und Applikationen, ladenden Prozessen,
-  identischen Kopien.
+  identischen Kopien. Ein Starter in einem Ordner `bin` steht für den Ordner darüber. Eine Bibliothek, die sonst
+  niemandem gehört, gehört zu den Programmen in ihrem Ordner
+  ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Produkte:** die Deinstallationsliste (64 und 32 Bit) und die Liste der installierten Pakete von winget mit den
   Versionen, die es anbietet.
 - **Wo:** Programmordner, ProgramData und `inetpub` mit Unterordnern, die Ordner der Starter, die Ordner von
@@ -198,18 +200,21 @@ startet und worauf sie sich auflösen (`support_ended`), oder dass nur Applikati
 
 ### 5.5 `application-update`
 
-Die Komponente liegt im Ordner eines Produkts, einer Site, eines Diensts, einer Aufgabe oder einer Applikation und
-kommt nur mit deren Update (Python und OpenSSL eines Kommandozeilen-Werkzeugs, OpenSSL im git eines Build-Agenten).
-Ist der Besitzer ein winget-Paket mit neuerer Version, ist es ein `winget-upgrade` des Besitzers. Sonst der eigene
-Updater des Besitzers oder seine Auslieferung; der Bericht nennt ihn (`owner_updates`). Ob das neueste Release des
-Besitzers noch die gemeldete Version mitbringt, zeigt das nächste Inventar nach seinem Update.
+Die Komponente liegt im Ordner eines Produkts, einer Site, eines Diensts, einer Aufgabe oder einer Applikation oder
+neben Programmen, die ihre Bibliotheken von dort laden, und kommt nur mit deren Update (Python und OpenSSL eines
+Kommandozeilen-Werkzeugs, OpenSSL im git eines Build-Agenten). Ist der Besitzer ein winget-Paket mit neuerer
+Version, ist es ein `winget-upgrade` des Besitzers. Sonst der eigene Updater des Besitzers oder seine Auslieferung;
+der Bericht nennt ihn (`owner_updates`). Ob das neueste Release des Besitzers noch die gemeldete Version mitbringt,
+zeigt das nächste Inventar nach seinem Update.
 
 ### 5.6 `remove-candidate`
 
-Eine Datei ohne Besitzer, ausserhalb jedes Starter- und Applikationsordners, nicht geladen: typischerweise
-OpenSSL-Kopien, die ein Installer in seinem Ordner oder in `System32` liess. Identische Kopien anderswo werden
-genannt. Dateien von Windows selbst sind keine Kandidaten, nur Bibliotheken, die das Inventar kennt und die dorthin
-kopiert wurden. Entfernen: das Verb `remove`, durch Verschieben in eine Quarantäne (Abschnitt 7, noch nicht gebaut).
+Eine Datei ohne Besitzer, ausserhalb jedes Starter- und Applikationsordners, nicht geladen, und bei einer Bibliothek
+ohne andere Programme in ihrem Ordner: typischerweise OpenSSL-Kopien, die ein Installer in seinem Ordner oder in
+`System32` liess. Aus `System32` kann jedes Programm sie laden; dass es keines tut, muss ein Mensch prüfen.
+Identische Kopien anderswo werden genannt. Dateien von Windows selbst sind keine Kandidaten, nur Bibliotheken, die
+das Inventar kennt und die dorthin kopiert wurden. Entfernen: das Verb `remove`, durch Verschieben in eine
+Quarantäne (Abschnitt 7, noch nicht gebaut).
 
 ### 5.7 `microsoft-update`
 

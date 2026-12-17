@@ -67,7 +67,9 @@ Read in Go, without starting anything it finds
   task scheduler's files; Windows' own left out). An application in a starter's folder runs; one without is often an
   old deployment.
 - **OpenSSL:** libraries and `openssl.exe` by name, with version resource, the version compiled in for builds without
-  one, SHA-256, owner from the uninstall list, starter and application folders, loading processes, identical copies.
+  one, SHA-256, owner from the uninstall list, starter and application folders, loading processes, identical copies. A
+  starter in a folder `bin` stands for the folder above it. A library nobody else owns belongs to the programs in its
+  own folder ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Products:** the uninstall list (64- and 32-bit), and winget's list of installed packages with the versions it
   offers.
 - **Where:** program folders, ProgramData and `inetpub` with subfolders, the starters' folders, the folders of
@@ -188,18 +190,19 @@ deployments that can go).
 
 ### 5.5 `application-update`
 
-The component lies in the folder of a product, a site, a service, a task or an application, and comes only with its
-update (Python and OpenSSL of a command line tool, OpenSSL in the git of a build agent). When the owner is a winget
-package with a newer version, it is a `winget-upgrade` of the owner. Otherwise the owner's own updater or its delivery
-pipeline; the report names it (`owner_updates`). Whether the owner's newest release still brings the reported
-version, the next inventory after its update shows.
+The component lies in the folder of a product, a site, a service, a task or an application, or beside programs that
+load their libraries from there, and comes only with its update (Python and OpenSSL of a command line tool, OpenSSL
+in the git of a build agent). When the owner is a winget package with a newer version, it is a `winget-upgrade` of
+the owner. Otherwise the owner's own updater or its delivery pipeline; the report names it (`owner_updates`).
+Whether the owner's newest release still brings the reported version, the next inventory after its update shows.
 
 ### 5.6 `remove-candidate`
 
-A file without owner, outside every starter and application folder, not loaded: typically OpenSSL copies an
-installer left in its folder or in `System32`. Identical copies elsewhere are named. Files of Windows itself are no
-candidates; only libraries the inventory knows that were copied there. Removing: the verb `remove`, by moving into a
-quarantine (section 7, not built yet).
+A file without owner, outside every starter and application folder, not loaded, and for a library without other
+programs in its folder: typically OpenSSL copies an installer left in its folder or in `System32`. In `System32` any
+program may load them, so a person has to check that none does. Identical copies elsewhere are named. Files of
+Windows itself are no candidates; only libraries the inventory knows that were copied there. Removing: the verb
+`remove`, by moving into a quarantine (section 7, not built yet).
 
 ### 5.7 `microsoft-update`
 
