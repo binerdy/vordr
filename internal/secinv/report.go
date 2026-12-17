@@ -43,10 +43,13 @@ type Scan struct {
 	Method                string `json:"method"` // MethodKnownLocations, MethodAllDrives
 	UserProfiles          bool   `json:"userProfiles"`
 	UnreadableDirectories int    `json:"unreadableDirectories"`
-	UnreadableProcesses   int    `json:"unreadableProcesses"`
+	// UnreadableProcesses: the processes that did not show their modules and could have loaded .NET.
+	UnreadableProcesses int `json:"unreadableProcesses"`
 	// UnreadableProcessNames: the programs of these processes, each once.
 	UnreadableProcessNames []string `json:"unreadableProcessNames"`
-	Seconds                float64  `json:"seconds"`
+	// ProtectedProcesses: those that did not either, but that Windows keeps from loading .NET (protectedByWindows).
+	ProtectedProcesses int     `json:"protectedProcesses"`
+	Seconds            float64 `json:"seconds"`
 }
 
 // ListInfo describes the findings list the report checked.

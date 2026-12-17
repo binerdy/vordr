@@ -175,7 +175,9 @@ das Inventar jedes Paket mit allem, was es bringt (`dotnet.packages`):
   Patch besteht (`rollForward: Disable`), zählt als Nutzer.
 - **`doubts`,** ohne neueren Patch daneben: was die Suche nicht sah, als Codes (`user_profiles`, `other_folders`,
   `directories_unreadable`, `processes_unreadable`). Die ersten beiden fallen weg, wenn alle Laufwerke durchsucht
-  werden (3.1).
+  werden (3.1). Prozesse, die Windows schützt, also seine eigenen und die eines Virenschutzes, sind kein Zweifel: Sie
+  laden kein installiertes .NET. Der Bericht zählt sie nur (`scan.protectedProcesses`,
+  [ADR-0233](../docs/adr/0233-processes-windows-protects-are-no-doubt-about-dotnet.md)).
 - **`blocked`:** warum es bleibt. `in_use` (mit den Applikationen, SDKs und Prozessen), `only_unhosted` (eine
   Applikation, die nichts startet, nähme es), `iis_module` (es bringt das IIS-Modul, das alle ASP.NET-Core-Sites
   brauchen), `dotnet_host` (es bringt die `dotnet.exe`, mit der die anderen Releases starten), `no_uninstaller`, oder

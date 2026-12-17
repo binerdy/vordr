@@ -30,9 +30,10 @@ type System interface {
 	Products() []InstalledProduct
 	// Services: the Windows services with the command line they start (drivers left out).
 	Services() []Service
-	// Modules: the .NET and OpenSSL modules running processes have loaded, and the programs of the processes that would
-	// not show theirs ("csrss.exe"), one entry per process.
-	Modules() (mods []Module, denied []string)
+	// Modules: the .NET and OpenSSL modules running processes have loaded, the programs of the processes that would not
+	// show theirs ("backup.exe"), one entry per process, and how many more did not because Windows protects them
+	// (protectedByWindows).
+	Modules() (mods []Module, denied []string, protected int)
 	// Elevated: an administrator's elevated token or LocalSystem.
 	Elevated() bool
 	// Winget lists the packages winget knows on this host, without changing anything.

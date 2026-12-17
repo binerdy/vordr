@@ -216,15 +216,17 @@ func (*windowsSystem) Services() []Service {
 }
 
 // Modules lists, per running process, the loaded modules below a dotnet\shared folder and OpenSSL's. A process that
-// will not show its modules is named in denied; one that ended in between is not.
-func (*windowsSystem) Modules() ([]Module, []string) {
+// will not show its modules is named in denied, or counted when Windows protects it; one that ended in between is
+// neither.
+func (*windowsSystem) Modules() ([]Module, []string, int) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return nil, nil
+		return nil, nil, 0
 	}
 	defer windows.CloseHandle(snap)
 	var out []Module
 	var denied []string
+	protected := 0
 	pe := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
 	for err := windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
 		if pe.ProcessID == 0 || pe.ProcessID == 4 {
@@ -232,13 +234,31 @@ func (*windowsSystem) Modules() ([]Module, []string) {
 		}
 		exe := windows.UTF16ToString(pe.ExeFile[:])
 		mods, ok := processModules(pe.ProcessID, exe)
-		if !ok {
+		switch {
+		case ok:
+			out = append(out, mods...)
+		case protectedByWindows(protection(pe.ProcessID)):
+			protected++
+		default:
 			denied = append(denied, exe)
-			continue
 		}
-		out = append(out, mods...)
 	}
-	return out, denied
+	return out, denied, protected
+}
+
+// protection reads the PS_PROTECTION of a process; 0, not protected, when Windows does not tell.
+// GetProcessInformation has no value for the processes of the kernel, such as Registry.
+func protection(pid uint32) byte {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return 0
+	}
+	defer windows.CloseHandle(h)
+	var level byte
+	if windows.NtQueryInformationProcess(h, windows.ProcessProtectionInformation, unsafe.Pointer(&level), 1, nil) != nil {
+		return 0
+	}
+	return level
 }
 
 func processModules(pid uint32, exe string) ([]Module, bool) {

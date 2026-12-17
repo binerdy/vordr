@@ -23,6 +23,7 @@ type fakeSys struct {
 	services   []Service
 	modules    []Module
 	denied     []string
+	protected  int
 	user       bool     // not elevated
 	notFixed   []string // drives that are not fixed disks, "E:"
 	noDrives   bool     // Windows does not say which drives there are
@@ -141,7 +142,7 @@ func (f *fakeSys) FileVersion(path string) VersionInfo {
 
 func (f *fakeSys) Products() []InstalledProduct        { return f.products }
 func (f *fakeSys) Services() []Service                 { return f.services }
-func (f *fakeSys) Modules() ([]Module, []string)       { return f.modules, f.denied }
+func (f *fakeSys) Modules() ([]Module, []string, int)  { return f.modules, f.denied, f.protected }
 func (f *fakeSys) Elevated() bool                      { return !f.user }
 func (f *fakeSys) Winget(_ context.Context) WingetList { return f.winget }
 func (f *fakeSys) product(name, version, location string) {
