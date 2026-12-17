@@ -159,7 +159,8 @@ func TestPowerNoticeOverTheTunnel(t *testing.T) {
 	go c.Run(ctx)
 	waitFor(t, "pending", func() bool { return state(h.reg, "pc") == wire.StatePendingApproval })
 	h.srv.Admin(hub.AdminRequest{Cmd: "approve", Node: "pc", Fingerprint: c.ID.Fingerprint()})
-	waitFor(t, "first report", func() bool { return checker.calls() == 1 })
+	// The hub has to have it: a report that arrives after the notice would count as the host being awake.
+	waitFor(t, "first report", func() bool { e, _ := h.reg.Get("pc"); return e.LastReport != nil })
 
 	if !c.Power(wire.PowerSleeping) {
 		t.Fatal("power notice not sent")
