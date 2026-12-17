@@ -87,6 +87,9 @@ Host wurde geprüft und hat nichts zu aktualisieren, z. B. als Template-Bedingun
 - Pakete, die ein Windows-Host in seiner `agent.yaml` hält (`install.hold`), bleiben in der Zahl der ausstehenden
   Updates; ihr Attribut `held_packages` nennt sie mit dem Grund. Kein Knopf nimmt sie, und sie lösen kein Problem aus
   ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
+- Eine ältere Kopie eines Windows-Programms, die sein Installer neben der neusten Version stehen liess, ist kein
+  ausstehendes Update. Das Attribut `older_beside` derselben Zahl nennt sie mit beiden Versionen; man deinstalliert sie
+  auf dem Host ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)).
 - Verwundbare Pakete, die ein Auffrischen der Abhängigkeiten eines Orts auf eine behobene Version heben kann, machen
   ihren Reparaturhinweis behebbar: „Beheben“ startet dieses Auffrischen, wie der Dienst `vordr.refresh_dependencies`
   es täte, für den Ort, den der Dialog nennt. Funde an einem anderen Ort bringen den Hinweis für diesen Ort zurück;

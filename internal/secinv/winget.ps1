@@ -1,5 +1,7 @@
 # Vördr inventory: every package winget lists as installed, with the newer version it offers, as one JSON object on
-# stdout (internal/secinv). It only lists; nothing is installed, upgraded or removed.
+# stdout (internal/secinv). It only lists; nothing is installed, upgraded or removed. An older copy with the newest
+# version beside it has nothing available, and beside names that version (beside.ps1 of the winget source, which the
+# agent puts before this script).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -24,7 +26,12 @@ try {
 }
 $packages = @($all | ForEach-Object {
         $available = ''
-        if ($_.IsUpdateAvailable) { $available = "$($_.AvailableVersions[0])" }
-        @{ id = $_.Id; name = $_.Name; installed = "$($_.InstalledVersion)"; available = $available; source = "$($_.Source)" }
+        $beside = ''
+        if ($_.IsUpdateAvailable) {
+            $beside = "$(Get-VordrBeside $_)"
+            if (-not $beside) { $available = "$($_.AvailableVersions[0])" }
+        }
+        @{ id = $_.Id; name = $_.Name; installed = "$($_.InstalledVersion)"; available = $available; source = "$($_.Source)"
+            beside = $beside }
     })
 Out-Vordr @{ status = 'ok'; packages = $packages }

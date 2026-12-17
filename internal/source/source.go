@@ -57,6 +57,13 @@ type Package struct {
 	Hold string `json:"hold,omitempty"`
 }
 
+// OlderVersion is an installed copy of a program whose newest version is installed beside it.
+type OlderVersion struct {
+	Name    string `json:"name"`
+	Version string `json:"version"` // of this copy
+	Newest  string `json:"newest"`  // installed beside it
+}
+
 // MajorJump: from and to begin with different numbers ("20.11.1" -> "22.2.0", "2.7.1000" -> "3.0.2000"). Otherwise
 // "update all" would take a runtime or an agent across major versions without anyone seeing it. Not a jump: a new
 // package (no from), a version that does not begin with a number, and calendar versions
@@ -97,7 +104,10 @@ type Report struct {
 	KeptBackWhy protocol.KeptBackReason `json:"kept_back_why,omitempty"`
 	Packages    []Package               `json:"packages,omitempty"`
 	Removals    []string                `json:"removals,omitempty"` // packages the upgrade would remove
-	CheckedAt   time.Time               `json:"checked_at"`
+	// OlderBeside: installed copies whose newest version is installed beside them (ADR-0235). They are not pending, since
+	// no install changes them: only uninstalling them does.
+	OlderBeside []OlderVersion `json:"older_beside,omitempty"`
+	CheckedAt   time.Time      `json:"checked_at"`
 	// Facts the source found out about the host, e.g. apt_version, install_mode, unattended_upgrades.
 	Facts map[string]string `json:"facts,omitempty"`
 	// Detail is an excerpt of the tool's output for humans. Nothing ever decides on it.

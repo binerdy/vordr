@@ -183,6 +183,10 @@ class HostCount(VordrHostEntity, SensorEntity):
         if isinstance(packages, list) and packages:
             keys = ("name", "from", "to", "reason")
             attrs["held_packages"] = [{k: p[k] for k in keys if p.get(k)} for p in packages]
+        # Installed copies with the newest version beside them are not in the count: no install changes them (ADR-0235).
+        older = self.host.get("older_beside")
+        if isinstance(older, list) and older:
+            attrs["older_beside"] = [{k: p[k] for k in ("name", "version", "newest") if p.get(k)} for p in older]
         return attrs or None
 
 

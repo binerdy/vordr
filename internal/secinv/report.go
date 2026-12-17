@@ -245,6 +245,7 @@ const (
 	ReasonNeedsMicrosoftUpd = "needs_microsoft_update" // the patch comes through Microsoft Update
 	ReasonOwnerUpdates      = "owner_updates"          // the component comes with its owner's update
 	ReasonNoNewerPackage    = "no_newer_package"       // winget knows the package, but has nothing newer
+	ReasonNewestBeside      = "newest_beside"          // the newest version is installed beside this older copy (ADR-0235)
 	ReasonNoPackageSource   = "no_package_source"      // the product is installed, but no source of Vördr knows it
 	ReasonNoOwnerFound      = "no_owner_found"         // nothing on the host says where it comes from
 	ReasonUndecided         = "undecided"              // the host could not tell whether it is still there

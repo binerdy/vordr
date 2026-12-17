@@ -268,4 +268,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0232](0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md) | The agent searches all drives where agent.yaml says so | accepted | 2026-12-17 |
 | [0233](0233-processes-windows-protects-are-no-doubt-about-dotnet.md) | Processes Windows protects are no doubt about .NET | accepted | 2026-12-17 |
 | [0234](0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md) | A library beside the programs that may load it is no leftover | accepted | 2026-12-17 |
+| [0235](0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md) | An older copy beside the newest version is no pending update | accepted | 2026-12-17 |
 <!-- adr-index:end -->

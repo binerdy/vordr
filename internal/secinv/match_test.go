@@ -229,6 +229,33 @@ func TestVendorUpdateMissingAndOwnerUpgrade(t *testing.T) {
 	}
 }
 
+// An older copy with the newest version beside it: no update helps, only its own uninstall does (ADR-0235).
+func TestTheNewestVersionBesideIsNoUpdate(t *testing.T) {
+	f := findingsServer()
+	f.winget.Packages = append(f.winget.Packages,
+		WingetPackage{ID: "7zip.7zip", Name: "7-Zip 23.01 (x64)", Installed: "23.01", Source: "winget", Beside: "24.09"})
+	got := check(t, f, Scopes{Allowed: []string{"all"}}, Finding{Software: "7-zip", Vendor: "igor pavlov",
+		Version: "23.01", Paths: []string{`c:\program files\7-zip\7z.exe`}})
+	if r := got.Remedy; r == nil || r.Kind != KindManual || r.Reason != ReasonNewestBeside || r.WingetID != "7zip.7zip" ||
+		r.Automatable || !strings.Contains(r.Detail, "24.09 is installed beside 23.01") {
+		t.Errorf("remedy: %+v", r)
+	}
+}
+
+// Two copies of one name: the version says which of them a finding is about. The newest one has no update either, but it
+// is not the copy to uninstall.
+func TestCopiesOfOneNameAreToldApartByVersion(t *testing.T) {
+	f := findingsServer()
+	f.winget.Packages = append(f.winget.Packages,
+		WingetPackage{ID: "7zip.7zip", Name: "7-Zip 23.01 (x64)", Installed: "22.00", Source: "winget", Beside: "23.01"},
+		WingetPackage{ID: "7zip.7zip", Name: "7-Zip 23.01 (x64)", Installed: "23.01", Source: "winget"})
+	got := check(t, f, Scopes{Allowed: []string{"all"}}, Finding{Software: "7-zip", Vendor: "igor pavlov",
+		Version: "23.01", Paths: []string{`c:\program files\7-zip\7z.exe`}})
+	if r := got.Remedy; r == nil || r.Kind != KindVendorUpdateMissing || r.Reason != ReasonNoNewerPackage {
+		t.Errorf("the newest copy: %+v", r)
+	}
+}
+
 func TestWingetThatDoesNotAnswer(t *testing.T) {
 	f := findingsServer()
 	f.winget = WingetList{State: WingetNeedsPowerShell7}

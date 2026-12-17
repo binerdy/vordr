@@ -31,6 +31,9 @@ type HostView struct {
 	// HeldPackages: of Pending, the packages the host's agent.yaml holds, with the operator's reasons (ADR-0229). They
 	// stay pending and kept back, but do not count as pending too long.
 	HeldPackages []HeldPackageView `json:"held_packages,omitempty"`
+	// OlderBeside: installed copies of programs whose newest version is installed beside them (ADR-0235), at most
+	// MaxOlderBeside. They are not part of Pending: no install changes them, only uninstalling them does.
+	OlderBeside []OlderVersionView `json:"older_beside,omitempty"`
 	// OtherBranch: the release the host offers only in another branch of its updates (ADR-0204), as a hold names it
 	// (ADR-0208); empty without one, and where the host offers more than one.
 	OtherBranch string `json:"other_branch,omitempty"`
@@ -466,6 +469,16 @@ type HeldPackageView struct {
 	From   string `json:"from,omitempty"`
 	To     string `json:"to"`
 	Reason string `json:"reason"` // the operator's words, as agent.yaml has them
+}
+
+// MaxOlderBeside bounds HostView.OlderBeside.
+const MaxOlderBeside = 30
+
+// OlderVersionView is an installed copy of a program whose newest version is installed beside it (ADR-0235).
+type OlderVersionView struct {
+	Name    string `json:"name"`
+	Version string `json:"version"` // of this copy
+	Newest  string `json:"newest"`  // installed beside it
 }
 
 // RebootView: Required is nil when no signal answered on this host (e.g. an agent that cannot see every process) -

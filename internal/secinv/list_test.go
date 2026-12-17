@@ -3,11 +3,14 @@ package secinv
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/psewar/vordr/internal/runner"
+	"github.com/psewar/vordr/internal/source/winget"
+	"github.com/psewar/vordr/internal/source/winget/wingettest"
 )
 
 func listJSON(t *testing.T, mutate func(m map[string]any)) []byte {
@@ -222,6 +225,24 @@ func TestWingetAnswer(t *testing.T) {
 	}
 	if got := listWinget(t.Context(), nil); got.State != WingetNotAsked {
 		t.Errorf("without winget: %+v", got)
+	}
+}
+
+// The script of the inventory names no update for an older copy with the newest version beside it, and says which
+// version that is (ADR-0235); what winget gives no single answer for keeps its update.
+func TestTheWingetScriptFindsOlderCopies(t *testing.T) {
+	got := parseWinget(wingettest.Answer(t, winget.BesideScript+"\n"+wingetScript))
+	type version struct{ available, beside string }
+	seen := map[string]version{}
+	for _, p := range got.Packages {
+		seen[p.ID+" "+p.Installed] = version{p.Available, p.Beside}
+	}
+	want := map[string]version{"Example.Single 1.0": {"2.0", ""}, "Example.Current 3.0": {"", ""},
+		"Example.Copies 4.1.0": {"", "4.1.1"}, "Example.Copies 4.1.1": {"", ""}, "Example.Ahead 5.0": {"", "5.2"},
+		"Example.Behind 6.0": {"6.2", ""}, "Example.Two 7.0": {"7.1", ""}, "Example.Error 8.0": {"8.1", ""},
+		"Example.Unknown Unknown": {"9.0", ""}}
+	if got.State != WingetOK || !maps.Equal(seen, want) {
+		t.Errorf("%s: %v, want %v", got.State, seen, want)
 	}
 }
 

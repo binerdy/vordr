@@ -27,7 +27,7 @@ func listWinget(ctx context.Context, w *winget.Winget) WingetList {
 		// As LocalSystem the module works only in PowerShell 7 (ADR-0053).
 		return WingetList{State: WingetNeedsPowerShell7}
 	}
-	res := w.Run.Run(ctx, nil, w.PowerShell, winget.ScriptArgs(wingetScript)...)
+	res := w.Run.Run(ctx, nil, w.PowerShell, winget.ScriptArgs(winget.BesideScript+"\n"+wingetScript)...)
 	return parseWinget(res)
 }
 
@@ -40,6 +40,7 @@ func parseWinget(res runner.Result) WingetList {
 			Installed string `json:"installed"`
 			Available string `json:"available"`
 			Source    string `json:"source"`
+			Beside    string `json:"beside"`
 		} `json:"packages"`
 	}
 	lines := strings.Split(strings.TrimSpace(string(res.Stdout)), "\n")
@@ -62,7 +63,7 @@ func parseWinget(res runner.Result) WingetList {
 			continue
 		}
 		out.Packages = append(out.Packages, WingetPackage{ID: p.ID, Name: p.Name, Installed: p.Installed,
-			Available: p.Available, Source: p.Source})
+			Available: p.Available, Source: p.Source, Beside: p.Beside})
 	}
 	return out
 }

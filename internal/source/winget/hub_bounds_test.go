@@ -32,13 +32,14 @@ func (a *answers) Run(context.Context, []string, string, ...string) runner.Resul
 func out(s string) runner.Result { return runner.Result{Stdout: []byte(s)} }
 
 // What winget reports reaches the hub whole (ADR-0195), in the cases its own tests play: upgrades with one the source
-// leaves out and one of an unknown installed version, one agent.yaml holds with the longest reason it may have and one
-// that is not installed, none, the client missing, a failure with PowerShell's text, the service without PowerShell 7,
-// a script that did not run or answer.
+// leaves out, one of an unknown installed version and an older copy with the newest version beside it, one agent.yaml
+// holds with the longest reason it may have and one that is not installed, none, the client missing, a failure with
+// PowerShell's text, the service without PowerShell 7, a script that did not run or answer.
 func TestTheHubTakesWhatWingetReports(t *testing.T) {
 	const list = `{"status":"ok","winget_version":"v1.29.380","client_version":"1.29.380","user":"bob","packages":[` +
 		`{"id":"jqlang.jq","name":"jq","installed":"1.7.0","available":"1.7.1","source":"winget"},` +
 		`{"id":"OpenJS.NodeJS.LTS","name":"Node.js (LTS)","installed":"20.11.1","available":"22.2.0","source":"winget"},` +
+		`{"id":"Example.Copies","name":"Example Copies","installed":"4.1.0","available":"4.1.1","source":"winget","beside":"4.1.1"},` +
 		`{"id":"Example.Launcher","name":"Example Launcher","installed":"Unknown","available":"2.0.0.1000","source":"winget"},` +
 		`{"id":"bad id; rm","name":"x","installed":"1","available":"2","source":"winget"}]}`
 	for name, c := range map[string]struct {

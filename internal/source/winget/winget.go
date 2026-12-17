@@ -30,6 +30,9 @@ var (
 	listScript string
 	//go:embed upgrade.ps1
 	upgradeScript string
+	// BesideScript defines Get-VordrBeside, for every script that says what winget would upgrade (ADR-0235).
+	//go:embed beside.ps1
+	BesideScript string
 )
 
 // IDPattern: what a winget package id looks like ("jqlang.jq", "OpenJS.NodeJS.LTS"). agent.yaml checks app
@@ -105,6 +108,8 @@ type listed struct {
 		Installed string `json:"installed"`
 		Available string `json:"available"`
 		Source    string `json:"source"`
+		// Beside: the newest version, where it is installed beside this older copy; an upgrade then has nothing to do.
+		Beside string `json:"beside"`
 	} `json:"packages"`
 	// HeldInstalled: of the held ids the script was given, the ones winget finds installed, with an update or without.
 	HeldInstalled []string `json:"held_installed"`
@@ -155,6 +160,10 @@ func (w *Winget) Check(ctx context.Context) source.Report {
 		}
 		if unknownVersion(p.Installed) {
 			unknown = append(unknown, p.ID)
+			continue
+		}
+		if p.Beside != "" {
+			rep.OlderBeside = append(rep.OlderBeside, source.OlderVersion{Name: p.ID, Version: p.Installed, Newest: p.Beside})
 			continue
 		}
 		pkg := source.Package{Name: p.ID, From: p.Installed, To: p.Available, Major: source.MajorJump(p.Installed, p.Available)}
@@ -248,7 +257,9 @@ func ScriptArgs(script string) []string {
 func withIDs(ids []string) string { return "$VordrIds = " + psList(ids) + "\n" + upgradeScript }
 
 // withHeld puts the ids agent.yaml holds in front of the list script, which says which of them are installed.
-func withHeld(ids []string) string { return "$VordrHeld = " + psList(ids) + "\n" + listScript }
+func withHeld(ids []string) string {
+	return "$VordrHeld = " + psList(ids) + "\n" + BesideScript + "\n" + listScript
+}
 
 // psList: ids as a PowerShell array. Every id matches IDPattern, which allows no quote.
 func psList(ids []string) string {

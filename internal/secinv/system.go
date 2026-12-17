@@ -94,6 +94,9 @@ type WingetPackage struct {
 	Installed string `json:"installed"`
 	Available string `json:"available"`
 	Source    string `json:"source"`
+	// Beside: the newest version, where it is installed beside this older copy. Then nothing is Available: an upgrade has
+	// nothing to do, and the copy goes only with its own uninstall (ADR-0235).
+	Beside string `json:"beside,omitempty"`
 }
 
 // WingetList: the answer of winget, with State one of the Winget constants.
