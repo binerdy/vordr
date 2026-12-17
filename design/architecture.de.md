@@ -577,7 +577,7 @@ Name „Vördr <node>“, Kennung `("vordr", "host:<node>")`, Hersteller „Vör
 | `update.vordr_<id>_containers` | update | Container-Images | veraltete und verwundbare Images, Neubauten per Knopf; an nur, solange der Knopf etwas nähme (11.5) | `packages.containers` am Host |
 | `update.vordr_<id>_packages_<ort>` | update | Pakete <ort> | pip/npm-Pakete eines Orts; Installieren = alle Kandidaten, Dienst `vordr.update_package` = eines, `vordr.refresh_dependencies` = Abhängigkeiten mit Fund (11.4) | der Ort steht in `packages.update` und die Leitstelle hat OSV-Daten |
 | `sensor.vordr_<id>_last_run` | sensor (enum) | Letzter Lauf | Phase oder Ergebniscode (7.3) des letzten Auftrags; Attribute `job_id`, `verb`, `scope`, `started`, `finished`, `reason`, `log_excerpt` | immer |
-| `sensor.vordr_<id>_pending_updates` | sensor | Ausstehende Updates | Anzahl; unbekannt, wenn die Prüfung scheiterte; die Attribute `held_release` (7.5) und `held_packages` (11.1) nennen, was gehalten wird | der letzte Bericht eine Paketquelle nennt |
+| `sensor.vordr_<id>_pending_updates` | sensor | Ausstehende Updates | Anzahl; unbekannt, wenn die Prüfung scheiterte; die Attribute `held_release` (7.5) und `held_packages` (11.1) nennen, was gehalten wird, `older_beside` (11.1), was kein Update mehr ändert | der letzte Bericht eine Paketquelle nennt |
 | `sensor.vordr_<id>_security_updates` | sensor | Sicherheitsupdates | Anzahl | wie oben |
 | `sensor.vordr_<id>_last_report` | sensor (timestamp) | Letzte Meldung | Zeitpunkt des letzten `report` | immer |
 | `binary_sensor.vordr_<id>_reboot_required` | binary_sensor | Neustart nötig | an/aus; **unbekannt**, wenn kein Signal antwortete (`checked` leer, z. B. ein Agent, der nicht jeden Prozess lesen kann, 7.4); Attribute `reason`, `packages`, `checked`, `services` | immer |
@@ -1299,6 +1299,16 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
     Id, einen fehlenden Grund, ein System ohne winget, eine App aus `apps` mit demselben Paket. Ob eine Id kein
     installiertes Paket trifft, weiss nur der Host: Jeder Check nennt sie im Fakt `winget_hold_not_installed`.
   - **Pakete von apt** hält man auf dem Host mit `apt-mark hold`; `check-config` sagt das.
+- **Eine ältere Kopie neben der neusten Version** ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)):
+  Manche Installer legen eine neue Version neben die alte. Die Liste von winget nennt die alte Kopie dann
+  aktualisierbar, während ein Update die neuste Version installiert findet und nichts ändert.
+  - **Woran es erkannt wird:** Für jedes aktualisierbare Paket fragt das Skript winget noch einmal mit der genauen Id,
+    wie ein Update es tut. Ist die neuste Version installiert, ist der Eintrag eine ältere Kopie. Ohne eine einzige,
+    klare Antwort bleibt es ein ausstehendes Update.
+  - **Was aus ihr wird:** Sie ist nicht ausstehend, kein Install nimmt sie, und sie löst kein Problem aus. Nur die
+    Deinstallation auf dem Host entfernt sie.
+  - **Wo sie erscheint:** Als `older_beside` mit beiden Versionen: im Bericht, in der Ansicht der Leitstelle, in HA als
+    Attribut der ausstehenden Updates (Integration 0.61.0) und in `vordr-hub show`.
 - **Install:** `Update-WinGetPackage -Mode Silent` je Paket, nacheinander, in einem PowerShell-Prozess. Er meldet je
   Paket eine JSON-Zeile mit winget's eigenem Status (`PSInstallResultStatus`), dem Exit-Code des Installers und
   `RebootRequired`. Daraus:
@@ -1311,7 +1321,8 @@ Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstell
   | `InstallError` mit Installer-Code 1618 (anderes MSI läuft) | `rejected_busy` |
   | alles andere | `failed_package_manager`, Status und Codes im Auszug |
 
-  Danach fragt der Agent die Liste neu ab. Steht ein Paket des Laufs noch darin, heisst das `failed_verification`.
+  Danach fragt der Agent die Liste neu ab. Steht ein Paket des Laufs noch darin, heisst das `failed_verification`. Eine
+  ältere Kopie, die der Installer neben der neusten Version stehen liess, zählt nicht.
 - **Vorprüfungen:** Windows Installer beschäftigt (Mutex `Global\_MSIExecute`) → `rejected_busy`. Weniger als
   2 GiB frei auf dem Systemlaufwerk → `precheck_disk_space`, denn winget nennt vorher keine Downloadgrösse.
 - **Umfang:** `all` und `programs` = alles, was winget aktualisieren würde. `app:<id>` = ein Paket aus `apps` mit

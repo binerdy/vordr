@@ -371,6 +371,10 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 	if len(runtimes) > 0 {
 		return inv.dotnetRemedy(runtimes, packages, scopes, now)
 	}
+	if w := inv.wingetFor(product, own); w != nil && w.Beside != "" {
+		return &Remedy{Kind: KindManual, WingetID: w.ID, Reason: ReasonNewestBeside, Detail: "winget " + w.ID + " " + w.Beside +
+			" is installed beside " + w.Installed + "; an update changes nothing, uninstall " + w.Installed}
+	}
 	var belongs []string
 	for _, pf := range facts {
 		belongs = union(belongs, pf.ev.BelongsTo)
@@ -517,10 +521,18 @@ func (inv *inventory) wingetFor(product *found, own *InstalledProduct) *WingetPa
 		names = append(names, own)
 	}
 	for _, p := range names {
+		var named *WingetPackage
 		for i, w := range inv.winget.Packages {
-			if strings.EqualFold(strings.TrimSpace(w.Name), strings.TrimSpace(p.Name)) {
-				return &inv.winget.Packages[i]
+			if !strings.EqualFold(strings.TrimSpace(w.Name), strings.TrimSpace(p.Name)) {
+				continue
 			}
+			// Copies beside each other may carry one name (ADR-0235): the version says which of them this is.
+			if c, ok := compareVersions(w.Installed, p.Version); named == nil || ok && c == 0 {
+				named = &inv.winget.Packages[i]
+			}
+		}
+		if named != nil {
+			return named
 		}
 	}
 	if product != nil && product.fx != nil {

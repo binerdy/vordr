@@ -550,7 +550,7 @@ Name "Vördr <node>", identifier `("vordr", "host:<node>")`, manufacturer "Vörd
 | `update.vordr_<id>_containers` | update | Container images | outdated and vulnerable images, rebuilds by button; on only while the button would take something (11.5) | `packages.containers` on the host |
 | `update.vordr_<id>_packages_<location>` | update | Packages <location> | pip/npm packages of a location; Install = all candidates, service `vordr.update_package` = one, `vordr.refresh_dependencies` = dependencies with a finding (11.4) | the location is in `packages.update` and the hub has OSV data |
 | `sensor.vordr_<id>_last_run` | sensor (enum) | Last run | phase or result code (7.3) of the last job; attributes `job_id`, `verb`, `scope`, `started`, `finished`, `reason`, `log_excerpt` | always |
-| `sensor.vordr_<id>_pending_updates` | sensor | Pending updates | count; unknown if the check failed; attributes `held_release` (7.5) and `held_packages` (11.1) name what is held | the last report names a package source |
+| `sensor.vordr_<id>_pending_updates` | sensor | Pending updates | count; unknown if the check failed; attributes `held_release` (7.5) and `held_packages` (11.1) name what is held, `older_beside` (11.1) what an update no longer changes | the last report names a package source |
 | `sensor.vordr_<id>_security_updates` | sensor | Security updates | count | as above |
 | `sensor.vordr_<id>_last_report` | sensor (timestamp) | Last report | time of the last `report` | always |
 | `binary_sensor.vordr_<id>_reboot_required` | binary_sensor | Reboot required | on/off; **unknown** if no signal answered (`checked` empty, e.g. an agent that cannot read every process, 7.4); attributes `reason`, `packages`, `checked`, `services` | always |
@@ -1243,6 +1243,16 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
     missing reason, a system without winget, an app from `apps` with the same package. An id that matches no installed
     package only the host can know: every check names it in the fact `winget_hold_not_installed`.
   - **Packages of apt** are held on the host with `apt-mark hold`; `check-config` says so.
+- **An older copy beside the newest version** ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)):
+  Some installers put a new version beside the old one. winget's list then calls the old copy upgradable, while an
+  upgrade finds the newest version installed and changes nothing.
+  - **How it is told:** For every upgradable package the script asks winget once more by its exact id, as an upgrade
+    does. Is the newest version installed, the entry is an older copy. Without a single clear answer it stays a pending
+    update.
+  - **What becomes of it:** It is not pending, no install takes it, and it raises no problem. Only uninstalling it on
+    the host removes it.
+  - **Where it appears:** As `older_beside` with both versions: in the report, in the hub's view, as an attribute of the
+    pending updates in HA (integration 0.61.0) and in `vordr-hub show`.
 - **Install:** `Update-WinGetPackage -Mode Silent` per package, one after the other, in one PowerShell process. It
   reports one JSON line per package with winget's own status (`PSInstallResultStatus`), the exit code of the installer
   and `RebootRequired`. From this:
@@ -1255,7 +1265,8 @@ Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface 
   | `InstallError` with installer code 1618 (another MSI is running) | `rejected_busy` |
   | everything else | `failed_package_manager`, status and codes in the excerpt |
 
-  Afterwards the agent queries the list again. If a package of the run is still in it, that is `failed_verification`.
+  Afterwards the agent queries the list again. If a package of the run is still in it, that is `failed_verification`. An
+  older copy the installer left beside the newest version does not count.
 - **Prechecks:** Windows Installer busy (mutex `Global\_MSIExecute`) → `rejected_busy`. Less than
   2 GiB free on the system drive → `precheck_disk_space`, because winget does not state a download size beforehand.
 - **Scope:** `all` and `programs` = everything winget would update. `app:<id>` = one package from `apps` with

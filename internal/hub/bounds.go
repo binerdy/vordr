@@ -169,6 +169,7 @@ func boundReport(r *wire.Report) *outOfBounds {
 		s := &r.Sources[i]
 		// Without its list a source's count stands for its whole pending set, as from a source that reports none.
 		o.drop("sources[].packages", listBound(s.Packages, maxReportList, pendingBound), func() { s.Packages = nil })
+		o.drop("sources[].older_beside", listBound(s.OlderBeside, maxReportList, olderBound), func() { s.OlderBeside = nil })
 		o.drop("sources[].removals", listBound(s.Removals, maxReportList, nameText), func() { s.Removals = nil })
 		o.drop("sources[].facts", factsBound(s.Facts), func() { s.Facts = nil })
 		// Without its reason the count stays: Home Assistant then names every way to bring them (ADR-0207).
@@ -202,6 +203,16 @@ func pendingBound(p source.Package) string {
 		return why
 	}
 	return listBound(p.Origins, maxOrigins, nameText)
+}
+
+// olderBound: one installed copy with its newest version beside it - name and versions as text.
+func olderBound(v source.OlderVersion) string {
+	for _, s := range []string{v.Name, v.Version, v.Newest} {
+		if why := nameText(s); why != "" {
+			return why
+		}
+	}
+	return ""
 }
 
 // factsBound: the facts of a source - at most maxFacts, each key a key, each value text.

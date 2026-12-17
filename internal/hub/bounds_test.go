@@ -55,6 +55,8 @@ func reportAtTheBounds() wire.Report {
 		From: textOf(1024), To: textOf(1024), Origins: withFirst(64, "Debian:12/stable", textOf(1024)), Security: true,
 		Major: true, KeptBack: true, Hold: textOf(protocol.MaxHoldReasonLen)})
 	s.Removals = withFirst(10000, "old", textOf(1024))
+	s.OlderBeside = withFirst(10000, source.OlderVersion{Name: "app", Version: "1", Newest: "2"},
+		source.OlderVersion{Name: textOf(1024), Version: textOf(1024), Newest: textOf(1024)})
 	s.Facts = map[string]string{}
 	for i := range 64 {
 		s.Facts[fmt.Sprintf("f%063d", i)] = "on"
@@ -150,6 +152,7 @@ func TestTheHubBoundsEveryFieldOfAReport(t *testing.T) {
 	noPackages := func(r *wire.Report) { src(r).Packages = nil }
 	noRemovals := func(r *wire.Report) { src(r).Removals = nil }
 	noFacts := func(r *wire.Report) { src(r).Facts = nil }
+	noOlder := func(r *wire.Report) { src(r).OlderBeside = nil }
 	noKeptBackWhy := func(r *wire.Report) { src(r).KeptBackWhy = "" }
 	detail := func(d string) func(r *wire.Report) { return func(r *wire.Report) { src(r).Detail = d } }
 	noReboot := func(r *wire.Report) { r.Reboot = nil }
@@ -191,6 +194,15 @@ func TestTheHubBoundsEveryFieldOfAReport(t *testing.T) {
 			func(r *wire.Report) { src(r).Removals = append(src(r).Removals, "x") }, noRemovals},
 		"a removal with a NUL": {"sources[].removals", dropCharacters,
 			func(r *wire.Report) { src(r).Removals[5] = "x\x00" }, noRemovals},
+		"10001 older copies": {"sources[].older_beside", dropTooMany, func(r *wire.Report) {
+			src(r).OlderBeside = append(src(r).OlderBeside, source.OlderVersion{Name: "x"})
+		}, noOlder},
+		"an older copy's name too long": {"sources[].older_beside", dropTooLong,
+			func(r *wire.Report) { src(r).OlderBeside[0].Name += "x" }, noOlder},
+		"an older copy's version with an escape": {"sources[].older_beside", dropCharacters,
+			func(r *wire.Report) { src(r).OlderBeside[3].Version = "1.0\x1b[2J" }, noOlder},
+		"the newest version with a line break": {"sources[].older_beside", dropCharacters,
+			func(r *wire.Report) { src(r).OlderBeside[4].Newest = "1\n2" }, noOlder},
 		"65 facts": {"sources[].facts", dropTooMany, func(r *wire.Report) { src(r).Facts["more"] = "1" }, noFacts},
 		"a fact key in capitals": {"sources[].facts", dropCharacters, func(r *wire.Report) {
 			delete(src(r).Facts, fmt.Sprintf("f%063d", 5))

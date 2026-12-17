@@ -220,6 +220,80 @@ func TestInstallLeavesWhatIsHeld(t *testing.T) {
 	}
 }
 
+// Windows takes a command line of at most 32767 characters: the list script fits with the longest list of holds
+// agent.yaml may have.
+func TestTheListScriptFitsTheCommandLine(t *testing.T) {
+	ids := slices.Repeat([]string{strings.Repeat("x", 128)}, protocol.MaxHolds)
+	if !IDPattern.MatchString(ids[0]) || IDPattern.MatchString(ids[0]+"x") {
+		t.Fatal("128 characters are not the longest id")
+	}
+	line := `"C:\Program Files\PowerShell\7\pwsh.exe" ` + strings.Join(ScriptArgs(withHeld(ids)), " ")
+	if len(line) >= 32767 {
+		t.Fatalf("the command line has %d characters", len(line))
+	}
+}
+
+// withOlderCopy is listTwo with jq's update as an older copy: 1.7.1 is installed beside 1.7.0.
+var withOlderCopy = strings.Replace(listTwo, `"available":"1.7.1","source":"winget"`,
+	`"available":"1.7.1","source":"winget","beside":"1.7.1"`, 1)
+
+// onlyOlderCopy is what is left of it once Node.js is up to date.
+var onlyOlderCopy = strings.Replace(withOlderCopy,
+	`{"id":"OpenJS.NodeJS.LTS","name":"Node.js (LTS)","installed":"20.11.1","available":"22.2.0","source":"winget"},`, "", 1)
+
+// An older copy with the newest version beside it is no pending update (ADR-0235): the report names it on its own, and
+// with nothing else pending the source is up to date. A hold on it changes nothing: there is nothing to hold.
+func TestAnOlderCopyIsNotPending(t *testing.T) {
+	older := []source.OlderVersion{{Name: "jqlang.jq", Version: "1.7.0", Newest: "1.7.1"}}
+	w, _, _ := newWinget(true, out(withOlderCopy))
+	if rep := w.Check(context.Background()); rep.Pending != 1 || rep.Packages[0].Name != "OpenJS.NodeJS.LTS" ||
+		!slices.Equal(rep.OlderBeside, older) {
+		t.Fatalf("report: %+v", rep)
+	}
+	w, _, _ = newWinget(true, out(onlyOlderCopy))
+	w.Held = map[string]string{"jqlang.jq": "r"}
+	if rep := w.Check(context.Background()); rep.Pending != 0 || rep.KeptBack != 0 ||
+		rep.State != protocol.SourceUpToDate || !slices.Equal(rep.OlderBeside, older) {
+		t.Fatalf("only the older copy: %+v", rep)
+	}
+}
+
+// No run takes an older copy: winget would answer that the newest version is installed, and the copy would still be
+// listed. The other updates go through, and with nothing else pending nothing runs.
+func TestInstallLeavesAnOlderCopy(t *testing.T) {
+	for _, scope := range []protocol.Scope{all, programs} {
+		w, _, l := newWinget(true, out(withOlderCopy), out(onlyOlderCopy))
+		l.lines = []string{`{"event":"result","id":"OpenJS.NodeJS.LTS","status":"Ok"}`, `{"event":"done"}`}
+		if res, _, _ := install(w, scope, ""); res.Code != protocol.CodeOK ||
+			!slices.Equal(res.Packages, []string{"OpenJS.NodeJS.LTS"}) {
+			t.Fatalf("%s: %+v", scope, res)
+		}
+	}
+	for name, c := range map[string]struct {
+		scope protocol.Scope
+		pkg   string
+	}{"programs": {programs, ""}, "the app itself": {jq, "jqlang.jq"}} {
+		w, _, l := newWinget(true, out(onlyOlderCopy))
+		if res, _, journaled := install(w, c.scope, c.pkg); res.Code != protocol.CodeOK || journaled || l.script != "" {
+			t.Errorf("%s, only an older copy: %+v, journaled %v", name, res, journaled)
+		}
+	}
+}
+
+// An installer that puts the new version beside the old one did what the run asked for: the older copy that is left is
+// no failed verification.
+func TestAnUpgradeThatLeavesTheOldCopySucceeded(t *testing.T) {
+	onlyJQ := strings.Replace(listTwo,
+		`{"id":"OpenJS.NodeJS.LTS","name":"Node.js (LTS)","installed":"20.11.1","available":"22.2.0","source":"winget"},`, "", 1)
+	for after, want := range map[string]protocol.Code{onlyOlderCopy: protocol.CodeOK, onlyJQ: protocol.CodeFailedVerification} {
+		w, _, l := newWinget(true, out(onlyJQ), out(after))
+		l.lines = []string{`{"event":"result","id":"jqlang.jq","status":"Ok"}`, `{"event":"done"}`}
+		if res, _, _ := install(w, programs, ""); res.Code != want {
+			t.Errorf("want %s: %+v", want, res)
+		}
+	}
+}
+
 func TestCheckFailed(t *testing.T) {
 	for name, res := range map[string]runner.Result{
 		"cannot run": {Err: errors.New("not found")},

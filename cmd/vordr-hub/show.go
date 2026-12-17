@@ -101,6 +101,10 @@ func printShow(w io.Writer, n hub.NodeView, loc *time.Location) {
 	for _, p := range v.HeldPackages { // ADR-0229
 		line("held", fmt.Sprintf("%s %s -> %s: %s", p.Name, p.From, p.To, p.Reason))
 	}
+	for _, p := range v.OlderBeside { // ADR-0235
+		line("older version", fmt.Sprintf("%s %s, with %s installed beside it: uninstall it on the host", p.Name, p.Version,
+			p.Newest))
+	}
 	if v.NextInstall != nil {
 		line("next install", "not before "+at(*v.NextInstall)+" (minimum interval)")
 	}

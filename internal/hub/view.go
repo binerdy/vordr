@@ -45,6 +45,19 @@ func heldPackages(rep wire.Report) []wire.HeldPackageView {
 	return out
 }
 
+// olderBeside: the installed copies whose newest version is installed beside them (ADR-0235), in report order.
+func olderBeside(rep wire.Report) []wire.OlderVersionView {
+	var out []wire.OlderVersionView
+	for _, s := range rep.Sources {
+		for _, v := range s.OlderBeside {
+			if len(out) < wire.MaxOlderBeside {
+				out = append(out, wire.OlderVersionView{Name: v.Name, Version: v.Version, Newest: v.Newest})
+			}
+		}
+	}
+	return out
+}
+
 // waitingOf: the vulnerable packages whose fix waits for someone else (ADR-0129); 0 when the view has no count.
 func waitingOf(pv *wire.PackagesView) int {
 	if pv.Waiting == nil {
@@ -99,7 +112,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 			if keptBack > 0 {
 				v.KeptBack, v.KeptBackWhy = &keptBack, keptBackWhy(rep.Sources)
 			}
-			v.HeldPackages = heldPackages(*rep)
+			v.HeldPackages, v.OlderBeside = heldPackages(*rep), olderBeside(*rep)
 			if offers := otherBranchOffers(*rep); len(offers) == 1 {
 				v.OtherBranch = offers[0].To // what a hold names (ADR-0208)
 			}

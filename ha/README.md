@@ -85,6 +85,9 @@ was checked and has nothing to update, e.g. as a template condition
 - Packages a Windows host holds in its `agent.yaml` (`install.hold`) stay in the count of pending updates, which names
   them with the reason in its attribute `held_packages`; no button takes them, and they raise no problem
   ([ADR-0229](../docs/adr/0229-a-winget-package-is-held-in-agent-yaml-and-shown-as-held.md)).
+- An older copy of a Windows program that its installer left beside the newest version is no pending update. The
+  attribute `older_beside` of the same count names it with both versions; uninstall it on the host
+  ([ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)).
 - Vulnerable packages that a refresh of a location's dependencies can raise to a fixed version make their repair hint
   fixable: "Fix" starts that refresh, as the service `vordr.refresh_dependencies` would, for the location the dialog
   names. Findings in another location bring the hint back for that location; findings that need another way stay in a

@@ -73,8 +73,8 @@ func (w *Winget) Install(ctx context.Context, req source.InstallRequest, install
 	}
 	var plan []string
 	for _, p := range l.Packages {
-		if !IDPattern.MatchString(p.ID) || unknownVersion(p.Installed) {
-			continue
+		if !IDPattern.MatchString(p.ID) || unknownVersion(p.Installed) || p.Beside != "" {
+			continue // nothing an upgrade could name, compare or bring
 		}
 		if _, held := w.held(p.ID); held {
 			continue // agent.yaml holds it: no scope takes it (ADR-0229)
@@ -173,6 +173,9 @@ func (w *Winget) Install(ctx context.Context, req source.InstallRequest, install
 	}
 	var still []string
 	for _, p := range after.Packages {
+		if p.Beside != "" {
+			continue // the newest version is there; its installer left the older copy in place (ADR-0235)
+		}
 		for _, id := range plan {
 			if strings.EqualFold(p.ID, id) {
 				still = append(still, p.ID+" "+p.Installed+" -> "+p.Available)

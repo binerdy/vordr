@@ -107,6 +107,19 @@ async def test_held_packages(hass: HomeAssistant, fake_hub: FakeHub, entry: Mock
     )
 
 
+async def test_older_copies(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:
+    """ADR-0235: the count of pending updates names the installed copies whose newest version is installed beside them,
+    without counting them; the count of security updates does not, and without one there is no such attribute."""
+    older = {"name": "Example.App", "version": "4.1.0", "newest": "4.1.1"}
+    fake_hub.hosts["pc"] = host_view("pc", pending=0, security=0, installable=0, older_beside=[older])
+    fake_hub.hosts["golf"] = host_view("golf")
+    await setup(hass, entry)
+    pending = hass.states.get("sensor.vordr_pc_pending_updates")
+    assert pending.state == "0" and pending.attributes["older_beside"] == [older]
+    assert "older_beside" not in hass.states.get("sensor.vordr_pc_security_updates").attributes
+    assert "older_beside" not in hass.states.get("sensor.vordr_golf_pending_updates").attributes
+
+
 async def test_values_and_unknowns(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:
     fake_hub.hosts["golf"] = host_view("golf")
     await setup(hass, entry)

@@ -27,6 +27,19 @@ func TestShowNamesHeldPackages(t *testing.T) {
 	}
 }
 
+// vordr-hub show names the older copies no update removes (ADR-0235).
+func TestShowNamesOlderCopies(t *testing.T) {
+	var out bytes.Buffer
+	none := 0
+	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	printShow(&out, hub.NodeView{Node: "pc", State: wire.StateApproved, ReportAt: &at, Pending: &none, Security: &none,
+		View: &wire.HostView{Pending: &none, Security: &none, Installable: &none,
+			OlderBeside: []wire.OlderVersionView{{Name: "Example.App", Version: "4.1.0", Newest: "4.1.1"}}}}, time.UTC)
+	if want := "Example.App 4.1.0, with 4.1.1 installed beside it: uninstall it on the host"; !strings.Contains(out.String(), want) {
+		t.Errorf("%q is missing in:\n%s", want, out.String())
+	}
+}
+
 // vordr-hub show names the reboot window with the zone it is meant in, also on a host without an install window
 // (ADR-0187), and whether a reason opens it.
 func TestPolicyTextNamesTheRebootWindowAndItsZone(t *testing.T) {

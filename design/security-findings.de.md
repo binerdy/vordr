@@ -229,8 +229,10 @@ ausserhalb von Vördr.
 `vendor-update-missing`: winget kennt das Paket und hat nichts Neueres (`no_newer_package`). Nichts zu installieren;
 ein Aufschub ist der Prozess der Organisation. `manual` mit seinem Grund: Das Produkt ist installiert, aber keine
 Paketquelle von Vördr kennt es (`no_package_source`, sein eigener Updater behebt es); nichts sagt, woher die Datei
-kommt (`no_owner_found`); der Host kann es nicht sagen (`undecided`). Ohne Antwort von winget (`winget.state`) kann
-ein `winget-upgrade` nicht genannt werden und wird `manual`.
+kommt (`no_owner_found`); der Host kann es nicht sagen (`undecided`); die neuste Version ist neben dieser älteren
+Kopie installiert, die nur ihre eigene Deinstallation entfernt (`newest_beside`,
+[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)). Ohne
+Antwort von winget (`winget.state`) kann ein `winget-upgrade` nicht genannt werden und wird `manual`.
 
 ## 6. Funde über die Leitstelle
 

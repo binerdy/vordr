@@ -216,7 +216,9 @@ settings; it reports the service in use when ADR-0219 is built. A file Windows r
 `vendor-update-missing`: winget knows the package and has nothing newer (`no_newer_package`). Nothing to install; a
 deferral is the organisation's process. `manual` with its reason: the product is installed, but no package source of
 Vördr knows it (`no_package_source`, its own updater fixes it); nothing says where the file comes from
-(`no_owner_found`); the host cannot tell (`undecided`). Without winget's answer (`winget.state`), a
+(`no_owner_found`); the host cannot tell (`undecided`); the newest version is installed beside this older copy, which
+only its own uninstall removes (`newest_beside`,
+[ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)). Without winget's answer (`winget.state`), a
 `winget-upgrade` cannot be named and becomes `manual`.
 
 ## 6. Findings through the hub
