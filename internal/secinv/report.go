@@ -40,7 +40,7 @@ type Host struct {
 
 // Scan says how the files were found.
 type Scan struct {
-	Method                string `json:"method"` // known-locations
+	Method                string `json:"method"` // MethodKnownLocations, MethodAllDrives
 	UserProfiles          bool   `json:"userProfiles"`
 	UnreadableDirectories int    `json:"unreadableDirectories"`
 	UnreadableProcesses   int    `json:"unreadableProcesses"`
@@ -180,6 +180,9 @@ type Remedy struct {
 
 // Codes of the report.
 const (
+	MethodKnownLocations = "known-locations"
+	MethodAllDrives      = "all-drives" // every local fixed disk, the user profiles included (ADR-0232)
+
 	AssessInUse         = "in-use"
 	AssessOnlyUnhosted  = "only-unhosted-applications"
 	AssessNoUse         = "no-use-found"

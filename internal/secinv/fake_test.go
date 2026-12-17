@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 )
@@ -24,6 +25,7 @@ type fakeSys struct {
 	denied     []string
 	user       bool     // not elevated
 	notFixed   []string // drives that are not fixed disks, "E:"
+	noDrives   bool     // Windows does not say which drives there are
 	winget     WingetList
 	touched    []string
 }
@@ -116,6 +118,17 @@ func (f *fakeSys) FixedDrive(path string) bool {
 		}
 	}
 	return true
+}
+
+func (f *fakeSys) FixedDrives() []string {
+	var out []string
+	for _, p := range f.dirs {
+		if isDriveRoot(p) && !f.noDrives && f.FixedDrive(p) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (f *fakeSys) FileVersion(path string) VersionInfo {

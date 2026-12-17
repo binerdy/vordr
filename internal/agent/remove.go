@@ -24,8 +24,11 @@ import (
 
 // DotnetRemover is what a removal does on the host; tests hand in fakes.
 type DotnetRemover struct {
-	// Inventory reads the host anew, without winget: before the removal to decide, after it to verify.
+	// Inventory reads the host anew, without winget, to decide before the removal.
 	Inventory func(ctx context.Context) secinv.Inventory
+	// Installed reads it after the removal, to verify. What is installed does not depend on the search for applications, so
+	// it never searches all drives.
+	Installed func(ctx context.Context) secinv.Inventory
 	// Busy: Windows Installer is in another installation.
 	Busy func() bool
 	// OpenFile names a program or library below dir that a process has open, "" when there is none. It also sees the
@@ -44,8 +47,11 @@ func NewDotnetRemover(cfg policy.Config, version string) *DotnetRemover {
 	}
 	opt := securityOptions(cfg, version)
 	opt.WithoutWinget = true
+	installed := opt
+	installed.AllDrives = false
 	return &DotnetRemover{
 		Inventory: func(ctx context.Context) secinv.Inventory { return collectSecurity(ctx, sys, opt) },
+		Installed: func(ctx context.Context) secinv.Inventory { return collectSecurity(ctx, sys, installed) },
 		Busy:      winget.New().Busy,
 		OpenFile:  openFile,
 		Uninstall: func(ctx context.Context, installer, logFile string) runner.Result {
@@ -130,7 +136,7 @@ func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, s
 	stop()
 
 	say(phaseAt(protocol.PhaseVerifying, pctRemoveUninstalled))
-	code, detail = removed(pkg, r.Inventory(after), res, ranOut)
+	code, detail = removed(pkg, r.Installed(after), res, ranOut)
 	if c.Health != nil && (code == protocol.CodeOK || code == protocol.CodeOKRebootRequired) {
 		say(phaseAt(protocol.PhaseVerifying, 97))
 		if failed := c.Health.Settle(after); failed != "" {

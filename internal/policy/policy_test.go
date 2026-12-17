@@ -489,6 +489,21 @@ func TestWindowOpensIsTheFirstMinuteTheWindowSaysYes(t *testing.T) {
 	}
 }
 
+// security_inventory.all_drives (ADR-0232) is off unless agent.yaml says so, and only for Windows.
+func TestAllDrivesIsForWindows(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	for system, want := range map[string]int{"linux": 1, "windows": 0} {
+		goos = system
+		cfg, issues := Parse([]byte("security_inventory: {all_drives: true}\n"))
+		if !cfg.SecurityInventory.AllDrives || len(issues) != want || want == 1 && issues[0].Field != "security_inventory.all_drives" {
+			t.Errorf("%s: %+v, issues = %v", system, cfg.SecurityInventory, issues)
+		}
+		if cfg, issues := Parse([]byte("security_inventory: {}\n")); cfg.SecurityInventory.AllDrives || len(issues) != 0 {
+			t.Errorf("%s: on without the key, issues = %v", system, issues)
+		}
+	}
+}
+
 // security_inventory.roots: absolute folders on a drive letter, at most MaxSecurityRoots; on a local fixed disk, which
 // check-config asks of Windows (RootIssues) - not the agent's start, which a missing drive must not stop.
 func TestSecurityInventoryRoots(t *testing.T) {

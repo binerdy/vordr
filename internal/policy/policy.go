@@ -63,9 +63,11 @@ type Remove struct {
 
 // SecurityInventory: Roots are further folders with applications the inventory searches with their subfolders,
 // besides the program folders, ProgramData, inetpub and the folders of what starts applications. Each an absolute
-// folder on a local fixed disk: a network drive would make the agent connect as the machine account.
+// folder on a local fixed disk: a network drive would make the agent connect as the machine account. AllDrives searches
+// every local fixed disk instead, the user profiles included (ADR-0232).
 type SecurityInventory struct {
-	Roots []string `yaml:"roots"`
+	Roots     []string `yaml:"roots"`
+	AllDrives bool     `yaml:"all_drives"`
 }
 
 // MaxSecurityRoots bounds security_inventory.roots.
@@ -774,6 +776,9 @@ func (c *Config) Validate() []Issue {
 			add(fmt.Sprintf("security_inventory.roots[%d]", i), "%q is not an absolute folder on a drive letter, "+
 				"such as D:\\Apps", r)
 		}
+	}
+	if c.SecurityInventory.AllDrives && goos != "windows" {
+		add("security_inventory.all_drives", "only on Windows, where the security inventory is read")
 	}
 	if c.Remove.UnusedDotnet && goos != "windows" {
 		add("remove.unused_dotnet", "only on Windows, where Microsoft's packages bring .NET")

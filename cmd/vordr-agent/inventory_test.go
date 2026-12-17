@@ -79,6 +79,16 @@ func TestInventoryTakesTheHostsEntries(t *testing.T) {
 	}
 }
 
+// all_drives of agent.yaml, which --all-drives sets too, reaches the search.
+func TestInventoryTakesAllDrivesOfAgentYaml(t *testing.T) {
+	for _, all := range []bool{true, false} {
+		cfg := policy.Config{Node: "host-a", SecurityInventory: policy.SecurityInventory{AllDrives: all}}
+		if opt, err := inventoryOptions(cfg, "", nil, nil, fixedExcept("Z:")); err != nil || opt.AllDrives != all {
+			t.Errorf("%v: %+v %v", all, opt, err)
+		}
+	}
+}
+
 func TestInventoryRefusesBeforeReading(t *testing.T) {
 	cfg := policy.Config{Node: "host-a"}
 	cases := []struct {
@@ -94,6 +104,7 @@ func TestInventoryRefusesBeforeReading(t *testing.T) {
 		{"no file", "l.json", nil, reader("", errors.New("not found")), "not found"},
 		{"a relative root", "", []string{`apps`}, nil, `root "apps"`},
 		{"a share as root", "", []string{`\\files.invalid\apps`}, nil, "--root"},
+		{"a whole drive as root", "", []string{`D:\`}, nil, "--all-drives searches whole drives"},
 		{"a root on a drive that is no local fixed disk", "", []string{`Z:\Apps`}, nil, `root "Z:\\Apps"`},
 	}
 	for _, c := range cases {

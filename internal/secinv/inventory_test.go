@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -259,6 +260,94 @@ func TestOnlyFixedDisksAreSearched(t *testing.T) {
 	r := Run(context.Background(), f, Options{Roots: []string{`Z:\Apps`}, Now: func() time.Time { return now }})
 	if appOf(r, "net") != nil || appOf(r, "s") != nil {
 		t.Errorf("a drive that is not a fixed disk was searched: %+v", r.Dotnet.Applications)
+	}
+}
+
+// With all drives, the search covers every local fixed disk with the user profiles, and of Windows only the profiles of
+// the accounts services run as. Without, the same folders stay out.
+func TestAllDrivesAreSearched(t *testing.T) {
+	f := server()
+	f.notFixed = []string{"Z:"}
+	app := configFor("Microsoft.NETCore.App", "8.0.0", "")
+	found := []string{`C:\Users\someone\tools\profile`, `C:\Tools\rootfolder`, `D:\Data\deep\down\data`, `E:\other`,
+		`C:\Windows\ServiceProfiles\NetworkService\service`, `C:\Windows\System32\config\systemprofile\.dotnet\system`}
+	out := []string{`C:\Windows\Temp\windows`, `D:\$Recycle.Bin\S-1-5-18\deleted`, `E:\System Volume Information\volume`,
+		`Z:\Apps\share`}
+	for _, dir := range append(slices.Clone(found), out...) {
+		f.file(dir+`\`+baseOf(dir)+`.runtimeconfig.json`, app)
+	}
+	r := Run(context.Background(), f, Options{AllDrives: true, Now: func() time.Time { return now }})
+	if r.Scan.Method != MethodAllDrives || !r.Scan.UserProfiles || slices.Contains(r.Warnings, WarnScanIncomplete) {
+		t.Errorf("scan %+v, warnings %q", r.Scan, r.Warnings)
+	}
+	for _, dir := range found {
+		if appOf(r, baseOf(dir)) == nil {
+			t.Errorf("not found: %s", dir)
+		}
+	}
+	for _, dir := range out {
+		if appOf(r, baseOf(dir)) != nil {
+			t.Errorf("searched: %s", dir)
+		}
+	}
+	known := inventoryOf(t, f)
+	if known.Scan.Method != MethodKnownLocations || known.Scan.UserProfiles {
+		t.Errorf("known locations: %+v", known.Scan)
+	}
+	for _, dir := range found {
+		if appOf(known, baseOf(dir)) != nil {
+			t.Errorf("known locations: searched %s", dir)
+		}
+	}
+}
+
+// When Windows does not say which drives there are, the search is incomplete, not empty.
+func TestAllDrivesWithoutDrivesIsIncomplete(t *testing.T) {
+	f := server()
+	f.noDrives = true
+	r := Run(context.Background(), f, Options{AllDrives: true, Now: func() time.Time { return now }})
+	if !slices.Contains(r.Warnings, WarnScanIncomplete) {
+		t.Errorf("warnings %q", r.Warnings)
+	}
+}
+
+// A copy of .NET itself - a backup of its folder, the one a tool brought - is no application, what lies beside it is.
+func TestACopyOfDotnetIsNoApplication(t *testing.T) {
+	f := server()
+	app := configFor("Microsoft.NETCore.App", "8.0.0", "")
+	const dir = `D:\Orphan\backup\`
+	f.file(dir+`shared\Microsoft.AspNetCore.App\8.0.3\Microsoft.AspNetCore.App.runtimeconfig.json`, app)
+	f.file(dir+`shared\Microsoft.NETCore.App\8.0.3\Microsoft.NETCore.App.runtimeconfig.json`, app)
+	f.file(dir+`sdk\8.0.100\dotnet.runtimeconfig.json`, app)
+	f.file(dir+`sdk\8.0.100\Roslyn\bincore\csc.runtimeconfig.json`, app)
+	f.file(dir+`tool\tool.runtimeconfig.json`, app)
+	f.file(`D:\Orphan\shared\web\1.0\site.runtimeconfig.json`, app)
+	f.file(`D:\Orphan\sdk\1.0\sample.runtimeconfig.json`, app)
+	r := inventoryOf(t, f)
+	for _, name := range []string{"Microsoft.AspNetCore.App", "Microsoft.NETCore.App", "dotnet", "csc"} {
+		if a := appOf(r, name); a != nil {
+			t.Errorf("counted as an application: %s", a.RuntimeConfig)
+		}
+	}
+	for _, name := range []string{"tool", "site", "sample"} {
+		if appOf(r, name) == nil {
+			t.Errorf("an application left out: %s", name)
+		}
+	}
+}
+
+// A path the report cannot carry is not followed and counts as unreadable, so that the check does not pass for complete.
+func TestAPathTooLongForTheReportCountsAsUnreadable(t *testing.T) {
+	f := server()
+	before := inventoryOf(t, f).Scan.UnreadableDirectories
+	long := `D:\Apps`
+	for len(long) <= MaxPathLen {
+		long += `\` + strings.Repeat("a", 200)
+	}
+	f.file(long+`\app.runtimeconfig.json`, configFor("Microsoft.NETCore.App", "8.0.0", ""))
+	r := inventoryOf(t, f)
+	if appOf(r, "app") != nil || r.Scan.UnreadableDirectories != before+1 {
+		t.Errorf("app %+v, unreadable %d, before %d", appOf(r, "app"), r.Scan.UnreadableDirectories, before)
 	}
 }
 

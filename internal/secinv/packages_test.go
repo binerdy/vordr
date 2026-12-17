@@ -56,7 +56,13 @@ func leftovers() *fakeSys {
 
 func packageOf(t *testing.T, f *fakeSys, id string) DotnetPackage {
 	t.Helper()
-	in := Collect(context.Background(), f, Options{Now: func() time.Time { return now }})
+	return packageWith(t, f, id, Options{})
+}
+
+func packageWith(t *testing.T, f *fakeSys, id string, opt Options) DotnetPackage {
+	t.Helper()
+	opt.Now = func() time.Time { return now }
+	in := Collect(context.Background(), f, opt)
 	for _, p := range in.Dotnet.Packages {
 		if p.ID == id {
 			return p
@@ -88,6 +94,33 @@ func TestAnUnusedPackageIsRemovableWithItsDoubts(t *testing.T) {
 	if !p.Removable || p.SupersededBy != "" || len(p.Releases) != 4 ||
 		!slices.Equal(p.Doubts, []string{DoubtUserProfiles, DoubtOtherFolders, DoubtProcesses}) {
 		t.Errorf("unused: %+v", p)
+	}
+}
+
+// A search of all drives leaves no folder to doubt, and an application in a user profile keeps the package.
+func TestAllDrivesLeaveNoFolderToDoubt(t *testing.T) {
+	const id = "hosting-8.0.34"
+	f := leftovers()
+	f.file(`D:\Backup\dotnet\shared\Microsoft.AspNetCore.App\8.0.13\Microsoft.AspNetCore.App.runtimeconfig.json`,
+		configFor(BaseFramework, "8.0.13", ""))
+	if p := packageWith(t, f, id, Options{AllDrives: true}); !p.Removable || len(p.Doubts) != 0 {
+		t.Errorf("all drives: %+v", p)
+	}
+	f.dir(`E:\Closed`)
+	f.unreadable[pathKey(`E:\Closed`)] = true
+	f.denied = []string{"csrss.exe"}
+	if p := packageWith(t, f, id, Options{AllDrives: true}); !p.Removable ||
+		!slices.Equal(p.Doubts, []string{DoubtDirectories, DoubtProcesses}) {
+		t.Errorf("a folder and a process not readable: %+v", p)
+	}
+	const tool = `C:\Users\someone\tools\tool.runtimeconfig.json`
+	f.file(tool, configFor(aspNetCoreFramework, "8.0.0", ""))
+	if p := packageWith(t, f, id, Options{AllDrives: true}); p.Removable || !slices.Equal(p.Blocked, []string{BlockUnhosted}) ||
+		!slices.Equal(p.UnhostedApplications, []string{tool}) {
+		t.Errorf("an application in a user profile: %+v", p)
+	}
+	if p := packageOf(t, f, id); !p.Removable || !slices.Contains(p.Doubts, DoubtUserProfiles) {
+		t.Errorf("known locations: %+v", p)
 	}
 }
 

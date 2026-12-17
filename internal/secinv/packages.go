@@ -57,7 +57,7 @@ var blockingWarnings = []string{WarnNotElevated, WarnMachineRollForward, WarnIIS
 
 // What the check of a package without a newer patch beside it does not see.
 const (
-	DoubtUserProfiles = "user_profiles"          // the user profiles are not searched
+	DoubtUserProfiles = "user_profiles"          // the user profiles are not searched (security_inventory.all_drives)
 	DoubtOtherFolders = "other_folders"          // only the known locations and security_inventory.roots are searched
 	DoubtDirectories  = "directories_unreadable" // some folders could not be read (scan.unreadableDirectories)
 	DoubtProcesses    = "processes_unreadable"   // some processes did not show their modules (scan.unreadableProcessNames)
@@ -260,7 +260,10 @@ func (inv *inventory) bringsHost(index []int, shared func(int) bool) bool {
 }
 
 func (inv *inventory) doubts() []string {
-	out := []string{DoubtUserProfiles, DoubtOtherFolders}
+	out := []string{}
+	if inv.scan.Method != MethodAllDrives {
+		out = append(out, DoubtUserProfiles, DoubtOtherFolders)
+	}
 	if inv.scan.UnreadableDirectories > 0 {
 		out = append(out, DoubtDirectories)
 	}

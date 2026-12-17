@@ -71,13 +71,20 @@ Read in Go, without starting anything it finds
 - **Products:** the uninstall list (64- and 32-bit), and winget's list of installed packages with the versions it
   offers.
 - **Where:** program folders, ProgramData and `inetpub` with subfolders, the starters' folders, the folders of
-  `security_inventory.roots` in `agent.yaml` and of `--root` (each on a local fixed disk), and without subfolders `System32`, `SysWOW64` and the folders of a finding's paths. No junctions, no user profiles
-  unless a starter lies there.
+  `security_inventory.roots` in `agent.yaml` and of `--root` (each on a local fixed disk), and without subfolders
+  `System32`, `SysWOW64` and the folders of a finding's paths. No junctions, no user profiles unless a starter lies
+  there.
+- **Everywhere:** `security_inventory.all_drives` in `agent.yaml`, or `--all-drives`, searches every local fixed disk
+  with the user profiles instead. Windows' own folder stays out, except the profiles of the accounts services run as
+  ([ADR-0232](../docs/adr/0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md)). `scan.method` says which it was:
+  `known-locations` or `all-drives`.
+- **Copies of .NET,** such as a backup of the `dotnet` folder, are no applications: their `runtimeconfig.json` files
+  belong to the frameworks and the SDK beside them.
 
 ### 3.2 The command on the host
 
 ```
-vordr-agent inventory [--findings <file>] [--root <folder>]...
+vordr-agent inventory [--findings <file>] [--root <folder>]... [--all-drives]
 ```
 
 Windows only, as administrator; without administrator rights it reads less and says so (`not_elevated`,
@@ -158,7 +165,8 @@ package with everything it brings (`dotnet.packages`):
   every application the newer one, so nothing needs this package. An application that insists on the exact old patch
   (`rollForward: Disable`) counts as its user.
 - **`doubts`,** without a newer patch beside it: what the search did not see, as codes (`user_profiles`,
-  `other_folders`, `directories_unreadable`, `processes_unreadable`).
+  `other_folders`, `directories_unreadable`, `processes_unreadable`). The first two are gone when all drives are
+  searched (3.1).
 - **`blocked`:** why it stays. `in_use` (with the applications, SDKs and processes), `only_unhosted` (an application
   nothing starts would take it), `iis_module` (it brings the IIS module all ASP.NET Core sites use), `dotnet_host` (it
   brings the `dotnet.exe` the other releases start with), `no_uninstaller`, or what left the check incomplete.
@@ -283,12 +291,12 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 
 | Where | What | Stage |
 |---|---|---|
-| command on the host | `vordr-agent inventory [--findings <file>] [--root <folder>]...` | 1, built |
+| command on the host | `vordr-agent inventory [--findings <file>] [--root <folder>]... [--all-drives]` | 1, built |
 | `report` (agent → hub) | per Windows update `cves`; fact `windows_update_service` | 2 |
 | new message `system_inventory` (agent → hub) | the inventory of 3.1, behind a hub feature | 3, built |
 | `/v1/ha` `findings` / `findings_result` | a client hands the hub a host's list | 3, built |
 | `HostView.security_findings` | counts per status, findings with remedy, runtimes, .NET packages | 3, built |
-| `agent.yaml` | `security_inventory.roots` (3, built); `remove.unused_dotnet` (4, built); `remove.files` | 3, 4 |
+| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet` (4, built); `remove.files` | 3, 4 |
 | verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages |
 | `HostView.capabilities` | `remove_dotnet` (built); `remove_file` | 4 |
 
@@ -321,6 +329,8 @@ before the agents, as every new message.
 - "No use found" is a candidate: an application that runs rarely, starts another way or loads a library itself is not
   seen. Two inventories some days apart catch more loaded modules. With a newer patch installed beside it, an unused
   .NET package is no candidate but certain (5.3).
+- An application shipped as a single file has no `runtimeconfig.json` and is only seen while it runs. A volume mounted
+  only in a folder is not searched.
 - The newest Hosting Bundle is never offered for removal while the IIS module is installed, even where no site uses it.
 - A runtimeconfig does not say 32 or 64 bit; each architecture resolves it among its own releases, and an application
   counts for what it would take in either.

@@ -48,11 +48,12 @@ func usage() {
                         asks the registry and lets pip/npm resolve, changes nothing, asks no hub
   packages --plan-deps <location>:<name>[,<name>...]   what refreshing these dependencies would install there
                         (ADR-0104: npm folders with a lock file); the hub would name them, here you do
-  inventory [--findings <file>] [--root <folder>]...
+  inventory [--findings <file>] [--root <folder>]... [--all-drives]
                         Windows: print as JSON the shared .NET runtimes and the applications that use them, OpenSSL
                         libraries with owner and users, and with a findings list (kind security-findings) the status
                         of each finding for this host and what fixes it. Only reads, asks no hub. --root adds a
-                        folder with applications. Exit 0 printed, 2 refused (agent.yaml, list, not Windows)
+                        folder with applications, --all-drives searches every local fixed disk with the user
+                        profiles, which can take minutes. Exit 0 printed, 2 refused (agent.yaml, list, not Windows)
   identity             show fingerprint and public key of this agent; creates the key pair on first use
   install --hub <wss-url> --hub-key <base64> [--node <name>] [--ca-file <path>]
           [--operator-key <base64> [--backup-operator-key <base64>]] [--replace-config "<reason>"]
@@ -82,7 +83,7 @@ func main() {
 	cfgPath := policy.DefaultConfigPath
 	var verb, plan, planDeps, reason, job, exe, stray, findings string
 	var roots []string
-	refresh, replace, cfgSet := true, false, false
+	refresh, replace, cfgSet, allDrives := true, false, false, false
 	var ins installArgs
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
@@ -119,6 +120,8 @@ func main() {
 		case args[i] == "--root" && i+1 < len(args):
 			roots = append(roots, args[i+1])
 			i++
+		case args[i] == "--all-drives":
+			allDrives = true
 		case ins.takeFlag(args, &i):
 		case verb == "" && !strings.HasPrefix(args[i], "-"):
 			verb = args[i]
@@ -132,8 +135,9 @@ func main() {
 		if stray != "" {
 			ins.note(stray + " does not belong to install")
 		}
-		if !refresh || plan != "" || planDeps != "" || job != "" || exe != "" || findings != "" || len(roots) > 0 {
-			ins.note("--no-refresh, --plan, --plan-deps, --job, --exe, --findings and --root do not belong to install")
+		if !refresh || plan != "" || planDeps != "" || job != "" || exe != "" || findings != "" || len(roots) > 0 ||
+			allDrives {
+			ins.note("--no-refresh, --plan, --plan-deps, --job, --exe, --findings, --root and --all-drives do not belong to install")
 		}
 		os.Exit(install(realHost(), ins))
 	}
@@ -156,8 +160,8 @@ func main() {
 	case (plan != "" || planDeps != "") && verb != "packages", plan != "" && planDeps != "":
 		fmt.Fprintln(os.Stderr, "--plan and --plan-deps belong to packages, one of them at a time")
 		os.Exit(2)
-	case (findings != "" || len(roots) > 0) && verb != "inventory":
-		fmt.Fprintln(os.Stderr, "--findings and --root belong to inventory")
+	case (findings != "" || len(roots) > 0 || allDrives) && verb != "inventory":
+		fmt.Fprintln(os.Stderr, "--findings, --root and --all-drives belong to inventory")
 		os.Exit(2)
 	}
 	switch verb {
@@ -172,7 +176,7 @@ func main() {
 	case "packages":
 		os.Exit(packages(cfgPath, plan, planDeps))
 	case "inventory":
-		os.Exit(inventory(cfgPath, findings, roots))
+		os.Exit(inventory(cfgPath, findings, roots, allDrives))
 	case "run":
 		if asService() {
 			os.Exit(runService(cfgPath))
@@ -261,6 +265,9 @@ func checkConfig(path string) int {
 		cfg.AgentUpdate.Enabled, backup, len(cfg.Apps), len(cfg.Health))
 	for _, h := range cfg.Health {
 		fmt.Printf("         after installs: %s\n", h)
+	}
+	if cfg.SecurityInventory.AllDrives {
+		fmt.Printf("       security inventory: searches every local fixed disk, user profiles included\n")
 	}
 	if cfg.Remove.UnusedDotnet {
 		fmt.Printf("       remove: a .NET package nothing needs, by button, in the install window or with a reason\n")

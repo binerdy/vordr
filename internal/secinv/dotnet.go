@@ -286,6 +286,32 @@ func resolveChain(sys System, installed []framework, name, requested, rollForwar
 	return chain
 }
 
+// copiedFramework and copiedSDKs recognize .NET itself outside the installations: a backup of the dotnet folder, or the
+// .NET a build tool keeps for itself. Their runtimeconfig files are no applications: such a framework or SDK runs with
+// the frameworks beside it, and nothing starts it with the installed ones.
+
+// copiedFramework: the runtimeconfig.json a shared framework brings, ...\shared\<framework>\<release>\<framework>.runtimeconfig.json.
+func copiedFramework(file string) bool {
+	release := dirOf(file)
+	name := dirOf(release)
+	_, ok := parseFx(baseOf(release))
+	return ok && strings.EqualFold(baseOf(dirOf(name)), "shared") &&
+		strings.EqualFold(baseOf(file), baseOf(name)+".runtimeconfig.json")
+}
+
+// copiedSDKs: the folders ...\sdk\<version> that hold the SDK's own dotnet.runtimeconfig.json; its tools lie below.
+func copiedSDKs(files []string) []string {
+	var out []string
+	for _, f := range files {
+		dir := dirOf(f)
+		_, ok := parseFx(baseOf(dir))
+		if ok && strings.EqualFold(baseOf(f), "dotnet.runtimeconfig.json") && strings.EqualFold(baseOf(dirOf(dir)), "sdk") {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
 // productFamily: the names the uninstall list gives the products that bring a framework.
 var productFamily = map[string]*regexp.Regexp{
 	"Microsoft.NETCore.App":        regexp.MustCompile(`\.NET( Core)? Runtime|Windows Server Hosting`),

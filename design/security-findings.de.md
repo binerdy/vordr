@@ -78,11 +78,18 @@ In Go gelesen, ohne etwas zu starten, das es findet
   `security_inventory.roots` im `agent.yaml` und von `--root` (jeder auf einer lokalen festen Platte), und ohne
   Unterordner `System32`, `SysWOW64` und die Ordner der Pfade eines Funds. Keine Junctions, keine
   Benutzerprofile, ausser ein Starter liegt dort.
+- **Überall:** `security_inventory.all_drives` im `agent.yaml` oder `--all-drives` durchsucht stattdessen jede lokale
+  feste Platte samt den Benutzerprofilen. Der Ordner von Windows selbst bleibt draussen, ausser den Profilen der
+  Konten, unter denen Dienste laufen
+  ([ADR-0232](../docs/adr/0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md)). `scan.method` sagt, wie gesucht
+  wurde: `known-locations` oder `all-drives`.
+- **Kopien von .NET,** etwa eine Sicherung des Ordners `dotnet`, sind keine Applikationen: Ihre
+  `runtimeconfig.json`-Dateien gehören zu den Frameworks und dem SDK daneben.
 
 ### 3.2 Der Befehl am Host
 
 ```
-vordr-agent inventory [--findings <datei>] [--root <ordner>]...
+vordr-agent inventory [--findings <datei>] [--root <ordner>]... [--all-drives]
 ```
 
 Nur Windows, als Administrator; ohne Administratorrechte liest er weniger und sagt es (`not_elevated`,
@@ -167,7 +174,8 @@ das Inventar jedes Paket mit allem, was es bringt (`dotnet.packages`):
   .NET gibt jeder Applikation den neueren, also braucht niemand dieses Paket. Eine Applikation, die genau auf dem alten
   Patch besteht (`rollForward: Disable`), zählt als Nutzer.
 - **`doubts`,** ohne neueren Patch daneben: was die Suche nicht sah, als Codes (`user_profiles`, `other_folders`,
-  `directories_unreadable`, `processes_unreadable`).
+  `directories_unreadable`, `processes_unreadable`). Die ersten beiden fallen weg, wenn alle Laufwerke durchsucht
+  werden (3.1).
 - **`blocked`:** warum es bleibt. `in_use` (mit den Applikationen, SDKs und Prozessen), `only_unhosted` (eine
   Applikation, die nichts startet, nähme es), `iis_module` (es bringt das IIS-Modul, das alle ASP.NET-Core-Sites
   brauchen), `dotnet_host` (es bringt die `dotnet.exe`, mit der die anderen Releases starten), `no_uninstaller`, oder
@@ -300,12 +308,12 @@ Host.
 
 | Wo | Was | Stufe |
 |---|---|---|
-| Befehl am Host | `vordr-agent inventory [--findings <datei>] [--root <ordner>]...` | 1, gebaut |
+| Befehl am Host | `vordr-agent inventory [--findings <datei>] [--root <ordner>]... [--all-drives]` | 1, gebaut |
 | `report` (Agent → Leitstelle) | pro Windows-Update `cves`; Fakt `windows_update_service` | 2 |
 | neue Nachricht `system_inventory` (Agent → Leitstelle) | das Inventar aus 3.1, hinter einem Feature der Leitstelle | 3, gebaut |
 | `/v1/ha` `findings` / `findings_result` | ein Client gibt der Leitstelle die Liste eines Hosts | 3, gebaut |
 | `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes, .NET-Pakete | 3, gebaut |
-| `agent.yaml` | `security_inventory.roots` (3, gebaut); `remove.unused_dotnet` (4, gebaut); `remove.files` | 3, 4 |
+| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet` (4, gebaut); `remove.files` | 3, 4 |
 | Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete |
 | `HostView.capabilities` | `remove_dotnet` (gebaut); `remove_file` | 4 |
 
@@ -339,6 +347,8 @@ Leitstelle vor den Agenten, wie jede neue Nachricht.
   Bibliothek selbst lädt, sieht das Inventar nicht. Zwei Inventare im Abstand einiger Tage fangen mehr geladene
   Module. Ist ein neuerer Patch daneben installiert, ist ein ungebrauchtes .NET-Paket kein Kandidat mehr, sondern
   sicher (5.3).
+- Eine Applikation, die als einzelne Datei ausgeliefert ist, hat keine `runtimeconfig.json` und wird nur gesehen,
+  solange sie läuft. Ein Volume, das nur in einem Ordner eingehängt ist, wird nicht durchsucht.
 - Das neuste Hosting Bundle wird nie zum Entfernen angeboten, solange das IIS-Modul installiert ist, auch wenn keine
   Site es braucht.
 - Eine runtimeconfig sagt nicht, ob 32 oder 64 Bit; jede Architektur löst sie unter ihren eigenen Releases auf, und

@@ -3,6 +3,7 @@ package secinv
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Windows paths, handled the same on every system the code runs on. Windows compares them without regard to case.
@@ -93,6 +94,11 @@ func localPath(p string) bool {
 		}
 	}
 	return true
+}
+
+// reportable reports whether a path found on the disk fits the bounds of the report (MaxPathLen, characters).
+func reportable(p string) bool {
+	return len(p) <= MaxPathLen && utf8.ValidString(p) && !strings.ContainsFunc(p, unicode.IsControl)
 }
 
 // plainName reports whether Windows takes a name in a path as it is. It does not for a device name - CON, PRN, AUX,
