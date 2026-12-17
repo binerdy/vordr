@@ -471,14 +471,24 @@ type HeldPackageView struct {
 	Reason string `json:"reason"` // the operator's words, as agent.yaml has them
 }
 
-// MaxOlderBeside bounds HostView.OlderBeside.
-const MaxOlderBeside = 30
+// MaxOlderBeside bounds HostView.OlderBeside, the others what each copy says: every host view goes to every client.
+const (
+	MaxOlderBeside = 30
+	MaxOlderUsers  = 3   // entries of OlderVersionView.UsedBy
+	MaxOlderUser   = 200 // bytes of one of them; longer, it ends with "…"
+)
 
 // OlderVersionView is an installed copy of a program whose newest version is installed beside it (ADR-0235).
 type OlderVersionView struct {
 	Name    string `json:"name"`
 	Version string `json:"version"` // of this copy
 	Newest  string `json:"newest"`  // installed beside it
+	// Removable: the host can uninstall it by itself as far as its last inventory tells (ADR-0236); a command may where
+	// Capabilities.RemoveOlder names it. Blocked says why not (secinv's Block constants and warnings), UsedBy what uses it,
+	// at most MaxOlderUsers. Nothing of it while the host's agent does not judge it.
+	Removable bool     `json:"removable,omitempty"`
+	Blocked   []string `json:"blocked,omitempty"`
+	UsedBy    []string `json:"used_by,omitempty"`
 }
 
 // RebootView: Required is nil when no signal answered on this host (e.g. an agent that cannot see every process) -
@@ -549,6 +559,9 @@ type Capabilities struct {
 	// RemoveDotnet: the .NET packages the host finds unused and may remove (SecurityPackageView.ID, ADR-0228): command
 	// remove_dotnet:<id>.
 	RemoveDotnet []string `json:"remove_dotnet,omitempty"`
+	// RemoveOlder: the older copies beside their newest version the host may uninstall ("<name>/<version>" of
+	// HostView.OlderBeside, ADR-0236): command remove_older:<name>/<version>.
+	RemoveOlder []string `json:"remove_older,omitempty"`
 	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
 	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`

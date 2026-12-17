@@ -150,6 +150,28 @@ func (s *SecurityFindings) Removable(node string) []string {
 	return out
 }
 
+// Older: the older copies of the host's last inventory, which a job may uninstall only where removable says so too: the
+// host's policy allows it, and a job can name the copy (ADR-0236).
+func (s *SecurityFindings) Older(node string) (copies []secinv.OlderCopy, removable []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[node]
+	if h == nil || h.Inventory == nil {
+		return nil, nil
+	}
+	copies = h.Inventory.OlderCopies
+	if !h.Inventory.Scopes.RemoveOlder {
+		return copies, nil
+	}
+	for _, c := range copies {
+		if len(removable) < wire.MaxOlderBeside && c.Removable && protocol.ValidOlderCopy(c.Key()) &&
+			!slices.Contains(removable, c.Key()) {
+			removable = append(removable, c.Key())
+		}
+	}
+	return copies, removable
+}
+
 // SetList keeps a host's findings list, replacing the last one, and checks it against the host's inventory; an empty
 // list drops the host's list.
 func (s *SecurityFindings) SetList(node string, list []secinv.Finding) error {

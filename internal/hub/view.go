@@ -4,8 +4,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -45,17 +47,53 @@ func heldPackages(rep wire.Report) []wire.HeldPackageView {
 	return out
 }
 
-// olderBeside: the installed copies whose newest version is installed beside them (ADR-0235), in report order.
-func olderBeside(rep wire.Report) []wire.OlderVersionView {
+// olderBeside: the installed copies whose newest version is installed beside them (ADR-0235), in report order, with what
+// the host's last inventory says about uninstalling each (ADR-0236).
+func olderBeside(rep wire.Report, judged []secinv.OlderCopy) []wire.OlderVersionView {
 	var out []wire.OlderVersionView
 	for _, s := range rep.Sources {
 		for _, v := range s.OlderBeside {
-			if len(out) < wire.MaxOlderBeside {
-				out = append(out, wire.OlderVersionView{Name: v.Name, Version: v.Version, Newest: v.Newest})
+			o := wire.OlderVersionView{Name: v.Name, Version: v.Version, Newest: v.Newest}
+			if len(out) == wire.MaxOlderBeside || slices.ContainsFunc(out, func(x wire.OlderVersionView) bool {
+				return x.Name == o.Name && x.Version == o.Version
+			}) {
+				continue // two entries of one version are one line: a job could not tell them apart either
 			}
+			for _, c := range judged {
+				if c.ID != v.Name || c.Version != v.Version {
+					continue
+				}
+				o.Removable = o.Removable || c.Removable
+				for _, b := range c.Blocked {
+					if codeBound(b) == "" && !slices.Contains(o.Blocked, b) && len(o.Blocked) < maxBlocks {
+						o.Blocked = append(o.Blocked, b)
+					}
+				}
+				for _, u := range c.UsedBy[:min(len(c.UsedBy), wire.MaxOlderUsers-len(o.UsedBy))] {
+					o.UsedBy = append(o.UsedBy, clip(u, wire.MaxOlderUser))
+				}
+			}
+			if o.Removable {
+				o.Blocked, o.UsedBy = nil, nil // those are of the copy that stays
+			}
+			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// maxBlocks: how many reasons an older copy carries in the view.
+const maxBlocks = 10
+
+// clip cuts s to at most n bytes between two characters and says so.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }
 
 // waitingOf: the vulnerable packages whose fix waits for someone else (ADR-0129); 0 when the view has no count.
@@ -97,6 +135,8 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 
 	var reasons []string
 	var failedCode protocol.Code
+	older, removableOlder := s.older(e)
+	v.Capabilities.RemoveOlder = removableOlder
 	if rep := e.LastReport; rep != nil {
 		at := rep.CheckedAt
 		v.LastReport = &at
@@ -112,7 +152,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 			if keptBack > 0 {
 				v.KeptBack, v.KeptBackWhy = &keptBack, keptBackWhy(rep.Sources)
 			}
-			v.HeldPackages, v.OlderBeside = heldPackages(*rep), olderBeside(*rep)
+			v.HeldPackages, v.OlderBeside = heldPackages(*rep), olderBeside(*rep, older)
 			if offers := otherBranchOffers(*rep); len(offers) == 1 {
 				v.OtherBranch = offers[0].To // what a hold names (ADR-0208)
 			}
@@ -281,6 +321,18 @@ func (s *Server) removable(e Entry) []string {
 	return s.Security.Removable(e.Node)
 }
 
+// older: the older copies of the host's last inventory, and which of them its agent may uninstall (ADR-0236).
+func (s *Server) older(e Entry) (copies []secinv.OlderCopy, removable []string) {
+	if s.Security == nil {
+		return nil, nil
+	}
+	copies, removable = s.Security.Older(e.Node)
+	if !slices.Contains(e.Verbs, protocol.VerbRemove) {
+		return copies, nil
+	}
+	return copies, removable
+}
+
 // installableCount: what the install button takes under the host's policy (ADR-0106) - everything pending with the
 // default scope all, winget's with the default scope programs (ADR-0227), the security updates with the default scope
 // security or with only the button for security updates, nothing without either.
@@ -389,6 +441,19 @@ func (s *Server) Resolve(node, cmd string) (protocol.Verb, string, AdminCode) {
 			return "", "", AdminVerbUnsupported
 		}
 		if !slices.Contains(s.removable(e), sc.Package) {
+			return "", "", AdminNotAllowed
+		}
+		return protocol.VerbRemove, sc.String(), AdminOK
+	case strings.HasPrefix(cmd, "remove_older:"):
+		// An older copy beside the newest version, which the host's last inventory says can go (ADR-0236).
+		sc, ok := protocol.ParseScope("older:" + strings.TrimPrefix(cmd, "remove_older:"))
+		if !ok {
+			return "", "", AdminBadRequest
+		}
+		if !slices.Contains(e.Verbs, protocol.VerbRemove) {
+			return "", "", AdminVerbUnsupported
+		}
+		if _, removable := s.older(e); !slices.Contains(removable, sc.Package) {
 			return "", "", AdminNotAllowed
 		}
 		return protocol.VerbRemove, sc.String(), AdminOK

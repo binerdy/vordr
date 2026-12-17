@@ -282,7 +282,7 @@
               "rejected_not_allowed": "Rejected: not allowed by the host",
               "rejected_unsupported": "Rejected: not supported",
               "rejected_not_idle": "Rejected: the host is busy (idle check)",
-              "rejected_in_use": "Rejected: something on the host needs this .NET package",
+              "rejected_in_use": "Rejected: something on the host needs or uses this package",
               "rejected_changed": "Rejected: the package changed since it was offered",
               "rejected_last_reboot_failed": "Rejected: the last reboot did not take",
               "precheck_disk_space": "Not enough disk space",
@@ -327,7 +327,7 @@
               "rejected_not_allowed": "Check the host policy",
               "rejected_unsupported": "Update the agent",
               "rejected_not_idle": "Wait until the host's own tasks are done (its idle check, reboot.idle_check), then reboot again",
-              "rejected_in_use": "Leave the package, or move what needs it to a newer .NET first",
+              "rejected_in_use": "Leave the package, or first stop or move what needs it",
               "rejected_changed": "Look at the host's next security inventory, then decide again",
               "rejected_last_reboot_failed": "Reboot the host another way once and look why the last reboot did not help (e.g. which kernel the boot loader starts)",
               "precheck_disk_space": "Free up space (package cache, /boot)",
@@ -373,7 +373,7 @@
               "rejected_not_allowed": "Rejected: not allowed by the host",
               "rejected_unsupported": "Rejected: not supported",
               "rejected_not_idle": "Rejected: the host is busy (idle check)",
-              "rejected_in_use": "Rejected: something on the host needs this .NET package",
+              "rejected_in_use": "Rejected: something on the host needs or uses this package",
               "rejected_changed": "Rejected: the package changed since it was offered",
               "rejected_last_reboot_failed": "Rejected: the last reboot did not take",
               "precheck_disk_space": "Not enough disk space",
@@ -451,7 +451,7 @@
           "rejected_not_allowed": "Rejected: not allowed by the host",
           "rejected_unsupported": "Rejected: not supported",
           "rejected_not_idle": "Rejected: the host is busy (idle check)",
-          "rejected_in_use": "Rejected: something on the host needs this .NET package",
+          "rejected_in_use": "Rejected: something on the host needs or uses this package",
           "rejected_changed": "Rejected: the package changed since it was offered",
           "rejected_last_reboot_failed": "Rejected: the last reboot did not take",
           "precheck_disk_space": "Not enough disk space",
@@ -948,7 +948,7 @@
     },
     "problem_rejected_in_use": {
       "title": "Vördr: update problem on {node}",
-      "description": "Rejected: something on the host needs this .NET package.\n\nNext step: Leave the package, or move what needs it to a newer .NET first."
+      "description": "Rejected: something on the host needs or uses this package.\n\nNext step: Leave the package, or first stop or move what needs it."
     },
     "problem_rejected_changed": {
       "title": "Vördr: update problem on {node}",

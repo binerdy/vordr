@@ -2,6 +2,7 @@ package secinv
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 )
@@ -28,6 +29,9 @@ type System interface {
 	FileVersion(path string) VersionInfo
 	// Products: the entries of the uninstall list, 64- and 32-bit.
 	Products() []InstalledProduct
+	// InstallerProduct reads what Windows Installer knows of the product with this code ("{GUID}"); ErrNoInstallerProduct
+	// when it knows none.
+	InstallerProduct(code string) (InstallerProduct, error)
 	// Services: the Windows services with the command line they start (drivers left out).
 	Services() []Service
 	// Modules: the .NET and OpenSSL modules running processes have loaded, the programs of the processes that would not
@@ -75,6 +79,29 @@ type InstalledProduct struct {
 	Bundle string `json:"-"`
 }
 
+// InstallerProduct is a product Windows Installer installed, with its files.
+type InstallerProduct struct {
+	// Machine: installed for the whole machine, and for no single account. Only the account itself can uninstall what is
+	// installed for it alone.
+	Machine bool
+	Files   []InstallerFile
+	// Unlocated: files and services of the package that cannot be told by their path or name.
+	Unlocated int
+	// Services: the services its uninstall stops or removes. ClearsFolders: its uninstall also takes files it did not
+	// install, by name or pattern.
+	Services      []string
+	ClearsFolders bool
+}
+
+// InstallerFile is a file of a product. Windows Installer counts who installed a component and takes its files away with
+// the last one; two components that name the same file know nothing of each other.
+type InstallerFile struct {
+	Path, Component string
+}
+
+// ErrNoInstallerProduct: Windows Installer knows no product with that code.
+var ErrNoInstallerProduct = errors.New("no product of Windows Installer")
+
 // Service is one Windows service.
 type Service struct {
 	Name      string
@@ -94,9 +121,13 @@ type WingetPackage struct {
 	Installed string `json:"installed"`
 	Available string `json:"available"`
 	Source    string `json:"source"`
+	// Entry: the entry of the uninstall list the package stands for, by the name of its key; "" where winget does not say,
+	// as for a package of the store.
+	Entry string `json:"entry,omitempty"`
 	// Beside: the newest version, where it is installed beside this older copy. Then nothing is Available: an upgrade has
-	// nothing to do, and the copy goes only with its own uninstall (ADR-0235).
-	Beside string `json:"beside,omitempty"`
+	// nothing to do, and the copy goes only with its own uninstall (ADR-0235). BesideEntry: the entry of that version.
+	Beside      string `json:"beside,omitempty"`
+	BesideEntry string `json:"besideEntry,omitempty"`
 }
 
 // WingetList: the answer of winget, with State one of the Winget constants.

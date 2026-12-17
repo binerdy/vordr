@@ -204,6 +204,20 @@ Mindestabstand und `burst` von `install`, nicht `allowed_scopes`. Aktualisiere d
 einträgst: Ein älterer lehnt die Datei ab. `vordr-agent check-config` sagt, ob der Schalter an ist; der Weg zurück ist,
 dieselbe Version wieder zu installieren.
 
+Ältere Kopien eines Programms (ADR-0236): Manche Installer legen eine neue Version neben die alte, und kein Update
+entfernt die alte Kopie. Mit diesem Schalter kann ein Client sie vom Agenten deinstallieren lassen:
+
+```yaml
+remove:
+  older_copies: true
+```
+
+Der Agent deinstalliert nur, was Windows Installer für die ganze Maschine installiert hat, und nur, wenn das nichts
+mitnimmt, was die neuste Version oder ein anderes Programm hat, und nichts daraus läuft. Alles andere bleibt ein Schritt
+auf dem Host; `vordr-hub show` und die Clients nennen den Grund, zum Beispiel `other_account`: mit dem Konto anmelden,
+das sie installiert hat, und sie dort deinstallieren. Einstellungen wie Umgebungsvariablen prüft er nicht: Sieh nach, ob
+`PATH` oder ein Skript noch den Ordner der alten Version nennt. Es gelten Fenster, Mindestabstand und `burst` wie oben.
+
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

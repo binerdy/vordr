@@ -37,6 +37,8 @@ type Scopes struct {
 	Held []string `json:"held,omitempty"`
 	// RemoveDotnet: a remove job may take away a .NET package nothing needs (remove.unused_dotnet, ADR-0228).
 	RemoveDotnet bool `json:"removeDotnet,omitempty"`
+	// RemoveOlder: a remove job may uninstall an older copy beside the newest version (remove.older_copies, ADR-0236).
+	RemoveOlder bool `json:"removeOlder,omitempty"`
 }
 
 // environment: the folders the inventory starts from.
@@ -71,6 +73,7 @@ type inventory struct {
 	apps       []appInfo
 	runtimes   []Runtime // in the order of frameworks
 	packages   []DotnetPackage
+	older      []OlderCopy
 	libraries  []Library
 	winget     WingetList
 	warnings   []string
@@ -127,6 +130,7 @@ func (inv *inventory) export(opt Options, started time.Time) Inventory {
 		Warnings:       append([]string{}, inv.warnings...),
 		Products:       append([]InstalledProduct{}, inv.products...),
 		WingetPackages: append([]WingetPackage{}, inv.winget.Packages...),
+		OlderCopies:    inv.older,
 		Folders:        Folders{Windows: inv.env.windows, Dotnet: []DotnetRoot{}},
 		Scopes:         opt.Scopes,
 	}
@@ -160,7 +164,6 @@ func (inv *inventory) warn(code string) {
 func collect(ctx context.Context, sys System, opt Options, findings []Finding) *inventory {
 	inv := &inventory{sys: sys, env: readEnvironment(sys), scan: Scan{Method: MethodKnownLocations}}
 	env := inv.env
-	expand := func(s string) string { return expandPercent(s, sys.Getenv) }
 	if !sys.Elevated() {
 		inv.warn(WarnNotElevated)
 	}
@@ -168,32 +171,7 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 		inv.warn(WarnMachineRollForward)
 	}
 
-	// What starts applications. What lies in Windows itself or on a drive root says nothing about one application.
-	var starters []Starter
-	iisConfig := joinPath(env.windows, "System32", "inetsrv", "config", "applicationHost.config")
-	if raw, found, err := readSmall(sys, iisConfig, maxTaskBytes*16); found {
-		if s, perr := iisStarters(raw, expand); err == nil && perr == nil {
-			starters = append(starters, s...)
-		} else {
-			inv.warn(WarnIISConfigUnreadable)
-		}
-	}
-	for _, svc := range sys.Services() {
-		if exe, dll, ok := splitCommandLine(svc.ImagePath, expand); ok {
-			starters = append(starters, Starter{Kind: "service", Name: svc.Name, Dir: commandDir(exe, dll)})
-		}
-	}
-	tasks, unreadable := taskStarters(sys, joinPath(env.windows, "System32", "Tasks"), expand)
-	if unreadable {
-		inv.warn(WarnTasksUnreadable)
-	}
-	starters = append(starters, tasks...)
-	for _, s := range starters {
-		s.Dir = cleanPath(s.Dir)
-		if localPath(s.Dir) && !under(s.Dir, env.windows) {
-			inv.starters = append(inv.starters, s)
-		}
-	}
+	inv.readStarters()
 	var denied []string
 	inv.modules, denied, inv.scan.ProtectedProcesses = sys.Modules()
 	inv.scan.UnreadableProcessNames = []string{}
@@ -281,7 +259,40 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 	if inv.winget.State != WingetOK && inv.winget.State != WingetNotAsked {
 		inv.warn(WarnWingetUnavailable)
 	}
+	inv.readOlderCopies()
 	return inv
+}
+
+// readStarters finds what starts applications: the sites of IIS, the services and the scheduled tasks.
+func (inv *inventory) readStarters() {
+	sys, env := inv.sys, inv.env
+	expand := func(s string) string { return expandPercent(s, sys.Getenv) }
+	// What lies in Windows itself or on a drive root says nothing about one application.
+	var starters []Starter
+	iisConfig := joinPath(env.windows, "System32", "inetsrv", "config", "applicationHost.config")
+	if raw, found, err := readSmall(sys, iisConfig, maxTaskBytes*16); found {
+		if s, perr := iisStarters(raw, expand); err == nil && perr == nil {
+			starters = append(starters, s...)
+		} else {
+			inv.warn(WarnIISConfigUnreadable)
+		}
+	}
+	for _, svc := range sys.Services() {
+		if exe, dll, ok := splitCommandLine(svc.ImagePath, expand); ok {
+			starters = append(starters, Starter{Kind: "service", Name: svc.Name, Dir: commandDir(exe, dll)})
+		}
+	}
+	tasks, unreadable := taskStarters(sys, joinPath(env.windows, "System32", "Tasks"), expand)
+	if unreadable {
+		inv.warn(WarnTasksUnreadable)
+	}
+	starters = append(starters, tasks...)
+	for _, s := range starters {
+		s.Dir = cleanPath(s.Dir)
+		if localPath(s.Dir) && !under(s.Dir, env.windows) {
+			inv.starters = append(inv.starters, s)
+		}
+	}
 }
 
 // readSmall reads a file up to max bytes. found is false when it does not exist.

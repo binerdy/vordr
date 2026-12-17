@@ -22,8 +22,10 @@ type Inventory struct {
 	// unless Winget.State is ok.
 	Products       []InstalledProduct `json:"products"`
 	WingetPackages []WingetPackage    `json:"wingetPackages"`
-	Folders        Folders            `json:"folders"`
-	Scopes         Scopes             `json:"scopes"`
+	// OlderCopies: the packages of them that stand beside their newest version, and which of them can go (ADR-0236).
+	OlderCopies []OlderCopy `json:"olderCopies,omitempty"`
+	Folders     Folders     `json:"folders"`
+	Scopes      Scopes      `json:"scopes"`
 }
 
 // Folders: where the inventory found Windows and the .NET installations.

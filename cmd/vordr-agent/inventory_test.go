@@ -31,12 +31,16 @@ func TestInventoryScopes(t *testing.T) {
 	if s := agent.SecurityScopes(cfg); len(s.Held) != 1 || s.Held[0] != "example.backupclient" { // ADR-0229
 		t.Errorf("held: %+v", s)
 	}
-	if s.RemoveDotnet {
-		t.Errorf("removing .NET is allowed without remove.unused_dotnet: %+v", s)
+	if s.RemoveDotnet || s.RemoveOlder {
+		t.Errorf("removing is allowed without remove in agent.yaml: %+v", s)
 	}
 	cfg.Remove.UnusedDotnet = true
-	if s := agent.SecurityScopes(cfg); !s.RemoveDotnet || len(s.Held) != 1 { // ADR-0228
+	if s := agent.SecurityScopes(cfg); !s.RemoveDotnet || s.RemoveOlder || len(s.Held) != 1 { // ADR-0228
 		t.Errorf("remove: %+v", s)
+	}
+	cfg.Remove = policy.Remove{OlderCopies: true}
+	if s := agent.SecurityScopes(cfg); s.RemoveDotnet || !s.RemoveOlder { // ADR-0236
+		t.Errorf("remove older copies: %+v", s)
 	}
 }
 

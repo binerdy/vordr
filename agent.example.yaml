@@ -104,7 +104,10 @@ security_inventory:
 
 # Windows: what a job may take away from this host. unused_dotnet: a .NET package (ASP.NET Core, .NET or Desktop Runtime,
 # Hosting Bundle) that nothing here needs, by button only; the agent checks again right before and never restarts the
-# host (ADR-0228). install.window, min_interval_h and burst hold as for an install.
+# host (ADR-0228). older_copies: an older copy of a program whose newest version is installed beside it, by button only;
+# only what Windows Installer installed for the whole machine, and only when its uninstall takes nothing the newest
+# version or another program has (ADR-0236). install.window, min_interval_h and burst hold as for an install.
 remove:
   unused_dotnet: false
+  older_copies: false
 

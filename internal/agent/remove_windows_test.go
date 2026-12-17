@@ -55,3 +55,35 @@ func TestOpenFileOfAMissingFolder(t *testing.T) {
 		t.Errorf("%q %v", got, err)
 	}
 }
+
+// Of a list of files only programs and libraries count, and one that is not there is in nobody's way (ADR-0236).
+func TestOpenFileOfTheseFiles(t *testing.T) {
+	dir := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "version.dll"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib, notes, gone := filepath.Join(dir, "some.DLL"), filepath.Join(dir, "notes.txt"), filepath.Join(dir, "gone.exe")
+	for _, f := range []string{lib, notes} {
+		if err := os.WriteFile(f, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held, err := os.Open(notes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if got, err := openFileOf(context.Background(), []string{gone, notes, lib}); err != nil || got != "" {
+		t.Errorf("nothing open: %q %v", got, err)
+	}
+	h, err := windows.LoadLibrary(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := openFileOf(context.Background(), []string{gone, notes, lib})
+	_ = windows.FreeLibrary(h)
+	if err != nil || got != lib {
+		t.Errorf("loaded: %q %v", got, err)
+	}
+}

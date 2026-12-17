@@ -28,6 +28,7 @@ type fakeSys struct {
 	notFixed   []string // drives that are not fixed disks, "E:"
 	noDrives   bool     // Windows does not say which drives there are
 	winget     WingetList
+	installer  map[string]InstallerProduct // by product code
 	touched    []string
 }
 
@@ -140,8 +141,14 @@ func (f *fakeSys) FileVersion(path string) VersionInfo {
 	return VersionInfo{}
 }
 
-func (f *fakeSys) Products() []InstalledProduct        { return f.products }
-func (f *fakeSys) Services() []Service                 { return f.services }
+func (f *fakeSys) Products() []InstalledProduct { return f.products }
+func (f *fakeSys) Services() []Service          { return f.services }
+func (f *fakeSys) InstallerProduct(code string) (InstallerProduct, error) {
+	if p, ok := f.installer[code]; ok {
+		return p, nil
+	}
+	return InstallerProduct{}, ErrNoInstallerProduct
+}
 func (f *fakeSys) Modules() ([]Module, []string, int)  { return f.modules, f.denied, f.protected }
 func (f *fakeSys) Elevated() bool                      { return !f.user }
 func (f *fakeSys) Winget(_ context.Context) WingetList { return f.winget }

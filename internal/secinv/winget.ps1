@@ -24,14 +24,30 @@ try {
     Out-Vordr @{ status = 'failed'; error_type = $_.Exception.GetType().FullName }
     exit 0
 }
+# The entry of the uninstall list a package stands for: the product code of its installed version. The module has it from
+# winget and keeps it to itself. '' where there is not exactly one; then nobody uninstalls the copy from here (ADR-0236).
+$any = [Reflection.BindingFlags]'Instance, Public, NonPublic'
+function Get-VordrEntry($p) {
+    try {
+        $codes = @($p.GetType().GetProperty('CatalogPackageCOM', $any).GetValue($p).InstalledVersion.ProductCodes)
+        if ($codes.Count -eq 1) { return "$($codes[0])" }
+    } catch { }
+    return ''
+}
 $packages = @($all | ForEach-Object {
         $available = ''
         $beside = ''
+        $besideEntry = ''
         if ($_.IsUpdateAvailable) {
-            $beside = "$(Get-VordrBeside $_)"
-            if (-not $beside) { $available = "$($_.AvailableVersions[0])" }
+            $newest = Get-VordrNewest $_
+            if ($newest) {
+                $beside = "$($newest.InstalledVersion)"
+                $besideEntry = Get-VordrEntry $newest
+            } else {
+                $available = "$($_.AvailableVersions[0])"
+            }
         }
         @{ id = $_.Id; name = $_.Name; installed = "$($_.InstalledVersion)"; available = $available; source = "$($_.Source)"
-            beside = $beside }
+            entry = (Get-VordrEntry $_); beside = $beside; beside_entry = $besideEntry }
     })
 Out-Vordr @{ status = 'ok'; packages = $packages }

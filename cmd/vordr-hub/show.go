@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,8 +103,14 @@ func printShow(w io.Writer, n hub.NodeView, loc *time.Location) {
 		line("held", fmt.Sprintf("%s %s -> %s: %s", p.Name, p.From, p.To, p.Reason))
 	}
 	for _, p := range v.OlderBeside { // ADR-0235
-		line("older version", fmt.Sprintf("%s %s, with %s installed beside it: uninstall it on the host", p.Name, p.Version,
-			p.Newest))
+		do := "uninstall it on the host"
+		switch {
+		case slices.Contains(v.Capabilities.RemoveOlder, p.Name+"/"+p.Version):
+			do = "a client can have it uninstalled" // ADR-0236
+		case len(p.Blocked) > 0:
+			do += " (not from here: " + strings.Join(slices.Concat(p.Blocked, p.UsedBy), ", ") + ")"
+		}
+		line("older version", fmt.Sprintf("%s %s, with %s installed beside it: %s", p.Name, p.Version, p.Newest, do))
 	}
 	if v.NextInstall != nil {
 		line("next install", "not before "+at(*v.NextInstall)+" (minimum interval)")

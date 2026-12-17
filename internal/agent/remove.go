@@ -79,17 +79,42 @@ const (
 	pctRemoveUninstalled = 70
 )
 
-// removeRun carries out a remove job: the local policy as for an install (design 6.1), the package looked up in a
-// fresh inventory, the check that nothing needs it or has it open, its own uninstaller, and a second inventory that
-// says whether it is gone.
-func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, summary *wire.RunSummary, journaled bool) {
-	in, r := c.Cfg.Install, c.Remover
-	scope, _ := protocol.ParseScope(j.Scope) // VerifyJob accepts remove only with a dotnet scope
+// removal is what a remove job takes away: a .NET package or an older copy of a program.
+type removal interface {
+	// check looks the job's package up on the host right before, and refuses with a code when it is not there (any
+	// more), something needs it, or it cannot be told. name is what the run and its log call it.
+	check(ctx context.Context) (name string, code protocol.Code, detail string)
+	busy() bool
+	// uninstall runs its uninstaller, with a log at logFile.
+	uninstall(ctx context.Context, logFile string) runner.Result
+	// verify says what the host looks like after it, never the exit code alone.
+	verify(ctx context.Context, res runner.Result, ranOut bool) (protocol.Code, string)
+}
+
+// removalOf is the removal a remove job asks for, within the local policy; a code when there is none.
+func (c *Client) removalOf(j protocol.Job) (removal, protocol.Code) {
+	scope, _ := protocol.ParseScope(j.Scope) // VerifyJob accepts remove only with a scope that names what goes
 	switch {
-	case !c.Cfg.Remove.UnusedDotnet:
-		return protocol.CodeRejectedNotAllowed, "", nil, false
-	case r == nil:
-		return protocol.CodeRejectedUnsupported, "", nil, false
+	case scope.Kind == protocol.ScopeOlder && !c.Cfg.Remove.OlderCopies,
+		scope.Kind == protocol.ScopeDotnet && !c.Cfg.Remove.UnusedDotnet:
+		return nil, protocol.CodeRejectedNotAllowed
+	case scope.Kind == protocol.ScopeOlder && c.OlderRemover != nil:
+		return &olderRemoval{r: c.OlderRemover, key: scope.Package}, ""
+	case scope.Kind == protocol.ScopeDotnet && c.Remover != nil:
+		return &dotnetRemoval{r: c.Remover, id: scope.Package}, ""
+	}
+	return nil, protocol.CodeRejectedUnsupported
+}
+
+// removeRun carries out a remove job: the local policy as for an install (design 6.1), what it names looked up on the
+// host right before, the check that nothing needs it or has it open, its own uninstaller, and a second look that says
+// whether it is gone.
+func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, summary *wire.RunSummary, journaled bool) {
+	in := c.Cfg.Install
+	what, code := c.removalOf(j)
+	switch {
+	case code != "":
+		return code, "", nil, false
 	case c.windowClosed(in.Window, j):
 		return protocol.CodeRejectedOutsideWindow, "", nil, false
 	case c.tooSoon():
@@ -107,11 +132,7 @@ func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, s
 	ctx, cancel := context.WithTimeout(root, timeout)
 	defer cancel()
 	start := c.Now()
-	before := r.Inventory(ctx)
-	pkg, code, detail := removable(before, scope.Package)
-	if code == "" {
-		code, detail = r.inUse(ctx, before, pkg)
-	}
+	name, code, detail := what.check(ctx)
 	switch {
 	case root.Err() != nil:
 		return protocol.CodeInterrupted, "", nil, false
@@ -119,7 +140,7 @@ func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, s
 		return protocol.CodeTimeout, "install.timeout_min reached before anything was removed", nil, false
 	case code != "":
 		return code, detail, nil, false
-	case r.Busy():
+	case what.busy():
 		return protocol.CodeRejectedBusy, "Windows Installer is in another installation", nil, false
 	}
 	if err := c.startJournal(j, nil); err != nil {
@@ -127,16 +148,16 @@ func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, s
 		return protocol.CodeFailedPackageManager, "run journal not written: " + err.Error(), nil, false
 	}
 	journaled = true
-	say(source.Progress{Phase: protocol.PhaseInstalling, Percent: pctRemoveChecked, Item: pkg.Name})
+	say(source.Progress{Phase: protocol.PhaseInstalling, Percent: pctRemoveChecked, Item: name})
 	// An uninstall is never stopped half way by a stop request; only its own time limit ends it.
 	after := context.WithoutCancel(root)
 	runCtx, stop := context.WithTimeout(after, 2*timeout)
-	res, log := c.uninstall(runCtx, pkg)
+	res, log := c.uninstall(runCtx, name, what)
 	ranOut := runCtx.Err() != nil
 	stop()
 
 	say(phaseAt(protocol.PhaseVerifying, pctRemoveUninstalled))
-	code, detail = removed(pkg, r.Installed(after), res, ranOut)
+	code, detail = what.verify(after, res, ranOut)
 	if c.Health != nil && (code == protocol.CodeOK || code == protocol.CodeOKRebootRequired) {
 		say(phaseAt(protocol.PhaseVerifying, 97))
 		if failed := c.Health.Settle(after); failed != "" {
@@ -144,12 +165,77 @@ func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, s
 			code, detail = protocol.CodeFailedHealth, "health: "+failed
 		}
 	}
-	summary = &wire.RunSummary{PackageCount: 1, Seconds: int(c.Now().Sub(start).Seconds()), Packages: []string{pkg.Name}}
+	summary = &wire.RunSummary{PackageCount: 1, Seconds: int(c.Now().Sub(start).Seconds()), Packages: []string{name}}
 	summary.LogFile = c.writeRunLog(j.ID, log)
-	c.Log.Printf("job %s remove %s: %s in %s, log %s", j.ID, pkg.ID, pkg.Name, time.Duration(summary.Seconds)*time.Second,
+	c.Log.Printf("job %s remove %s: %s in %s, log %s", j.ID, j.Scope, name, time.Duration(summary.Seconds)*time.Second,
 		summary.LogFile)
 	c.checkLocked(after, sender(c.sendNow)) // and with it the inventory the hub offers the next removal from
 	return code, detail, summary, journaled
+}
+
+// uninstall runs the uninstaller and returns its result with its log.
+func (c *Client) uninstall(ctx context.Context, name string, what removal) (runner.Result, []byte) {
+	dir, err := os.MkdirTemp(c.Cfg.StateDir, "remove-")
+	if err != nil {
+		return runner.Result{Err: err}, nil
+	}
+	defer os.RemoveAll(dir) // an installer may write a log per part beside its own
+	logFile := filepath.Join(dir, "uninstall.log")
+	res := what.uninstall(ctx, logFile)
+	log, err := os.ReadFile(logFile)
+	if err != nil {
+		c.Log.Printf("uninstall log of %s: %v", name, err)
+	}
+	return res, log
+}
+
+// stillThere is the result of an uninstall after which the package is still installed.
+func stillThere(name string, res runner.Result, ranOut bool) (protocol.Code, string) {
+	how := fmt.Sprintf("exit code %d", res.ExitCode)
+	if !res.Ran() {
+		how = res.Err.Error()
+	}
+	switch {
+	case ranOut:
+		return protocol.CodeTimeout, "time limit reached while uninstalling " + name
+	case res.Ran() && res.ExitCode == exitInstallerBusy:
+		return protocol.CodeRejectedBusy, "Windows Installer is in another installation"
+	case !res.Ran() || res.ExitCode != 0 && !wantsReboot(res):
+		return protocol.CodeFailedPackageManager, name + ": " + how
+	}
+	return protocol.CodeFailedVerification, name + " is still installed (" + how + ")"
+}
+
+// wantsReboot: files that were open go with the next restart.
+func wantsReboot(res runner.Result) bool {
+	return res.Ran() && (res.ExitCode == exitRebootRequired || res.ExitCode == exitRebootInitiated)
+}
+
+// dotnetRemoval is the removal of a .NET package nothing needs (ADR-0228).
+type dotnetRemoval struct {
+	r   *DotnetRemover
+	id  string // the package as the job names it
+	pkg secinv.DotnetPackage
+}
+
+func (d *dotnetRemoval) check(ctx context.Context) (string, protocol.Code, string) {
+	in := d.r.Inventory(ctx)
+	pkg, code, detail := removable(in, d.id)
+	if code == "" {
+		code, detail = d.r.inUse(ctx, in, pkg)
+	}
+	d.pkg = pkg
+	return pkg.Name, code, detail
+}
+
+func (d *dotnetRemoval) busy() bool { return d.r.Busy() }
+
+func (d *dotnetRemoval) uninstall(ctx context.Context, logFile string) runner.Result {
+	return d.r.Uninstall(ctx, d.pkg.Uninstaller, logFile)
+}
+
+func (d *dotnetRemoval) verify(ctx context.Context, res runner.Result, ranOut bool) (protocol.Code, string) {
+	return removed(d.pkg, d.r.Installed(ctx), res, ranOut)
 }
 
 // removable finds the package in an inventory; a code when it is not there or cannot go.
@@ -194,42 +280,14 @@ func (r *DotnetRemover) inUse(ctx context.Context, in secinv.Inventory, p secinv
 	return "", ""
 }
 
-// uninstall runs the package's own installer and returns its result with its log.
-func (c *Client) uninstall(ctx context.Context, p secinv.DotnetPackage) (runner.Result, []byte) {
-	dir, err := os.MkdirTemp(c.Cfg.StateDir, "remove-")
-	if err != nil {
-		return runner.Result{Err: err}, nil
-	}
-	defer os.RemoveAll(dir) // the installer also writes a log per part beside its own
-	logFile := filepath.Join(dir, "uninstall.log")
-	res := c.Remover.Uninstall(ctx, p.Uninstaller, logFile)
-	log, err := os.ReadFile(logFile)
-	if err != nil {
-		c.Log.Printf("uninstall log of %s: %v", p.Name, err)
-	}
-	return res, log
-}
-
 // removed is the result of an uninstall: what the inventory after it says, never the exit code alone.
 func removed(p secinv.DotnetPackage, in secinv.Inventory, res runner.Result, ranOut bool) (protocol.Code, string) {
-	how := fmt.Sprintf("exit code %d", res.ExitCode)
-	if !res.Ran() {
-		how = res.Err.Error()
-	}
 	if slices.ContainsFunc(in.Dotnet.Packages, func(x secinv.DotnetPackage) bool { return x.ID == p.ID }) ||
 		slices.ContainsFunc(in.Products, func(x secinv.InstalledProduct) bool { return x.Name == p.Name && x.Bundle != "" }) {
-		switch {
-		case ranOut:
-			return protocol.CodeTimeout, "time limit reached while uninstalling " + p.Name
-		case res.Ran() && res.ExitCode == exitInstallerBusy:
-			return protocol.CodeRejectedBusy, "Windows Installer is in another installation"
-		case !res.Ran() || res.ExitCode != 0 && res.ExitCode != exitRebootRequired && res.ExitCode != exitRebootInitiated:
-			return protocol.CodeFailedPackageManager, p.Name + ": " + how
-		}
-		return protocol.CodeFailedVerification, p.Name + " is still installed (" + how + ")"
+		return stillThere(p.Name, res, ranOut)
 	}
-	if res.Ran() && (res.ExitCode == exitRebootRequired || res.ExitCode == exitRebootInitiated) {
-		return protocol.CodeOKRebootRequired, "" // files that were open go with the next restart
+	if wantsReboot(res) {
+		return protocol.CodeOKRebootRequired, ""
 	}
 	var left []string
 	for _, rt := range in.Dotnet.Runtimes {

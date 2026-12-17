@@ -521,6 +521,12 @@ func (inv *inventory) wingetFor(product *found, own *InstalledProduct) *WingetPa
 		names = append(names, own)
 	}
 	for _, p := range names {
+		// winget's name is often its catalog's, not the one of the uninstall list; the entry is the same in both.
+		if i := slices.IndexFunc(inv.winget.Packages, func(w WingetPackage) bool {
+			return w.Entry != "" && strings.EqualFold(w.Entry, baseOf(p.Key))
+		}); i >= 0 {
+			return &inv.winget.Packages[i]
+		}
 		var named *WingetPackage
 		for i, w := range inv.winget.Packages {
 			if !strings.EqualFold(strings.TrimSpace(w.Name), strings.TrimSpace(p.Name)) {
