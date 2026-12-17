@@ -33,6 +33,7 @@ from .const import (
 )
 from .ha_updates_installer import HaUpdatesInstaller
 from .ha_updates_tracker import HaUpdatesTracker
+from .readings import storage_issues
 from .texts import (
     PACKAGES_NAMED,
     TEXT_KEYS,
@@ -524,6 +525,7 @@ class VordrCoordinator(DataUpdateCoordinator[VordrData]):
             self._problem_issue(node, problem, limits, reboot, host)
         self._runs[node] = seen
         self._reboot_issue(node, host, problem)
+        self._storage_issues(node, host)
 
         device = host.get("device") or {}
         reg = dr.async_get(self.hass)
@@ -573,6 +575,7 @@ class VordrCoordinator(DataUpdateCoordinator[VordrData]):
         ir.async_delete_issue(self.hass, DOMAIN, f"problem_{node}")
         ir.async_delete_issue(self.hass, DOMAIN, f"reboot_{node}")
         ir.async_delete_issue(self.hass, DOMAIN, f"install_again_{node}")
+        self._storage_issues(node, None)
         reg = dr.async_get(self.hass)
         if entry := reg.async_get_device_by_identifier(host_device(node), self.config_entry.entry_id):
             reg.async_remove_device(entry.id)
@@ -733,6 +736,27 @@ class VordrCoordinator(DataUpdateCoordinator[VordrData]):
             },
             data={"entry_id": self.config_entry.entry_id, "node": node},
         )
+
+    def _storage_issues(self, node: str, host: dict[str, Any] | None) -> None:
+        """ADR-0237: a repair for each volume that is low and each watched folder over its limit, gone once the host
+        measures otherwise or its agent.yaml no longer names it; None: the host is gone. A warning without a fix: Vördr
+        deletes nothing. What is there to take away comes from the issue registry, so a repair from before a reload of
+        the entry goes too; a node has no colon."""
+        prefix = f"storage_{node}:"
+        wanted = {f"{prefix}{key}": issue for key, issue in storage_issues(node, host).items()}
+        for domain, issue_id in list(ir.async_get(self.hass).issues):
+            if domain == DOMAIN and issue_id.startswith(prefix) and issue_id not in wanted:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for issue_id, issue in wanted.items():
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=issue.key,
+                translation_placeholders=issue.placeholders,
+            )
 
     def _waiting_issues(self, hub: dict[str, Any] | None) -> None:
         """ADR-0157: a host waiting for approval at the hub is a repair that shows the fingerprint the hub saw and the

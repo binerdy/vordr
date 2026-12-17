@@ -13,6 +13,7 @@ import (
 
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/source"
 	"github.com/psewar/vordr/internal/versions"
 	"github.com/psewar/vordr/internal/wire"
@@ -621,6 +622,11 @@ func TestEveryFieldOfTheMessagesIsBounded(t *testing.T) {
 			v := vetAtTheBounds()
 			oversize(reflect.ValueOf(&v).Elem(), "", target)
 			return boundVet(&v).whole()
+		}},
+		"readings": {reflect.TypeFor[readings.Readings](), []string{"checked_at", "folders[].oldest"}, func(target string) bool {
+			r := readingsAtTheBounds()
+			oversize(reflect.ValueOf(&r).Elem(), "", target)
+			return boundReadings(&r).whole()
 		}},
 		// Its identity holds or the hello is refused with bad_hello, its protocol is the hub's or it is refused with
 		// protocol_mismatch, and every other field is boundHAHello's.

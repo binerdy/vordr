@@ -1,4 +1,4 @@
-"""Binary sensors: host connected, update problem, reboot needed; the hub connection."""
+"""Binary sensors: host connected, update problem, reboot needed, storage; the hub connection."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 
 from .coordinator import VordrCoordinator
 from .entity import HostEntities, VordrHostEntity, VordrHubEntity, track_host_entities
+from .readings import folders, storage_attributes, storage_on, volumes
 from .texts import can_reboot, problem_key
 
 if TYPE_CHECKING:
@@ -27,11 +28,14 @@ async def async_setup_entry(
     async_add_entities([HubOnline(coordinator)])
 
     def wanted(node: str, host: dict[str, Any]) -> HostEntities:
-        return {
+        factories = {
             "online": lambda: HostOnline(coordinator, node),
             "problem": lambda: HostProblem(coordinator, node),
             "reboot_required": lambda: HostReboot(coordinator, node),
-        }, set()
+        }
+        if volumes(host) or folders(host):  # ADR-0237: for a host that measures its space
+            factories["storage"] = lambda: HostStorage(coordinator, node)
+        return factories, set()
 
     track_host_entities(coordinator, entry, PLATFORM, wanted, async_add_entities)
 
@@ -115,6 +119,24 @@ class HostReboot(VordrHostEntity, BinarySensorEntity):
             if reboot.get(k):
                 attrs[k] = reboot[k]
         return attrs
+
+
+class HostStorage(VordrHostEntity, BinarySensorEntity):
+    """On while one of the host's volumes is low or a watched folder is over its limit (ADR-0237); unknown when nothing
+    is, but something could not be measured. Apart from the update problem, which holds back other hosts."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: VordrCoordinator, node: str) -> None:
+        super().__init__(coordinator, node, "storage", PLATFORM)
+
+    @property
+    def is_on(self) -> bool | None:
+        return storage_on(self.host)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return storage_attributes(self.host)
 
 
 class HubOnline(VordrHubEntity, BinarySensorEntity):

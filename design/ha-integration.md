@@ -102,8 +102,10 @@ JSON messages over WebSocket, like the agent tunnel; `protocol: 1` in the hello.
 buttons there may be: verb announced **and** allowed by the policy). `security_findings`, absent until the hub has a
 host's list and its security inventory, is the check of the one against the other: `list_at`, `inventory_at`,
 `counts` per status, the findings with status, product and remedy (without the evidence), and the .NET runtimes with
-their assessment ([security-findings.md](security-findings.md) 6). A client ignores fields it does not know. `null` may appear here – it is our protocol, and
-the integration turns it into `None`.
+their assessment ([security-findings.md](security-findings.md) 6). `readings`, absent until the host sent some, is its
+last reading: `checked_at`, `volumes` and `folders`, each with its id, code and numbers in bytes (architecture.md 7.7).
+A client ignores fields it does not know. `null` may appear here – it is our protocol, and the integration turns it into
+`None`.
 
 If the integration cannot handle the hub's `protocol` version, it does not connect and reports this as a repair issue
 ("hub too old/too new") instead of working halfway.
@@ -265,7 +267,7 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
 | `sensor.vordr_<id>_pending_updates`, `_security_updates` | `SensorEntity` | – |
 | `sensor.vordr_<id>_last_report` | `SensorEntity` (timestamp) | – |
 | `sensor.vordr_<id>_last_run` | `SensorEntity` (enum) | – |
-| `binary_sensor.vordr_<id>_online`, `_problem`, `_reboot_required` | `BinarySensorEntity` | `None` → unknown without a template workaround. A PC that has announced that it sleeps (`power` in the host view, hub from 0.15.0) is not online and still not a problem; the integration does not show `power` as a state of its own yet |
+| `binary_sensor.vordr_<id>_online`, `_problem`, `_reboot_required` | `BinarySensorEntity` | `None` → unknown without a template workaround. A PC that has announced that it sleeps (`power` in the host view, hub from 0.15.0) is not online and still not a problem; the integration does not show `power` as a state of its own yet || `sensor.vordr_<id>_free_<volume>`, `_folder_<folder>`, `binary_sensor.vordr_<id>_storage` | `SensorEntity` (data_size), `BinarySensorEntity` | new, not from MQTT: free space and watched folders ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)); one per entry of the host's readings, gone with it |
 | `button.vordr_<id>_check`, `_install_security`, `_reboot` | `ButtonEntity` | command authenticated through the own connection |
 | `sensor.vordr_hub_*`, `binary_sensor.vordr_hub_online` | hub device | – |
 
@@ -275,8 +277,9 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
   suggestion before adding, proven by a test against the HA version (6a).
 - **Entity categories** by role ([ADR-0202](../docs/adr/0202-entities-carry-a-category-by-their-role.md)): what a
   host's maintenance is about has none (the updates for system packages, pip/npm packages and container images,
-  update problem, reboot required, last run, the counts, the buttons for security updates, reboot and apps; the
-  hub's counts). How Vördr sees a host or the hub is `diagnostic` ("Connected", "Last report", "Last backup"; on the
+  update problem, reboot required, storage, last run, the counts, the buttons for security updates, reboot and apps; the
+  hub's counts). How Vördr sees a host or the hub is `diagnostic` ("Connected", "Last report", "Last backup", the free
+  space and folder sizes; on the
   hub "Hub", "Connection", "Vulnerability data"). How Vördr itself works is `config` (the button "Check now", the
   update "Agent", the switch "Pause Home Assistant updates"). The update entities set their category themselves, so
   none moves with a capability.
@@ -285,8 +288,9 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
 - **Diagnostics download:** connection, versions, host list – without keys, and naming no site, as people attach it to
   public issues: the hub's address becomes `hub.invalid`, host names and this Home Assistant's name at the hub become
   placeholders (`host-1`, `host-2` … in the order of the names, `client`), so do the ids of the pip/npm locations
-  (`location-1` …); paths, image repositories, log excerpts, log files and free text (`outside_window`, `exempt`)
-  are redacted, field names and codes stay. The repair issues that Home Assistant adds to the download still name
+  (`location-1` …) and of the volumes and folders an operator named (`volume-1`, `folder-1` … per host); paths, image
+  repositories, log excerpts, log files, the names and patterns of watched folders and free text (`outside_window`,
+  `exempt`) are redacted, field names and codes stay. The repair issues that Home Assistant adds to the download still name
   the hosts in their ids ([ADR-0189](../docs/adr/0189-the-diagnostics-download-names-no-site.md)).
 - **Translations:** en and de for the config flow, entities and issues.
 - **Dependencies:** what HA brings (`aiohttp` for the WebSocket, `cryptography` for Ed25519 and ML-DSA-65), and `asyncssh` for
@@ -336,7 +340,15 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
   - a run that goes through clears the failure at the hub, and the repair goes with it; one that fails again keeps both;
   - if the problem consists only of the kept failed install, `problem_<node>` is omitted for it (problem sensor and
     `vordr_problem` stay); without the install offered, `problem_<node>` stays as before.
-- **Installing updates pending too long from their repair:** `problem_<node>` is fixable, with the text `stale_install`,
+- **Space as repair issues** ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)):
+  `storage_<node>:volume:<id>` for each volume that is low, `storage_<node>:folder:<id>` for each watched folder over
+  its limit.
+  - Each code has its own text: `storage_low`; `storage_over_limit` where no age is set; `storage_over_limit_old` where
+    deleting the old files would be enough; `storage_over_limit_recent` where it would not, and what to look for instead.
+  - Warnings without "Fix": Vördr deletes nothing. They follow the numbers, and go once the host measures otherwise, its
+    `agent.yaml` no longer names the entry, or the hub no longer has the host, also after a reload of the entry.
+  - Sizes of a folder read only in part stand with "≥". Name and path are shown as code, so nothing in them is markup.
+  - They are no `problem_<node>` and no event `vordr_problem`; an automation uses `binary_sensor.vordr_<id>_storage`.- **Installing updates pending too long from their repair:** `problem_<node>` is fixable, with the text `stale_install`,
   while its problem is `stale` alone, the hub sends `installable` above zero, and a button takes them: the install
   button (capability `install`), or the button for security updates where it is the only one (`install_security`)
   ([ADR-0203](../docs/adr/0203-the-stale-repair-installs-what-a-button-takes.md)):

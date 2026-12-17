@@ -17,6 +17,8 @@
 //	agent -> hub    system_inventory {format, host, ...}  the security inventory of a Windows host after every check;
 //	                                                 only to a hub whose status announced FeatureSystemInventory
 //	                                                 (design/security-findings.md 6, ADR-0216)
+//	agent -> hub    readings    {volumes, folders}   free space and the size of watched folders after every check; only
+//	                                                 to a hub whose status announced FeatureReadings (ADR-0237)
 package wire
 
 import (
@@ -25,6 +27,7 @@ import (
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
 )
@@ -56,6 +59,8 @@ const (
 	TAck       = "ack"        // hub -> agent: a final job status is stored (ADR-0114)
 	// TSystemInventory: agent -> hub, the security inventory of a Windows host (SystemInventory).
 	TSystemInventory = "system_inventory"
+	// TReadings: agent -> hub, what a host measures besides its updates (Readings).
+	TReadings = "readings"
 )
 
 // Vet asks the hub to vouch for the plan of a running pip/npm update (job_id), dependencies included.
@@ -103,6 +108,10 @@ const (
 	// FeatureSystemInventory: the hub keeps the security inventory of Windows hosts and checks the findings lists of
 	// clients against it (ADR-0216). An agent sends system_inventory only to a hub that announced it.
 	FeatureSystemInventory = "system_inventory"
+	// FeatureReadings: the hub keeps the readings of its hosts (ADR-0237). An agent sends readings only to a hub that
+	// announced it. A further kind of value in the message needs no further feature: a hub that does not know it
+	// ignores it.
+	FeatureReadings = "readings"
 	// FeatureHybrid: in a challenge, the hub signed it with its hybrid key and takes a hello signed with a hybrid key
 	// (ADR-0223). To an agent only when it asked (SignatureSchemeHeader), to Home Assistant always: a hub before it
 	// refuses a hello whose key is not Ed25519 alone. From then on it signs this agent's jobs, vet answers and
@@ -123,6 +132,19 @@ type SystemInventory struct {
 // few dozen runtimes and libraries; the agent leaves out the applications, which the hub does not need, when it would
 // be larger, and sends nothing when it still is.
 const MaxSystemInventory = 1 << 20
+
+// Readings is what a host measures besides its updates: free space and the size of the folders agent.yaml names
+// (ADR-0237). The hub refuses it whole when it is larger than MaxReadings or a field is out of its bound
+// (internal/hub/readings.go), and keeps the host's last one.
+type Readings struct {
+	T string `json:"t"`
+	readings.Readings
+}
+
+// MaxReadings bounds one readings message. check-config refuses a storage section that would lead to a larger one
+// (protocol.MaxStorageText). Every host view carries the readings to every client, and a snapshot of all hosts must stay
+// within MaxMessage.
+const MaxReadings = 64 << 10
 
 // Runs is what the agent knows about its runs, in the hello to a hub that announced FeatureAck in its challenge
 // (ADR-0114). The hub takes it as the fact and stops guessing from the disconnect. Absent: an agent before ADR-0114,

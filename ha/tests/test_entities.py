@@ -1112,8 +1112,8 @@ async def test_forgotten_host_disappears(hass: HomeAssistant, fake_hub: FakeHub,
 
 def every_entity_view(node: str, may_install: bool) -> dict[str, Any]:
     """A host with every entity the integration makes: backup, pip/npm location, container images, an app, an agent
-    release. may_install False takes the install capabilities away, so that the update platform would pick
-    diagnostic for the update entities instead of config."""
+    release, a volume and a folder. may_install False takes the install capabilities away, so that the update platform
+    would pick diagnostic for the update entities instead of config."""
     caps = {
         **host_view(node)["capabilities"],
         "install": may_install,
@@ -1132,6 +1132,11 @@ def every_entity_view(node: str, may_install: bool) -> dict[str, Any]:
         backup={"state": "ok", "last": "2026-10-28T23:00:00Z", "group": "ct/302", "max_age_hours": 26},
         packages={**packages_view(0, 0, []), "locations": [location], "outdated": 0, "updates": []},
         containers={"checked_at": "2026-10-29T00:00:00Z", "images": 1, "outdated": 0, "ready": 0},
+        readings={
+            "checked_at": "2026-10-29T00:00:00Z",
+            "volumes": [{"id": "system", "path": "/", "state": "ok", "size": 9, "free": 5, "low": 1}],
+            "folders": [{"id": "logs", "name": "Logs", "path": "/l", "max": 9, "state": "ok", "size": 1, "count": 1}],
+        },
     )
 
 
@@ -1142,6 +1147,7 @@ HOST_CATEGORIES = {
     "update.{n}_containers": None,
     "binary_sensor.{n}_problem": None,
     "binary_sensor.{n}_reboot_required": None,
+    "binary_sensor.{n}_storage": None,
     "sensor.{n}_last_run": None,
     "sensor.{n}_pending_updates": None,
     "sensor.{n}_security_updates": None,
@@ -1156,6 +1162,9 @@ HOST_CATEGORIES = {
     "binary_sensor.{n}_online": DIAGNOSTIC,
     "sensor.{n}_last_report": DIAGNOSTIC,
     "sensor.{n}_last_backup": DIAGNOSTIC,
+    # measured in passing
+    "sensor.{n}_free_system": DIAGNOSTIC,
+    "sensor.{n}_folder_logs": DIAGNOSTIC,
     # how Vördr itself works
     "button.{n}_check": CONFIG,
     "update.{n}_agent": CONFIG,

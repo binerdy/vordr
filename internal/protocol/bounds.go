@@ -28,6 +28,19 @@ const (
 // one (ADR-0195). agent.yaml names up to 50 patterns, each of which may match many project folders.
 const MaxInventoryLocations = 1024
 
+// Bounds of the readings (ADR-0237): check-config refuses a storage section beyond them, and the hub a message. With
+// MaxStorageText every message an agent.yaml leads to stays within wire.MaxReadings.
+const (
+	MaxStorageEntries  = 32      // entries of storage.volumes and of storage.folders
+	MaxStorageText     = 6 << 10 // bytes of all paths, names and patterns of storage together
+	MaxReadingsVolumes = 64      // volumes of a message: the 26 drive letters of Windows and the entries
+	MaxReadingsFolders = MaxStorageEntries
+	MaxReadingsPathLen = 1024    // bytes of a path
+	MaxReadingsNameLen = 255     // bytes of a folder's name, and of its pattern
+	MaxReadingsMB      = 1 << 30 // low_mb and max_mb: a pebibyte
+	MaxReadingsDays    = 3650    // older_than_days
+)
+
 // PlainText reports whether s is valid UTF-8 without control characters: text that can be shown to people as it is,
 // in Home Assistant and on a terminal.
 func PlainText(s string) bool {

@@ -409,6 +409,14 @@
           "services": { "name": "Services on replaced libraries" }
         }
       },
+      "storage": {
+        "name": "Storage",
+        "state_attributes": {
+          "problems": { "name": "Low or over the limit" },
+          "unknown": { "name": "Not measured" },
+          "checked_at": { "name": "Measured" }
+        }
+      },
       "hub_online": { "name": "Hub" }
     },
     "sensor": {
@@ -537,6 +545,66 @@
       "malicious_packages": { "name": "Malicious packages" },
       "outdated_packages": { "name": "Outdated packages" },
       "outdated_images": { "name": "Outdated images" },
+      "free_space": {
+        "name": "Free space {volume}",
+        "state_attributes": {
+          "path": { "name": "Path" },
+          "size_gib": { "name": "Size (GiB)" },
+          "low_gib": { "name": "Threshold (GiB)" },
+          "state": {
+            "name": "State",
+            "state": {
+              "ok": "OK",
+              "low": "Little space left",
+              "unknown": "Not measured"
+            }
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "missing": "Does not exist",
+              "link": "The path leads through a link",
+              "not_local": "Not on a local file system",
+              "not_mounted": "Nothing is mounted there",
+              "unreadable": "Cannot be read in full",
+              "timeout": "Not finished in time"
+            }
+          }
+        }
+      },
+      "folder_size": {
+        "name": "Folder {folder}",
+        "state_attributes": {
+          "path": { "name": "Path" },
+          "pattern": { "name": "Files counted" },
+          "max_mib": { "name": "Limit (MiB)" },
+          "files": { "name": "Files" },
+          "older_than_days": { "name": "Old from (days)" },
+          "old_files": { "name": "Old files" },
+          "old_size_mib": { "name": "Size of the old files (MiB)" },
+          "oldest": { "name": "Oldest file" },
+          "state": {
+            "name": "State",
+            "state": {
+              "ok": "OK",
+              "over_limit": "Over the limit",
+              "over_limit_recent": "Over the limit even without the old files",
+              "unknown": "Not measured"
+            }
+          },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "missing": "Does not exist",
+              "link": "The path leads through a link",
+              "not_local": "Not on a local file system",
+              "not_mounted": "Nothing is mounted there",
+              "unreadable": "Cannot be read in full",
+              "timeout": "Not finished in time"
+            }
+          }
+        }
+      },
       "hub_hosts_online": { "name": "Hosts connected" },
       "hub_hosts_with_problem": { "name": "Hosts with problem" },
       "hub_hosts_with_updates": { "name": "Hosts with updates" },
@@ -1081,6 +1149,22 @@
     "client_rejected": {
       "title": "Vördr: the hub refuses this Home Assistant",
       "description": "The hub refuses the client {name} ({reason}). Check on the hub with `vordr-hub clients`; fingerprint of this client: `{fingerprint}`."
+    },
+    "storage_low": {
+      "title": "Vördr: little free space on {node}",
+      "description": "Volume `{volume}` (`{id}`) on {node} has {free} free of {size}, below its threshold of {low}.\n\nNext step: free up space on the host or enlarge the volume. On the host, `vordr-agent storage` shows the measured values and the largest subfolders of the watched folders. The threshold can be set in agent.yaml under `storage`. This note goes away once the host reports enough free space."
+    },
+    "storage_over_limit": {
+      "title": "Vördr: folder over its limit on {node}",
+      "description": "Folder `{folder}` on {node} holds {size}, more than its limit of {max} (`{path}`).\n\nNext step: look at what fills it and tidy up, or raise the limit in agent.yaml. On the host, `vordr-agent storage` names the largest subfolders. Vördr deletes nothing. This note goes away once the folder is below its limit."
+    },
+    "storage_over_limit_old": {
+      "title": "Vördr: folder over its limit on {node}",
+      "description": "Folder `{folder}` on {node} holds {size}, more than its limit of {max} (`{path}`). Of that, {old_size} in {old_count} files are older than {days} days; without them it would be within the limit.\n\nNext step: delete the old files, or set up the program that writes them to do so. Vördr deletes nothing. This note goes away once the folder is below its limit."
+    },
+    "storage_over_limit_recent": {
+      "title": "Vördr: folder over its limit on {node}",
+      "description": "Folder `{folder}` on {node} holds {size}, more than its limit of {max} (`{path}`). Only {old_size} of it is older than {days} days: deleting the old files would not bring it below the limit.\n\nNext step: find out what writes this much at the moment. On the host, `vordr-agent storage` names the largest subfolders. This note goes away once the folder is below its limit."
     },
     "waiting_host": {
       "title": "Vördr: host {node} waits for approval",

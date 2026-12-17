@@ -31,7 +31,8 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   OpenSSL-Bibliotheken mit Besitzer und Nutzern – und die Prüfung der Funde eines Schwachstellen-Scanners mit dem,
   was sie behebt, als Befehl am Host (`vordr-agent inventory`); der Agent schickt das Inventar an die Leitstelle, die
   die Fundliste eines freigegebenen Clients damit abgleicht und das Ergebnis in der Host-Sicht zeigt.
-- Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
+- Freier Platz der Volumes und Grösse von Ordnern, die endlos wachsen können, etwa Logs und temporäre Dateien, mit einem
+  Reparaturhinweis, wenn eines knapp wird oder über seiner Grenze liegt. Nur gemessen, nichts gelöscht.- Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
 - In Home Assistant je Host ein Gerät mit Update-Entitäten, Sensoren und Knöpfen; Probleme als Reparaturhinweis und als
   Ereignis für Automationen.
 - Die Updates von Home Assistant selbst (Core, OS, Apps, HACS, ESPHome, Geräte-Firmware) unter den Regeln von Vördr –
@@ -109,7 +110,7 @@ vordr-hub events <node> --since 24h             # Ereignisse eines Hosts der let
 | `internal/source/winupdate` | Windows selbst über Windows Update |
 | `internal/inventory` | Pakete von pip, pipx und npm je Ort, veraltete Versionen, Aktualisieren |
 | `internal/images` | Container-Images: Bestand, Vergleich mit der Registry, Neubauten per Knopf |
-| `internal/secinv` | Windows: Shared-.NET-Runtimes und wer sie braucht, OpenSSL-Bibliotheken, die Prüfung von Sicherheitsfunden |
+| `internal/secinv` | Windows: Shared-.NET-Runtimes und wer sie braucht, OpenSSL-Bibliotheken, die Prüfung von Sicherheitsfunden || `internal/readings` | freier Platz der Volumes und Grösse der beobachteten Ordner |
 | `internal/osv` | Abgleich mit den OSV-Daten an der Leitstelle |
 | `internal/kev` | der CISA-Katalog der bekannt ausgenutzten Schwachstellen, nachgeschlagen an der Leitstelle |
 | `internal/versions` | Versionen ordnen wie ihr Ökosystem (PEP 440, SemVer, Debian, Alpine) |

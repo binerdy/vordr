@@ -110,4 +110,19 @@ security_inventory:
 remove:
   unused_dotnet: false
   older_copies: false
+# Free space of the volumes and the size of folders that may grow without end, measured after each check and shown in
+# Home Assistant (ADR-0237). Only read: nothing is deleted. Without an entry / and /boot are reported on Linux, and every
+# local fixed drive with a letter on Windows. `vordr-agent storage` prints at once what is measured.
+storage:
+  volumes: []                           # further volumes, or another threshold for one that is reported anyway:
+# - {id: data, path: /srv, low_mb: 20480}   # below low_mb it is low; default: 10 % of it, but no more than 5 GiB
+# - {id: system, low_mb: 8192}              # system, boot and on Windows drive-<letter> take no path
+  folders: []                           # read with their subfolders, on a local disk; links are not followed
+# - id: web-logs
+#   name: Web server logs               # as Home Assistant shows it; default: the id
+#   path: /var/log/nginx                # Windows: 'C:\inetpub\logs\LogFiles'
+#   files: '*.log*'                     # pattern for the file name; default: every file. Windows: 'u_ex*.log'
+#   max_mb: 1024                        # above it the folder is over its limit
+#   older_than_days: 7                  # optional: what counts as old, so that Home Assistant says whether deleting the
+#                                       # old files would be enough
 

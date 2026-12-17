@@ -49,7 +49,8 @@ Ziele:
 Nicht-Ziele ([ADR-0013](../docs/adr/0013-scope-limits.md)):
 
 - Keine allgemeine Fernverwaltung: keine Shell, keine Dateiübertragung, keine Konfigurationsverwaltung.
-- Kein Metrik-Monitoring.
+- Kein Metrik-Monitoring: Vördr will kein Monitoring-System ersetzen. Was es selbst misst, ist der Platz, den ein Update
+  braucht, und was ihn aufbraucht (7.7).
 - Geräte mit Hersteller-Firmware (Router, Firewall, NAS, Drucker, ESPHome-Geräte) bekommen keinen Agenten. Ihren
   Update-Stand liefern die HA-Integrationen; Vördr beobachtet sie nur über den HA-Blueprint (Abschnitt 8.5).
 - Kubernetes-Workloads: Dort laufen Updates als Pull Requests (z. B. Renovate) über GitOps, nicht über einen Agenten.
@@ -210,7 +211,7 @@ Pakete entfernen, beliebige Dienste neu starten.
 | `job_status` | angenommen oder abgelehnt mit Code, Phase, Fortschritt, Ergebnis (7.3) |
 | `heartbeat` | lebt, alle 30 s. Der Hub antwortet mit einem Heartbeat; 90 s Stille heisst auf beiden Seiten: Verbindung tot |
 | `inventory` | Pakete von pip, pipx und npm je Ort (11.2), nach jeder Prüfung; nur an einen Hub, dessen `status` das Merkmal `inventory` nennt |
-| `system_inventory` | das Sicherheitsinventar eines Windows-Hosts – .NET-Runtimes und ihre Nutzung, OpenSSL-Bibliotheken, die Deinstallationsliste, die Pakete von winget ([security-findings.de.md](security-findings.de.md) 6) – nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `system_inventory` nennt |
+| `system_inventory` | das Sicherheitsinventar eines Windows-Hosts – .NET-Runtimes und ihre Nutzung, OpenSSL-Bibliotheken, die Deinstallationsliste, die Pakete von winget ([security-findings.de.md](security-findings.de.md) 6) – nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `system_inventory` nennt || `readings` | freier Platz der Volumes und Grösse der Ordner, die `agent.yaml` nennt, je mit Code (7.7), nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `readings` nennt |
 
 Der Hub antwortet auf `hello` mit `status` (`pending_approval`, `approved` oder `rejected` mit Grund `bad_hello`,
 `key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) und schickt `status` erneut, sobald sich der Zustand ändert. Aufträge
@@ -218,7 +219,7 @@ schickt er nur an freigegebene Hosts und nur mit Verben, die der Agent im `hello
 
 **Merkmale der Leitstelle** (seit Leitstelle 0.18.0): Jeder `status` trägt `features`, die Nachrichtenarten, die diese
 Leitstelle über das Grundprotokoll hinaus annimmt (`inventory`, `vet`, `containers`, `image_contents`,
-`system_inventory`). Was das `hello`
+`system_inventory`, `readings`). Was das `hello`
 darüber hinaus tragen darf, kündigt sie schon in der Challenge an, weil das Hello vor dem Status kommt: `ack` (10.2),
 `reboot_window` (10.2,
 [ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)) und
@@ -282,7 +283,13 @@ Betriebsregel „Leitstelle vor Agent“ bleibt trotzdem.
   ([ADR-0216](../docs/adr/0216-findings-are-data-compared-with-the-inventory-never-a-path-to-act-on.md)): höchstens
   1 MiB, Format 1, jeder Text höchstens 4096 Bytes ohne Steuerzeichen, jede Liste höchstens 10 000 Einträge, jede Map
   1024, jede Zahl ab 0. Jedes Feld ist nach seiner Art begrenzt, also auch eines, das ein neuerer Agent hinzufügt.
-  Verworfen behält der Host sein letztes Inventar und seine Verbindung; `system_inventory_refused` nennt das Feld.
+  Verworfen behält der Host sein letztes Inventar und seine Verbindung; `system_inventory_refused` nennt das Feld.- Auch `readings` werden ganz genommen oder ganz verworfen
+  ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)): höchstens 64 KiB, 64
+  Volumes und 32 Ordner, jede ID einmal, Pfade bis 1024 Bytes und Namen und Muster bis 255, ohne Steuerzeichen, jede Zahl
+  ab 0. `check-config` lehnt einen Abschnitt `storage` ab, der darüber hinausführen könnte. Verworfen behält der Host
+  seine letzten Messwerte und seine Verbindung; `readings_refused` nennt das Feld. Einen Abschnitt, den die Leitstelle
+  nicht kennt, übergeht sie, damit ein neuerer Agent eine weitere Art von Wert ohne neue Nachricht und ohne neues
+  Merkmal schicken kann.
 - Schlüssel - Zustände, Codes, Phasen, Gründe, Namen von Fakten - sind durch ihre Zeichen begrenzt, nicht durch die
   Werte, die diese Leitstelle kennt. Text hat keine Steuerzeichen. Wo der Agent eine Liste selbst kappt (Orte, Pakete je
   Ort und je Image, die Pakete der Zusammenfassung eines Laufs), nimmt die Leitstelle genau diese Grenze. Das ADR nennt
@@ -359,7 +366,7 @@ Update:
 ```
 vordr-agent check [--no-refresh] | identity | check-config | hub-check | version
 vordr-agent packages [--plan <ort>[/<name>] | --plan-deps <ort>:<name>[,<name>…]]   # 11.2, 11.4
-vordr-agent inventory [--findings <datei>] [--root <ordner>]...   # nur Windows, security-findings.de.md
+vordr-agent inventory [--findings <datei>] [--root <ordner>]...   # nur Windows, security-findings.de.mdvordr-agent storage                                             # 7.7
 vordr-agent run                                                 # der Dienst selbst
 vordr-agent install --hub <wss-url> --hub-key <base64> [--node <name>] [--ca-file <pfad>]
     [--operator-key <base64> [--backup-operator-key <base64>]] [--replace-config "<grund>"]   # nur Linux (10.1)
@@ -382,6 +389,9 @@ Besitzer und Nutzern, und mit einer Fundliste den Status jedes Funds und den Ins
 ([security-findings.de.md](security-findings.de.md),
 [ADR-0215](../docs/adr/0215-the-agent-reads-a-security-inventory-of-windows-hosts-itself-in-go.md)). Sein Exit-Code:
 0 ausgegeben, 2 abgelehnt, bevor etwas gelesen wurde.
+`storage` gibt die Messwerte aus 7.7 sofort als JSON aus und nennt zu jedem Ordner die grössten Unterordner, die den Host
+sonst nie verlassen. So lässt sich ein Eintrag unter `storage` ausprobieren. Sein Exit-Code: 0 ausgegeben, 2 abgelehnt,
+bevor etwas gelesen wurde (eine `agent.yaml`, die nicht brauchbar ist oder zu einem Stellvertreter gehört).
 
 ### 6.4 Läufe ausserhalb des Fensters
 
@@ -553,6 +563,43 @@ Ausser `ok` und `rejected_busy` setzen alle `problem`. Fristen: Einmal-Token fü
 durch die neue Version 10 min, Warten der Leitstelle 30 min (10.4). Unter Windows gilt dasselbe (10.4,
 [ADR-0084](../docs/adr/0084-windows-self-update-without-code-signing.md)).
 
+### 7.7 Freier Platz und beobachtete Ordner
+
+Nach jeder Prüfung misst der Agent den freien Platz der Volumes des Hosts und die Grösse der Ordner, die `agent.yaml`
+unter `storage` nennt (9)
+([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)). Er liest im Hintergrund,
+immer nur eine Messung auf einmal und höchstens fünf Minuten lang; keine Prüfung und kein Install wartet darauf. Er liest
+nur: Vördr löscht keine dieser Dateien.
+
+- **Volumes:** ohne Eintrag `system` (`/` oder das Systemlaufwerk), `boot`, wo `/boot` ein eigenes Volume ist, und unter
+  Windows `drive-<buchstabe>` für jedes weitere lokale feste Laufwerk. Andere brauchen einen Eintrag.
+- **Schwelle:** `low_mb`; ohne sie 10 % des Volumes, aber nicht mehr als 5 GiB und nicht weniger, als der Agent vor einem
+  Install verlangt (2 GiB auf dem Systemlaufwerk von Windows, 100 MiB auf `/boot`).
+- **Ordner** werden mit ihren Unterordnern gelesen. In Links, Junctions und andere Volumes, die darin eingehängt sind,
+  geht der Agent nicht. `files` grenzt auf Namen ein, die zu einem Muster passen; `older_than_days` sagt, was als alt
+  zählt, nach der letzten Änderung.
+- Ein Netzwerk-Dateisystem wird nie berührt: Die Mount-Tabelle (Linux) oder die Art des Laufwerks (Windows) sagt es
+  vorher.
+
+| Code | Für | Bedeutung |
+|---|---|---|
+| `ok` | beide | genug freier Platz; höchstens `max_mb` |
+| `low` | Volume | weniger freier Platz als die Schwelle |
+| `over_limit` | Ordner | über `max_mb`; ohne seine alten Dateien wäre er es nicht, oder es ist kein Alter gesetzt |
+| `over_limit_recent` | Ordner | über `max_mb` auch ohne seine alten Dateien: sie zu löschen hilft nicht |
+| `unknown` | beide | nicht gemessen, mit Grund |
+
+Gründe: `missing` (kein solcher Ordner), `link` (der Pfad führt über einen Link oder eine Junction; das Ziel nennen),
+`not_local`, `not_mounted` (Volumes), `unreadable` und `timeout`. Ein nur zum Teil gelesener Ordner zählt mindestens, was
+gefunden wurde: Über der Grenze gilt er als darüber und trägt den Grund, darunter ist er `unknown`.
+
+Namen von Dateien und Unterordnern bleiben auf dem Host; die Leitstelle bekommt IDs, die Pfade und Namen aus
+`agent.yaml`, Codes und Zahlen und behält die letzte Messung je Host (`<state_dir>/readings/<node>.json`), bis der Host
+vergessen wird.
+
+Nichts davon ist ein `problem` des Hosts: Ein Problem eines Kanarienvogels hält die Installs der späteren Ringe (10.3) und
+das Agent-Release (10.4) auf, und ein grosser Log-Ordner ist dafür kein Grund. Wo der Platz einen Install wirklich
+verhindert, endet der Lauf mit `precheck_disk_space` (7.3).
 ## 8. Home-Assistant-Entitäten
 
 Die Entitäten legt die Integration `custom_components/vordr` an, die sich als freigegebener Client über `/v1/ha` mit
@@ -589,7 +636,9 @@ Name „Vördr <node>“, Kennung `("vordr", "host:<node>")`, Hersteller „Vör
 | `sensor.vordr_<id>_malicious_packages` | sensor | Schädliche Pakete | installierte pip/npm-Pakete, die OSV als Schadsoftware führt; Attribut `findings` (11.2) | der Agent schickt einen Paketbestand |
 | `sensor.vordr_<id>_vulnerable_packages` | sensor | Verwundbare Pakete | Pakete mit bekannter Schwachstelle; Attribute `findings` (je Fund auch `reach` und `held_by`, ADR-0129), `waiting`, `locations`, `packages_total`. Die Listen (`findings`, `locations`, `undecided`, bei den veralteten Paketen `updates`) stehen nur im Zustand, nicht in der Historie (ADR-0101) | wie oben |
 | `sensor.vordr_<id>_outdated_packages` | sensor | Veraltete Pakete | direkte pip/npm-Pakete mit neuerem Release; Attribut `updates` mit `latest` und `candidate` (11.3) | wie oben |
-| `sensor.vordr_<id>_outdated_images` | sensor | Veraltete Images | Images, unter ihrem Tag neu gebaut oder mit neuerem Tag, auch die, die Handarbeit bleiben; Attribute `ready`, `installable`, `updates` (nicht in der Historie), `compared_at`, `min_age_days` (11.5) | `packages.containers` am Host |
+| `sensor.vordr_<id>_outdated_images` | sensor | Veraltete Images | Images, unter ihrem Tag neu gebaut oder mit neuerem Tag, auch die, die Handarbeit bleiben; Attribute `ready`, `installable`, `updates` (nicht in der Historie), `compared_at`, `min_age_days` (11.5) | `packages.containers` am Host || `sensor.vordr_<id>_free_<volume>` | sensor (data_size) | Freier Platz <pfad> | freier Platz eines Volumes (7.7); unbekannt, wenn nicht gemessen; Attribute `path`, `size_gib`, `low_gib`, `state`, `reason` | die letzten Messwerte nennen das Volume |
+| `sensor.vordr_<id>_folder_<ordner>` | sensor (data_size) | Ordner <name> | Grösse eines beobachteten Ordners (7.7); unbekannt, wenn nicht gemessen; Attribute `path`, `pattern`, `max_mib`, `files`, `older_than_days`, `old_files`, `old_size_mib`, `oldest`, `state`, `reason` | die letzten Messwerte nennen den Ordner |
+| `binary_sensor.vordr_<id>_storage` | binary_sensor (problem) | Speicherplatz | an, wenn ein Volume knapp oder ein Ordner über seiner Grenze ist; unbekannt, wenn das für keines gilt, aber etwas nicht gemessen wurde; Attribute `problems` und `unknown` mit ID, Code und Grund, `checked_at` | der Host schickt Messwerte |
 | `button.vordr_<id>_check` | button | Jetzt prüfen | Befehl `check` | der Agent kann `check` |
 | `button.vordr_<id>_install_security` | button | Sicherheitsupdates installieren | Befehl `install_security` | der Agent kann `install`, `security` ist erlaubt und nicht schon Standardumfang |
 | `button.vordr_<id>_reboot` | button (restart) | Neu starten | Befehl `reboot`; Attribute `reboot_window`, `window_only`, `next_reboot` (10.2) | der Agent kann `reboot` und `reboot.allowed` |
@@ -703,6 +752,11 @@ apps:
 guest_backup:                       # nur auf dem Hypervisor (10.2, ADR-0096)
   storage: pbs                      # ein Proxmox-Backup-Server-Speicher dieses Hosts (/etc/pve/storage.cfg)
   timeout_min: 60                   # je Backup; 5 bis 240
+storage:                            # was ausser / und /boot bzw. den festen Laufwerken gemessen wird (7.7, ADR-0237)
+  volumes:
+    - {id: data, path: /srv, low_mb: 20480}
+  folders:
+    - {id: web-logs, name: Webserver-Logs, path: /var/log/nginx, files: "*.log*", max_mb: 1024, older_than_days: 7}
 ```
 
 Fenster gelten in der Ortszeit des Hosts. Fehlt ein Schlüssel, gilt der strengere Wert: kein Neustart, kein
@@ -711,6 +765,12 @@ automatisches Installieren, nur `check`. `vordr-agent check-config` prüft die D
 würde: mehr als 64 Apps, einen App-Namen über 255 Bytes oder mit einem Steuerzeichen, mehr als 128 Einträge in
 `install.allowed_scopes`, mehr als 64 Einträge in den Tagen eines Fensters (6.2,
 [ADR-0195](../docs/adr/0195-the-hub-bounds-reports-inventories-and-the-home-assistant-hello.md)).
+
+Bei `storage` lehnt es ab, was sich nicht messen liesse oder in die Irre führte
+([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)): mehr als 32 Volumes oder
+Ordner, eine doppelte ID, einen Pfad, der nicht absolut ist, `/` oder ein Laufwerk selbst ist, über einen Link oder eine
+Junction führt oder nicht auf einer lokalen Platte liegt; unter Linux `/tmp` und `/var/tmp`, weil der Dienst eigene hat
+(`PrivateTmp`); und den Abschnitt zusammen mit `target`. Einen Ordner, den es noch nicht gibt, nennt es nur.
 
 ## 10. Abläufe
 
@@ -2167,7 +2227,8 @@ Aktualisieren von Compose-Diensten auf den Neubau ihres Tags per Knopf
   der Funktion von `vordr-agent inventory`, und zeigt das Ergebnis in der Host-Sicht (`security_findings`). Nichts von
   der Liste erreicht den Agenten, und die Leitstelle liest nichts auf dem Host: Ein Pfad, den das Inventar nicht
   abdeckt, bleibt `unknown`.
-- Meldet Problemfälle: Host stumm (`offline`), `stale`, wartende Freigaben, gescheiterte Agent-Updates.
+- **Messwerte** (7.7): Die Leitstelle behält die letzte Messung je Host und gibt sie in der Host-Sicht weiter
+  (`readings`). Sie beurteilt nichts: Die Codes sind die des Agenten.- Meldet Problemfälle: Host stumm (`offline`), `stale`, wartende Freigaben, gescheiterte Agent-Updates.
 
 ## 13. Plattformen und Bau
 

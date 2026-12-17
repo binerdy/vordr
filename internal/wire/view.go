@@ -5,6 +5,7 @@ import (
 
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
 )
 
@@ -84,6 +85,9 @@ type HostView struct {
 	// inventory (ADR-0216); nil while the hub lacks either. Security above is the count of pending security updates,
 	// something else.
 	SecurityFindings *SecurityFindingsView `json:"security_findings,omitempty"`
+	// Readings: free space and the size of watched folders as the agent last measured them (ADR-0237); nil from an
+	// agent that sends none. Their states are no Problem: a full disk on one host holds nothing back on another.
+	Readings *readings.Readings `json:"readings,omitempty"`
 }
 
 // SecurityFindingsView is the hub's check of a host's findings list against its security inventory

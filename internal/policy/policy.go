@@ -52,6 +52,8 @@ type Config struct {
 	SecurityInventory SecurityInventory `yaml:"security_inventory"`
 	// Remove: what a job may take away from this host (ADR-0228). Nothing by default.
 	Remove Remove `yaml:"remove"`
+	// Storage: what the host reports about its space besides the volumes it reports anyway (ADR-0237).
+	Storage Storage `yaml:"storage"`
 }
 
 // Remove: UnusedDotnet lets the hub ask for the removal of one of Microsoft's .NET packages that the agent finds unused
@@ -790,6 +792,7 @@ func (c *Config) Validate() []Issue {
 	if c.Remove.OlderCopies && goos != "windows" {
 		add("remove.older_copies", "only on Windows, where winget tells the copies of a program apart")
 	}
+	out = append(out, c.Storage.validate()...)
 	for field, raw := range map[string]string{"packages.registries.pypi": c.Packages.Registries.PyPI,
 		"packages.registries.npm": c.Packages.Registries.Npm} {
 		if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" {
@@ -955,6 +958,10 @@ func (c *Config) validateTarget() []Issue {
 	}
 	if c.Reboot.Allowed {
 		add("reboot.allowed", "an instance does not reboot; a firmware update restarts its appliance itself")
+	}
+	if len(c.Storage.Volumes) > 0 || len(c.Storage.Folders) > 0 {
+		add("storage", "an instance speaks for an appliance, not for the host it runs on; that host's own agent "+
+			"reports its space (ADR-0237)")
 	}
 	if c.AgentUpdate.Enabled {
 		add("agent_update", "instances share the container's binary; the container's own agent updates it (design 4.3)")

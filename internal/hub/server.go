@@ -58,6 +58,9 @@ type Server struct {
 	// Security: the security inventories of Windows hosts and the findings lists clients hand the hub (ADR-0216); nil:
 	// the hub announces neither FeatureSystemInventory nor FeatureFindings.
 	Security *SecurityFindings
+	// Readings: what the hosts measure besides their updates (ADR-0237); nil: the hub does not announce
+	// FeatureReadings, and agents send none.
+	Readings *HostReadings
 	// HAApprovesHosts: hub.yaml ha_approves_hosts; a Home Assistant client with role admin may approve a waiting host
 	// (ADR-0192, approvehost.go).
 	HAApprovesHosts bool
@@ -290,6 +293,9 @@ func (s *Server) features() []string {
 	f := []string{wire.FeatureAck}
 	if s.Security != nil {
 		f = append(f, wire.FeatureSystemInventory)
+	}
+	if s.Readings != nil {
+		f = append(f, wire.FeatureReadings)
 	}
 	if s.Packages == nil {
 		return f
@@ -533,6 +539,37 @@ func (s *Server) loop(sess *session) {
 			s.Events.Log(sess.node, "system_inventory", map[string]any{"runtimes": len(msg.Dotnet.Runtimes),
 				"openssl": len(msg.OpenSSL), "products": len(msg.Products), "winget": msg.Winget.State,
 				"warnings": msg.Warnings})
+			s.changed(sess.node)
+		case wire.TReadings:
+			if s.Readings == nil {
+				s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
+				return // the hub never announced the feature
+			}
+			e, ok := s.Reg.Get(sess.node)
+			if !ok || e.State != wire.StateApproved {
+				continue
+			}
+			// As for system_inventory: too large or a field out of its bound refuses it whole, and the host keeps its last
+			// one. A section this hub does not know is ignored.
+			var msg wire.Readings
+			bounds := newOutOfBounds()
+			switch {
+			case len(raw) > wire.MaxReadings:
+				bounds.refuse("readings", dropTooLong)
+			case json.Unmarshal(raw, &msg) != nil:
+				s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
+				return
+			default:
+				bounds = boundReadings(&msg.Readings)
+			}
+			s.logBounds(sess.node, e.Fingerprint, "readings", bounds)
+			if !bounds.taken() {
+				continue
+			}
+			if err := s.Readings.Set(sess.node, msg.Readings); err != nil {
+				s.Log.Printf("readings: %v", err)
+			}
+			s.Events.Log(sess.node, "readings", readingsFields(msg.Readings))
 			s.changed(sess.node)
 		default:
 			s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})

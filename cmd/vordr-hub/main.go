@@ -353,6 +353,9 @@ func run(cfg hub.Config) int {
 	if srv.Security, err = hub.NewSecurityFindings(cfg.StateDir, time.Now, logger); err != nil {
 		return fail("security findings", err)
 	}
+	if srv.Readings, err = hub.NewHostReadings(cfg.StateDir, logger); err != nil {
+		return fail("readings", err)
+	}
 
 	adminLn, err := hub.ListenAdmin(cfg.AdminSocket)
 	if err != nil {

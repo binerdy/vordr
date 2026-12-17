@@ -21,6 +21,7 @@ import (
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/runner"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
@@ -54,6 +55,10 @@ func usage() {
                         of each finding for this host and what fixes it. Only reads, asks no hub. --root adds a
                         folder with applications, --all-drives searches every local fixed disk with the user
                         profiles, which can take minutes. Exit 0 printed, 2 refused (agent.yaml, list, not Windows)
+  storage               print as JSON the free space of the volumes and the size of the folders agent.yaml names
+                        (storage:, ADR-0237), as the agent reports them after each check, and the largest subfolders
+                        of each folder. Only reads, deletes nothing, asks no hub; at most 5 minutes. Exit 0 printed,
+                        2 refused (agent.yaml)
   identity             show fingerprint and public key of this agent; creates the key pair on first use
   install --hub <wss-url> --hub-key <base64> [--node <name>] [--ca-file <path>]
           [--operator-key <base64> [--backup-operator-key <base64>]] [--replace-config "<reason>"]
@@ -177,6 +182,8 @@ func main() {
 		os.Exit(packages(cfgPath, plan, planDeps))
 	case "inventory":
 		os.Exit(inventory(cfgPath, findings, roots, allDrives))
+	case "storage":
+		os.Exit(storage(cfgPath, os.Stdout))
 	case "run":
 		if asService() {
 			os.Exit(runService(cfgPath))
@@ -217,6 +224,12 @@ func checkConfig(path string) int {
 	cfg, issues, found, err := policy.Load(path)
 	if sys, ok := secinv.Local(); ok && err == nil && found {
 		issues = append(issues, cfg.RootIssues(sys.FixedDrive)...) // only Windows tells a drive's type
+	}
+	var notes []string
+	if readings.Supported() && err == nil && found {
+		var here []policy.Issue
+		here, notes = cfg.StorageIssues(readings.Place, readings.SystemDriveID())
+		issues = append(issues, here...)
 	}
 	switch {
 	case err != nil:
@@ -268,6 +281,13 @@ func checkConfig(path string) int {
 	}
 	if cfg.SecurityInventory.AllDrives {
 		fmt.Printf("       security inventory: searches every local fixed disk, user profiles included\n")
+	}
+	if st := cfg.Storage; len(st.Volumes) > 0 || len(st.Folders) > 0 {
+		fmt.Printf("       storage: %d volume(s) and %d folder(s) from agent.yaml; vordr-agent storage shows what is measured\n",
+			len(st.Volumes), len(st.Folders))
+	}
+	for _, n := range notes {
+		fmt.Printf("         note: %s\n", n)
 	}
 	if cfg.Remove.UnusedDotnet {
 		fmt.Printf("       remove: a .NET package nothing needs, by button, in the install window or with a reason\n")
@@ -649,6 +669,7 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 		client.Images = agent.NewImageUpdates(cfg) // ADR-0119: only with image:<project>/<service> in allowed_scopes
 	}
 	client.SecurityInventory = agent.SecurityInventory(cfg, version) // Windows only (ADR-0215)
+	client.Readings = agent.Readings(cfg)                            // free space and watched folders (ADR-0237)
 	client.Remover = agent.NewDotnetRemover(cfg, version)            // only with remove.unused_dotnet (ADR-0228)
 	if client.Remover == nil && cfg.Remove.UnusedDotnet {
 		logger.Printf("removing .NET off: the agent runs without administrator rights")

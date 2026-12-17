@@ -230,6 +230,11 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 	if s.Security != nil {
 		v.SecurityFindings = s.Security.View(e.Node) // only shown: a finding is no problem of the host's updates
 	}
+	if s.Readings != nil {
+		// Only shown: as a problem of a canary, a full data disk would hold back the installs of all later rings and a new
+		// agent release (ADR-0237).
+		v.Readings = s.Readings.View(e.Node)
+	}
 	if len(reasons) > 0 {
 		v.Problem = &wire.ProblemView{Reason: reasons[0], Reasons: reasons, CheckFailedCode: failedCode}
 	}

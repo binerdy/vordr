@@ -107,7 +107,8 @@ und `capabilities` (welche Knöpfe es geben darf: Verb angekündigt **und** von 
 `security_findings` fehlt, bis die Leitstelle die Liste eines Hosts und sein Sicherheitsinventar hat, und ist der
 Abgleich des einen mit dem anderen: `list_at`, `inventory_at`, `counts` je Status, die Funde mit Status, Produkt und
 Behebung (ohne Belege) und die .NET-Runtimes mit ihrer Bewertung ([security-findings.de.md](security-findings.de.md) 6).
-Ein Client übergeht Felder, die er nicht kennt. Hier darf
+`readings` fehlt, bis der Host welche geschickt hat, und ist seine letzte Messung: `checked_at`, `volumes` und `folders`,
+je mit ID, Code und Zahlen in Bytes (architecture.de.md 7.7). Ein Client übergeht Felder, die er nicht kennt. Hier darf
 `null` stehen – es ist unser Protokoll, die Integration macht daraus `None`.
 
 Verträgt die Integration die `protocol`-Version der Leitstelle nicht, verbindet sie sich nicht und meldet das als
@@ -276,7 +277,7 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
 | `sensor.vordr_<id>_pending_updates`, `_security_updates` | `SensorEntity` | – |
 | `sensor.vordr_<id>_last_report` | `SensorEntity` (timestamp) | – |
 | `sensor.vordr_<id>_last_run` | `SensorEntity` (enum) | – |
-| `binary_sensor.vordr_<id>_online`, `_problem`, `_reboot_required` | `BinarySensorEntity` | `None` → unbekannt ohne Template-Umweg. Ein PC, der angekündigt hat, dass er schläft (`power` in der Host-Sicht, Leitstelle ab 0.15.0), ist nicht online und trotzdem kein Problem; `power` zeigt die Integration noch nicht als eigenen Zustand |
+| `binary_sensor.vordr_<id>_online`, `_problem`, `_reboot_required` | `BinarySensorEntity` | `None` → unbekannt ohne Template-Umweg. Ein PC, der angekündigt hat, dass er schläft (`power` in der Host-Sicht, Leitstelle ab 0.15.0), ist nicht online und trotzdem kein Problem; `power` zeigt die Integration noch nicht als eigenen Zustand || `sensor.vordr_<id>_free_<volume>`, `_folder_<ordner>`, `binary_sensor.vordr_<id>_storage` | `SensorEntity` (data_size), `BinarySensorEntity` | neu, nicht aus MQTT: freier Platz und beobachtete Ordner ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)); je Eintrag der Messwerte des Hosts eine, mit ihm wieder weg |
 | `button.vordr_<id>_check`, `_install_security`, `_reboot` | `ButtonEntity` | Befehl authentifiziert über die eigene Verbindung |
 | `sensor.vordr_hub_*`, `binary_sensor.vordr_hub_online` | Hub-Gerät | – |
 
@@ -286,9 +287,10 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
   als Vorschlag setzen, per Test gegen die HA-Version belegt (6a).
 - **Entitäts-Kategorien** nach Rolle ([ADR-0202](../docs/adr/0202-entities-carry-a-category-by-their-role.md)):
   Was die Wartung eines Hosts ausmacht, hat keine (die Updates für Systempakete, pip/npm-Pakete und Container-Images,
-  Update-Problem, Neustart nötig, letzter Lauf, die Zähler, die Knöpfe für Sicherheitsupdates, Neustart und Apps; die
-  Zähler der Leitstelle). Wie Vördr einen Host oder die Leitstelle sieht, ist `diagnostic` („Verbunden“, „Letzte
-  Meldung“, „Letztes Backup“; bei der Leitstelle „Leitstelle“, „Verbindung“, „Schwachstellendaten“). Wie Vördr selbst
+  Update-Problem, Neustart nötig, Speicherplatz, letzter Lauf, die Zähler, die Knöpfe für Sicherheitsupdates, Neustart
+  und Apps; die Zähler der Leitstelle). Wie Vördr einen Host oder die Leitstelle sieht, ist `diagnostic` („Verbunden“,
+  „Letzte Meldung“, „Letztes Backup“, freier Platz und Ordnergrössen; bei der Leitstelle „Leitstelle“, „Verbindung“,
+  „Schwachstellendaten“). Wie Vördr selbst
   arbeitet, ist `config` (der Knopf „Jetzt prüfen“, das Update „Agent“, der Schalter „Home-Assistant-Updates
   pausieren“). Die Update-Entitäten setzen ihre Kategorie selbst, damit keine mit einer Fähigkeit wandert.
 - **Reparaturhinweise** (Abschnitt 11): je Host mit Problem ein Hinweis mit Grund und nächstem Schritt; er
@@ -296,8 +298,9 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
 - **Diagnose-Download:** Verbindung, Versionen, Hostliste – ohne Schlüssel und ohne Hinweis auf den Standort, weil er
   an öffentliche Issues angehängt wird: Die Adresse der Leitstelle wird `hub.invalid`, Hostnamen und der Name dieses
   Home Assistant an der Leitstelle werden Platzhalter (`host-1`, `host-2` … in der Reihenfolge der Namen, `client`),
-  ebenso die IDs der pip/npm-Orte (`location-1` …); Pfade, Image-Repositories, Log-Auszüge, Log-Dateien und freier
-  Text (`outside_window`, `exempt`) werden geschwärzt, Feldnamen und Codes bleiben. Die Reparaturhinweise, die Home
+  ebenso die IDs der pip/npm-Orte (`location-1` …) und der Volumes und Ordner, die ein Betreiber benannt hat (`volume-1`,
+  `folder-1` … je Host); Pfade, Image-Repositories, Log-Auszüge, Log-Dateien, Namen und Muster beobachteter Ordner und
+  freier Text (`outside_window`, `exempt`) werden geschwärzt, Feldnamen und Codes bleiben. Die Reparaturhinweise, die Home
   Assistant selbst beilegt, nennen die Hosts weiter in ihren IDs ([ADR-0189](../docs/adr/0189-the-diagnostics-download-names-no-site.md)).
 - **Übersetzungen:** en und de für Config-Flow, Entitäten und Hinweise.
 - **Abhängigkeiten:** was HA mitbringt (`aiohttp` für den WebSocket, `cryptography` für Ed25519 und ML-DSA-65), und `asyncssh` für
@@ -349,7 +352,19 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
     wieder, bleibt beides;
   - besteht das Problem nur aus dem festgehaltenen Install, entfällt dafür `problem_<node>` (Problem-Sensor und
     `vordr_problem` bleiben); ohne angebotenen Install bleibt `problem_<node>` wie bisher.
-- **Zu lange ausstehende Updates aus ihrem Reparaturhinweis installieren:** `problem_<node>` ist behebbar, mit dem Text
+- **Platz als Reparaturhinweise** ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)):
+  `storage_<node>:volume:<id>` für jedes knappe Volume, `storage_<node>:folder:<id>` für jeden beobachteten Ordner über
+  seiner Grenze.
+  - Jeder Code hat seinen eigenen Text: `storage_low`; `storage_over_limit`, wo kein Alter gesetzt ist;
+    `storage_over_limit_old`, wo es reichte, die alten Dateien zu löschen; `storage_over_limit_recent`, wo es nicht
+    reichte, und wonach man stattdessen sucht.
+  - Warnungen ohne „Beheben“: Vördr löscht nichts. Sie folgen den Zahlen und verschwinden, sobald der Host etwas anderes
+    misst, seine `agent.yaml` den Eintrag nicht mehr nennt oder die Leitstelle den Host nicht mehr hat, auch nach einem
+    Neuladen des Eintrags.
+  - Grössen eines nur zum Teil gelesenen Ordners stehen mit „≥“. Name und Pfad stehen als Code da, damit nichts darin als
+    Auszeichnung gilt.
+  - Sie sind kein `problem_<node>` und kein Ereignis `vordr_problem`; eine Automation nimmt
+    `binary_sensor.vordr_<id>_storage`.- **Zu lange ausstehende Updates aus ihrem Reparaturhinweis installieren:** `problem_<node>` ist behebbar, mit dem Text
   `stale_install`, solange sein Problem allein `stale` ist, die Leitstelle `installable` über null schickt und ein Knopf
   sie nimmt: der Installieren-Knopf (Fähigkeit `install`) oder, wo er der einzige ist, der Knopf für Sicherheitsupdates
   (`install_security`) ([ADR-0203](../docs/adr/0203-the-stale-repair-installs-what-a-button-takes.md)):

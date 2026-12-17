@@ -409,6 +409,14 @@
           "services": { "name": "Dienste auf ersetzten Bibliotheken" }
         }
       },
+      "storage": {
+        "name": "Speicherplatz",
+        "state_attributes": {
+          "problems": { "name": "Knapp oder über der Grenze" },
+          "unknown": { "name": "Nicht gemessen" },
+          "checked_at": { "name": "Gemessen" }
+        }
+      },
       "hub_online": { "name": "Leitstelle" }
     },
     "sensor": {
@@ -537,6 +545,66 @@
       "malicious_packages": { "name": "Schädliche Pakete" },
       "outdated_packages": { "name": "Veraltete Pakete" },
       "outdated_images": { "name": "Veraltete Images" },
+      "free_space": {
+        "name": "Freier Platz {volume}",
+        "state_attributes": {
+          "path": { "name": "Pfad" },
+          "size_gib": { "name": "Grösse (GiB)" },
+          "low_gib": { "name": "Schwelle (GiB)" },
+          "state": {
+            "name": "Zustand",
+            "state": {
+              "ok": "OK",
+              "low": "Wenig Platz",
+              "unknown": "Nicht gemessen"
+            }
+          },
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "missing": "Gibt es nicht",
+              "link": "Der Pfad führt über einen Link",
+              "not_local": "Nicht auf einem lokalen Dateisystem",
+              "not_mounted": "Dort ist nichts eingehängt",
+              "unreadable": "Nicht vollständig lesbar",
+              "timeout": "Nicht rechtzeitig fertig"
+            }
+          }
+        }
+      },
+      "folder_size": {
+        "name": "Ordner {folder}",
+        "state_attributes": {
+          "path": { "name": "Pfad" },
+          "pattern": { "name": "Gezählte Dateien" },
+          "max_mib": { "name": "Grenze (MiB)" },
+          "files": { "name": "Dateien" },
+          "older_than_days": { "name": "Alt ab (Tage)" },
+          "old_files": { "name": "Alte Dateien" },
+          "old_size_mib": { "name": "Grösse der alten Dateien (MiB)" },
+          "oldest": { "name": "Älteste Datei" },
+          "state": {
+            "name": "Zustand",
+            "state": {
+              "ok": "OK",
+              "over_limit": "Über der Grenze",
+              "over_limit_recent": "Auch ohne die alten Dateien über der Grenze",
+              "unknown": "Nicht gemessen"
+            }
+          },
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "missing": "Gibt es nicht",
+              "link": "Der Pfad führt über einen Link",
+              "not_local": "Nicht auf einem lokalen Dateisystem",
+              "not_mounted": "Dort ist nichts eingehängt",
+              "unreadable": "Nicht vollständig lesbar",
+              "timeout": "Nicht rechtzeitig fertig"
+            }
+          }
+        }
+      },
       "hub_hosts_online": { "name": "Hosts verbunden" },
       "hub_hosts_with_problem": { "name": "Hosts mit Problem" },
       "hub_hosts_with_updates": { "name": "Hosts mit Updates" },
@@ -1081,6 +1149,22 @@
     "client_rejected": {
       "title": "Vördr: Die Leitstelle lehnt dieses Home Assistant ab",
       "description": "Die Leitstelle lehnt den Client {name} ab ({reason}). An der Leitstelle mit `vordr-hub clients` prüfen; Fingerprint dieses Clients: `{fingerprint}`."
+    },
+    "storage_low": {
+      "title": "Vördr: wenig freier Platz auf {node}",
+      "description": "Auf dem Volume `{volume}` (`{id}`) von {node} sind {free} von {size} frei, weniger als die Schwelle von {low}.\n\nNächster Schritt: auf dem Host Platz schaffen oder das Volume vergrössern. Auf dem Host zeigt `vordr-agent storage` die Messwerte und die grössten Unterordner der beobachteten Ordner. Die Schwelle lässt sich in agent.yaml unter `storage` setzen. Der Hinweis verschwindet, sobald der Host genug freien Platz meldet."
+    },
+    "storage_over_limit": {
+      "title": "Vördr: Ordner über seiner Grenze auf {node}",
+      "description": "Der Ordner `{folder}` auf {node} belegt {size}, mehr als seine Grenze von {max} (`{path}`).\n\nNächster Schritt: nachsehen, was ihn füllt, und aufräumen, oder die Grenze in agent.yaml anheben. Auf dem Host nennt `vordr-agent storage` die grössten Unterordner. Vördr löscht nichts. Der Hinweis verschwindet, sobald der Ordner unter seiner Grenze liegt."
+    },
+    "storage_over_limit_old": {
+      "title": "Vördr: Ordner über seiner Grenze auf {node}",
+      "description": "Der Ordner `{folder}` auf {node} belegt {size}, mehr als seine Grenze von {max} (`{path}`). Davon sind {old_size} in {old_count} Dateien älter als {days} Tage; ohne sie läge er innerhalb der Grenze.\n\nNächster Schritt: die alten Dateien löschen oder das Programm, das sie schreibt, so einrichten, dass es sie selbst löscht. Vördr löscht nichts. Der Hinweis verschwindet, sobald der Ordner unter seiner Grenze liegt."
+    },
+    "storage_over_limit_recent": {
+      "title": "Vördr: Ordner über seiner Grenze auf {node}",
+      "description": "Der Ordner `{folder}` auf {node} belegt {size}, mehr als seine Grenze von {max} (`{path}`). Nur {old_size} davon sind älter als {days} Tage: Die alten Dateien zu löschen brächte ihn nicht unter die Grenze.\n\nNächster Schritt: herausfinden, was im Moment so viel schreibt. Auf dem Host nennt `vordr-agent storage` die grössten Unterordner. Der Hinweis verschwindet, sobald der Ordner unter seiner Grenze liegt."
     },
     "waiting_host": {
       "title": "Vördr: Host {node} wartet auf Freigabe",

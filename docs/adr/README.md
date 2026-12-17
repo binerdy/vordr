@@ -270,4 +270,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0234](0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md) | A library beside the programs that may load it is no leftover | accepted | 2026-12-17 |
 | [0235](0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md) | An older copy beside the newest version is no pending update | accepted | 2026-12-17 |
 | [0236](0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md) | An older copy is uninstalled where Windows Installer says what goes | accepted | 2026-12-17 |
+| [0237](0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md) | The agent reports free space and the size of watched folders | accepted | 2026-12-17 |
 <!-- adr-index:end -->

@@ -114,20 +114,7 @@ func fits(msg wire.SystemInventory) bool {
 // neither the check nor an install waits for it; one at a time, so a check while one runs starts none. A session that
 // ends cancels nothing: the next one gets the result.
 func (c *Client) startSecurityInventory() {
-	c.stateMu.Lock()
-	if c.secinvRunning {
-		c.stateMu.Unlock()
-		return
-	}
-	c.secinvRunning = true
-	c.stateMu.Unlock()
-	ctx := c.root()
-	go func() {
-		defer func() {
-			c.stateMu.Lock()
-			c.secinvRunning = false
-			c.stateMu.Unlock()
-		}()
+	c.startOne(&c.secinvRunning, func(ctx context.Context) {
 		msg, ok := systemInventoryMessage(c.SecurityInventory(ctx), c.Log)
 		if !ok || ctx.Err() != nil || !c.hubAccepts(wire.FeatureSystemInventory) {
 			return
@@ -135,5 +122,28 @@ func (c *Client) startSecurityInventory() {
 		if err := c.sendNow(msg); err != nil {
 			c.Log.Printf("system inventory not sent: %v", err)
 		}
+	})
+}
+
+// startOne runs do in the background unless the last one it started with the same running still does; running is under
+// stateMu.
+func (c *Client) startOne(running *bool, do func(ctx context.Context)) {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	if *running {
+		return
+	}
+	*running = true
+	ctx := c.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		defer func() {
+			c.stateMu.Lock()
+			*running = false
+			c.stateMu.Unlock()
+		}()
+		do(ctx)
 	}()
 }

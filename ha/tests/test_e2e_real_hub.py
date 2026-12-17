@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import socket
 import subprocess
+import tempfile
 import time
 from typing import Any
 
@@ -75,6 +76,7 @@ class Stack:
         )
         self.procs: list[subprocess.Popen[bytes]] = []
         self.agent_config = tmp / "agent.yaml"
+        self.agent_extra = ""  # further lines for agent.yaml
 
     def start(self, approve: bool = True) -> None:
         """Hub and agent; the agent is admitted at once unless approve is False, then it stays waiting."""
@@ -89,7 +91,7 @@ class Stack:
         agent = self.agent_config
         agent.write_text(
             f"node: e2e-host\nstate_dir: {self.tmp / 'agent'}\nhub:\n  url: wss://127.0.0.1:{self.port}/v1/tunnel\n"
-            f"  public_key: {pub}\n  ca_file: {self.tmp / 'tls.crt'}\n"
+            f"  public_key: {pub}\n  ca_file: {self.tmp / 'tls.crt'}\n{self.agent_extra}"
         )
         self.procs.append(subprocess.Popen([AGENT_BIN, "run", "--config", agent], stderr=subprocess.DEVNULL))
         deadline = time.monotonic() + 20
@@ -149,6 +151,28 @@ def approving_stack(tmp_path: Path, socket_enabled: None) -> Stack:
     s.start(approve=False)
     yield s
     s.stop()
+
+
+@pytest.fixture
+def measuring_stack(tmp_path: Path, socket_enabled: None) -> Stack:
+    """Like stack, with a folder that is over its limit in the agent's agent.yaml (ADR-0237). The folder is not in
+    tmp_path: the agent refuses a folder under /tmp, of which its service has one of its own."""
+    pytest_socket.socket_allow_hosts(["127.0.0.1"], allow_unix_socket=True)
+    with tempfile.TemporaryDirectory(prefix="vordr-e2e-", dir="/dev/shm") as folder:
+        logs = Path(folder)
+        (logs / "site-1").mkdir()
+        (logs / "a.log").write_bytes(b"x" * (1 << 20))
+        (logs / "site-1" / "b.log").write_bytes(b"x" * (2 << 20))
+        (logs / "keep.txt").write_bytes(b"x" * (1 << 20))
+        s = Stack(tmp_path)
+        s.agent_extra = (
+            f'storage:\n  folders:\n    - id: web-logs\n      path: {logs}\n      files: "*.log"\n      max_mb: 1\n'
+        )
+        try:
+            s.start()
+            yield s
+        finally:
+            s.stop()
 
 
 def entry_for(stack: Stack, key: str) -> MockConfigEntry:
@@ -258,6 +282,31 @@ async def test_the_waiting_repair_approves_at_the_real_hub(hass: HomeAssistant, 
     assert status == 0 and doc["nodes"][0]["state"] == "approved", doc
     events = await hass.async_add_executor_job(admin, stack.sock, {"cmd": "events", "events": {"event": "approve"}})
     assert [(e["node"], e["client"], e["code"]) for e in events["events"]] == [("e2e-host", "e2e-ha", "ok")], events
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_real_readings_become_entities_and_a_repair(hass: HomeAssistant, measuring_stack: Stack) -> None:
+    """ADR-0237 end to end: the real agent measures its system volume and the folder its agent.yaml names, the real hub
+    passes it on, and the integration shows the size and raises the repair for the folder over its limit."""
+    stack = measuring_stack
+    key = p.new_private_key()
+    fp = p.fingerprint(p.public_key(p.load_private_key(key), True))
+    entry = entry_for(stack, key)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await wait_until(lambda: hass.states.get("sensor.vordr_hub_connection").state == "pending_approval", 10)
+    approve = {"cmd": "approve-client", "client": "e2e-ha", "fingerprint": fp}
+    resp = await hass.async_add_executor_job(admin, stack.sock, approve)
+    assert resp["code"] == "ok", resp
+    await wait_until(lambda: hass.states.get("sensor.vordr_e2e_host_folder_web_logs") is not None, 60)
+    await hass.async_block_till_done()
+    logs = hass.states.get("sensor.vordr_e2e_host_folder_web_logs")
+    assert float(logs.state) == 3 and logs.attributes["files"] == 2  # two of three files match the pattern
+    assert logs.attributes["state"] == "over_limit" and logs.attributes["max_mib"] == 1
+    assert float(hass.states.get("sensor.vordr_e2e_host_free_system").state) > 0
+    assert hass.states.get("binary_sensor.vordr_e2e_host_storage").state == "on"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "storage_e2e-host:folder:web-logs")
+    assert issue is not None and issue.translation_key == "storage_over_limit"
     await hass.config_entries.async_unload(entry.entry_id)
 
 

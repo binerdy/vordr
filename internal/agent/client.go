@@ -20,6 +20,7 @@ import (
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
 	"github.com/psewar/vordr/internal/wire"
@@ -68,6 +69,9 @@ type Client struct {
 	// SecurityInventory reads the security inventory of this Windows host; sent after each check that reached the
 	// hub, to a hub that announced wire.FeatureSystemInventory (ADR-0216). nil: not Windows.
 	SecurityInventory func(ctx context.Context) secinv.Inventory
+	// Readings measures free space and the folders of agent.yaml; sent after each check that reached the hub, to a hub
+	// that announced wire.FeatureReadings (ADR-0237). nil: a proxy instance, or a system that is not read.
+	Readings func(ctx context.Context) readings.Readings
 	// Packages: pip/npm updates by button (packages.update); nil when agent.yaml allows none.
 	Packages *PackageUpdates
 	// Images: Compose services moved to the rebuild of their tag by button (image:<project>/<service> in
@@ -107,6 +111,8 @@ type Client struct {
 	unsent    map[string]wire.JobStatus // final statuses without a journal that no session took (answer)
 	// secinvRunning: a search of the security inventory runs (startSecurityInventory); under stateMu.
 	secinvRunning bool
+	// readingsRunning: a reading runs (startReadings); under stateMu.
+	readingsRunning bool
 	// installsUsed: the runs of install.burst in use right after lastInstall (journal, allowance); under stateMu.
 	installsUsed float64
 }
@@ -461,6 +467,9 @@ func (c *Client) checkLocked(ctx context.Context, out messageSender) {
 	}
 	if c.SecurityInventory != nil && c.hubAccepts(wire.FeatureSystemInventory) {
 		c.startSecurityInventory()
+	}
+	if c.Readings != nil && c.hubAccepts(wire.FeatureReadings) {
+		c.startReadings()
 	}
 }
 

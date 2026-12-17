@@ -218,6 +218,36 @@ auf dem Host; `vordr-hub show` und die Clients nennen den Grund, zum Beispiel `o
 das sie installiert hat, und sie dort deinstallieren. Einstellungen wie Umgebungsvariablen prüft er nicht: Sieh nach, ob
 `PATH` oder ein Skript noch den Ordner der alten Version nennt. Es gelten Fenster, Mindestabstand und `burst` wie oben.
 
+## Freier Platz und beobachtete Ordner (ADR-0237)
+
+Jeder Agent meldet nach jeder Prüfung den freien Platz der eigenen Volumes des Hosts, ohne Eintrag: `/` und `/boot`, unter
+Windows jedes lokale feste Laufwerk mit Buchstaben. Ordner, die endlos wachsen können, und weitere Volumes kommen in
+`agent.yaml`. Windows:
+
+```yaml
+storage:
+  folders:
+    - {id: iis-logs, name: IIS-Logs, path: 'C:\inetpub\logs\LogFiles', files: 'u_ex*.log', max_mb: 1024, older_than_days: 7}
+    - {id: temp, name: Windows Temp, path: 'C:\Windows\Temp', max_mb: 5120, older_than_days: 30}
+```
+
+Linux:
+
+```yaml
+storage:
+  volumes:
+    - {id: data, path: /srv, low_mb: 20480}
+  folders:
+    - {id: web-logs, name: Webserver-Logs, path: /var/log/nginx, files: '*.log*', max_mb: 1024, older_than_days: 7}
+```
+
+`vordr-agent storage` gibt sofort aus, was gemessen wird, und nennt die grössten Unterordner; `vordr-agent check-config`
+lehnt einen Eintrag ab, der sich nicht messen liesse, etwa einen Ordner auf einem Netzlaufwerk oder `/tmp`, von dem der
+Dienst ein eigenes hat. Danach den Dienst neu starten. Der Agent liest nur und löscht nichts; Muster und Alter sind dafür
+da, dass der Reparaturhinweis in Home Assistant sagen kann, ob es reichte, die alten Dateien zu löschen.
+
+Vor dem Eintragen Leitstelle, Integration und Agenten aktualisieren: Ein älterer Agent lehnt die Datei ab, und eine ältere
+Leitstelle bekommt keine Messwerte.
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

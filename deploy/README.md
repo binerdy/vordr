@@ -211,6 +211,36 @@ newest version or another program has and nothing runs from it. Everything else 
 it and uninstall it there. Settings such as environment variables are not checked: look whether `PATH` or a script
 still names the folder of the old version. The same window, interval and burst hold as above.
 
+## Free space and watched folders (ADR-0237)
+
+Every agent reports the free space of the host's own volumes after each check, without an entry: `/` and `/boot`, on
+Windows every local fixed drive with a letter. Folders that may grow without end, and further volumes, go into
+`agent.yaml`. Windows:
+
+```yaml
+storage:
+  folders:
+    - {id: iis-logs, name: IIS logs, path: 'C:\inetpub\logs\LogFiles', files: 'u_ex*.log', max_mb: 1024, older_than_days: 7}
+    - {id: temp, name: Windows Temp, path: 'C:\Windows\Temp', max_mb: 5120, older_than_days: 30}
+```
+
+Linux:
+
+```yaml
+storage:
+  volumes:
+    - {id: data, path: /srv, low_mb: 20480}
+  folders:
+    - {id: web-logs, name: Web server logs, path: /var/log/nginx, files: '*.log*', max_mb: 1024, older_than_days: 7}
+```
+
+`vordr-agent storage` prints at once what is measured and names the largest subfolders; `vordr-agent check-config` refuses
+an entry that could not be measured, such as a folder on a network drive or `/tmp`, of which the service has its own.
+Then restart the service. The agent only reads and deletes nothing; its pattern and age are there so that the repair in
+Home Assistant can say whether deleting the old files would be enough.
+
+Update the hub, the integration and the agent before you add the section: an older agent refuses the file, and an older
+hub gets no readings.
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

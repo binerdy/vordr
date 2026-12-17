@@ -4,7 +4,8 @@ People attach the download to public issues. The hub's address becomes hub.inval
 name at the hub and the ids of the pip/npm locations (which carry user names) become stable placeholders (host-1,
 location-1, ... in the order of the names, client), so the structure stays readable. Paths on the hosts, image
 repositories with their registry, log excerpts and log files, and free text (the reason of a run outside its window, the
-reason a host is exempt from backups) are redacted. Counts, codes, versions, package names and fingerprints stay: they
+reason a host is exempt from backups, the names of watched folders) are redacted; the ids an operator gave volumes and
+folders become volume-1, folder-1, ... per host. Counts, codes, versions, package names and fingerprints stay: they
 are what a diagnosis needs. Home Assistant adds the repair issues to the download itself, with their ids, which name
 the host; this module does not write that part.
 """
@@ -97,6 +98,32 @@ def _locations(hosts: dict[str, Any]) -> set[str]:
     return ids
 
 
+# Ids of the volumes a host reports without an entry in its agent.yaml (ADR-0237): the same everywhere.
+OWN_VOLUME = re.compile(r"system|boot|drive-[a-z]")
+
+
+def _readings(view: Any) -> Any:
+    """A host view whose readings name nothing the operator chose: the ids of further volumes and of folders are
+    numbered, the folders' names and patterns redacted. Their paths go with every other path (REDACT_TEXT)."""
+    readings = view.get("readings") if isinstance(view, dict) else None
+    if not isinstance(readings, dict):
+        return view
+    out = dict(readings)
+    for section, label in (("volumes", "volume"), ("folders", "folder")):
+        entries = readings.get(section)
+        if not isinstance(entries, list):
+            continue
+        out[section] = []
+        for i, entry in enumerate((e for e in entries if isinstance(e, dict)), start=1):
+            e = dict(entry)
+            if label == "folder" or not OWN_VOLUME.fullmatch(str(e.get("id"))):
+                e["id"] = f"{label}-{i}"
+            if label == "folder":
+                e |= {k: REDACTED for k in ("name", "files") if e.get(k)}
+            out[section].append(e)
+    return {**view, "readings": out}
+
+
 def placeholders(hosts: dict[str, Any], hub: dict[str, Any], client: str) -> dict[str, str]:
     """host-1, host-2, ... for the hosts and those waiting for approval, location-1, ... for the pip/npm locations, in
     the order of their names; client for this Home Assistant's name at the hub."""
@@ -133,5 +160,5 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: VordrCo
         "reason": data.reason,
         "synced": data.synced,
         "hub": scrub.data(hub),
-        "hosts": {scrub.name(node): scrub.data(view) for node, view in data.hosts.items()},
+        "hosts": {scrub.name(node): scrub.data(_readings(view)) for node, view in data.hosts.items()},
     }

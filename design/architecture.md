@@ -46,7 +46,8 @@ Goals:
 Non-goals ([ADR-0013](../docs/adr/0013-scope-limits.md)):
 
 - No general remote administration: no shell, no file transfer, no configuration management.
-- No metrics monitoring.
+- No metrics monitoring: Vördr does not set out to replace a monitoring system. What it measures itself is the space an
+  update needs and what uses it up (7.7).
 - Devices with vendor firmware (router, firewall, NAS, printer, ESPHome devices) get no agent. The HA integrations
   supply their update status; Vördr only watches them through the HA blueprint (section 8.5).
 - Kubernetes workloads: updates there run as pull requests (e.g. Renovate) through GitOps, not through an agent.
@@ -202,15 +203,16 @@ restart arbitrary services.
 | `job_status` | accepted or rejected with code, phase, progress, result (7.3) |
 | `heartbeat` | alive, every 30 s. The hub answers with a heartbeat; 90 s of silence means on both sides: connection dead |
 | `inventory` | packages of pip, pipx and npm per location (11.2), after every check; only to a hub whose `status` names the feature `inventory` |
-| `system_inventory` | the security inventory of a Windows host - .NET runtimes and their use, OpenSSL libraries, the uninstall list, winget's packages ([security-findings.md](security-findings.md) 6) - after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `system_inventory` |
+| `system_inventory` | the security inventory of a Windows host - .NET runtimes and their use, OpenSSL libraries, the uninstall list, winget's packages ([security-findings.md](security-findings.md) 6) - after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `system_inventory` || `readings` | free space of the volumes and the size of the folders `agent.yaml` names, each with its code (7.7), after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `readings` |
 
 The hub answers `hello` with `status` (`pending_approval`, `approved` or `rejected` with reason `bad_hello`,
 `key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) and sends `status` again as soon as the state changes. It sends jobs
 only to approved hosts and only with verbs that the agent named in the `hello`.
 
 **Hub features** (since hub 0.18.0): Every `status` carries `features`, the message types this hub accepts beyond the
-base protocol (`inventory`, `vet`, `containers`, `image_contents`, `system_inventory`). What the `hello` may carry beyond it is announced
-already in the challenge, because the hello comes before the status: `ack` (10.2), `reboot_window` (10.2,
+base protocol (`inventory`, `vet`, `containers`, `image_contents`, `system_inventory`, `readings`). What the `hello` may
+carry beyond it is announced already in the challenge, because the hello comes before the status: `ack` (10.2),
+`reboot_window` (10.2,
 [ADR-0187](../docs/adr/0187-the-agent-reports-its-reboot-window-and-home-assistant-says-when-a-reboot-can-run.md)) and
 `install_burst` (10.2, [ADR-0230](../docs/adr/0230-several-installs-in-a-row-one-comes-back-per-interval.md)). An
 older hub drops the connection on a message it does not know and refuses a hello with a field it does not know. The
@@ -265,7 +267,12 @@ stays.
   ([ADR-0216](../docs/adr/0216-findings-are-data-compared-with-the-inventory-never-a-path-to-act-on.md)): at most
   1 MiB, format 1, every text at most 4,096 bytes without control characters, every list at most 10,000 entries, every
   map 1,024, every number from 0. Every field is bounded by its kind, so a field a newer agent adds is bounded too.
-  Refused, the host keeps its last inventory and its connection; `system_inventory_refused` names the field.
+  Refused, the host keeps its last inventory and its connection; `system_inventory_refused` names the field.- `readings` are taken whole or refused whole as well
+  ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)): at most 64 KiB, 64
+  volumes and 32 folders, each id once, paths of at most 1,024 bytes and names and patterns of at most 255, without
+  control characters, every number from 0. `check-config` refuses a `storage` section that could lead beyond them.
+  Refused, the host keeps its last readings and its connection; `readings_refused` names the field. A section the hub
+  does not know is ignored, so that a newer agent can add a kind of value without a new message or feature.
 - Keys - states, codes, phases, reasons, fact keys - are bounded by their characters, not by the values this hub knows.
   Text has no control characters. Where the agent caps a list itself (locations, packages per location and per image,
   the packages of a run's summary), the hub takes exactly that cap. The ADR lists every bound and how it was chosen.
@@ -335,7 +342,7 @@ update:
 ```
 vordr-agent check [--no-refresh] | identity | check-config | hub-check | version
 vordr-agent packages [--plan <location>[/<name>] | --plan-deps <location>:<name>[,<name>…]]   # 11.2, 11.4
-vordr-agent inventory [--findings <file>] [--root <folder>]...   # Windows only, security-findings.md
+vordr-agent inventory [--findings <file>] [--root <folder>]...   # Windows only, security-findings.mdvordr-agent storage                                             # 7.7
 vordr-agent run                                                 # the service itself
 vordr-agent install --hub <wss-url> --hub-key <base64> [--node <name>] [--ca-file <path>]
     [--operator-key <base64> [--backup-operator-key <base64>]] [--replace-config "<reason>"]   # Linux only (10.1)
@@ -357,6 +364,9 @@ users, and with a findings list the status of each finding and the install scope
 ([security-findings.md](security-findings.md),
 [ADR-0215](../docs/adr/0215-the-agent-reads-a-security-inventory-of-windows-hosts-itself-in-go.md)). Its exit code:
 0 printed, 2 refused before reading anything.
+`storage` prints the readings of 7.7 at once, as JSON, and for each folder its largest subfolders, which never leave the
+host otherwise. It is how an entry of `storage` is tried out. Its exit code: 0 printed, 2 refused before reading
+anything (an `agent.yaml` that is not usable, or one of a proxy instance).
 
 ### 6.4 Runs outside the window
 
@@ -526,6 +536,40 @@ Except `ok` and `rejected_busy`, all set `problem`. Deadlines: one-time token fo
 the new version 10 min, the hub's wait 30 min (10.4). On Windows the same applies (10.4,
 [ADR-0084](../docs/adr/0084-windows-self-update-without-code-signing.md)).
 
+### 7.7 Free space and watched folders
+
+After every check the agent measures the free space of the host's volumes and the size of the folders `agent.yaml` names
+under `storage` (9)
+([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)). It reads in the
+background, one reading at a time and for at most five minutes; no check and no install waits for it. It only reads:
+Vördr deletes none of these files.
+
+- **Volumes:** without an entry `system` (`/`, or the system drive), `boot` where `/boot` is a volume of its own, and on
+  Windows `drive-<letter>` for every further local fixed drive. Others need an entry.
+- **Threshold:** `low_mb`; without it 10 % of the volume, but no more than 5 GiB and no less than the agent asks for
+  before an install (2 GiB on the Windows system drive, 100 MiB on `/boot`).
+- **Folders** are read with their subfolders. Links, junctions and other volumes mounted inside are not entered. `files`
+  narrows it to the names that match a pattern; `older_than_days` says what counts as old, by the last modification.
+- A network file system is never touched: the mount table (Linux) or the drive type (Windows) says so beforehand.
+
+| Code | For | Meaning |
+|---|---|---|
+| `ok` | both | enough free space; at most `max_mb` |
+| `low` | volume | less free space than its threshold |
+| `over_limit` | folder | above `max_mb`; without its old files it would not be, or no age is set |
+| `over_limit_recent` | folder | above `max_mb` even without its old files: deleting them does not help |
+| `unknown` | both | not measured, with the reason |
+
+Reasons: `missing` (no such folder), `link` (the path leads through a link or junction; name its target), `not_local`,
+`not_mounted` (volumes), `unreadable` and `timeout`. A folder read only in part counts at least what was found: above the
+limit it is over it and carries the reason, below it is `unknown`.
+
+Names of files and subfolders stay on the host; the hub gets ids, the paths and names of `agent.yaml`, codes and numbers,
+and keeps the last reading per host (`<state_dir>/readings/<node>.json`) until the host is forgotten.
+
+None of it is a `problem` of the host: a problem of a canary holds back the installs of the later rings (10.3) and the
+agent release (10.4), and a large log folder is no reason for that. Where space does keep an install from running, the
+run ends with `precheck_disk_space` (7.3).
 ## 8. Home Assistant entities
 
 The entities are created by the integration `custom_components/vordr`, which connects to the hub as an approved client
@@ -562,7 +606,9 @@ Name "Vördr <node>", identifier `("vordr", "host:<node>")`, manufacturer "Vörd
 | `sensor.vordr_<id>_malicious_packages` | sensor | Malicious packages | installed pip/npm packages that OSV lists as malware; attribute `findings` (11.2) | the agent sends a package inventory |
 | `sensor.vordr_<id>_vulnerable_packages` | sensor | Vulnerable packages | packages with a known vulnerability; attributes `findings` (per finding also `reach` and `held_by`, ADR-0129), `waiting`, `locations`, `packages_total`. The lists (`findings`, `locations`, `undecided`, for the outdated packages `updates`) are only in the state, not in the history (ADR-0101) | as above |
 | `sensor.vordr_<id>_outdated_packages` | sensor | Outdated packages | direct pip/npm packages with a newer release; attribute `updates` with `latest` and `candidate` (11.3) | as above |
-| `sensor.vordr_<id>_outdated_images` | sensor | Outdated images | images rebuilt under their tag or with a newer tag, also those that stay manual; attributes `ready`, `installable`, `updates` (not in the history), `compared_at`, `min_age_days` (11.5) | `packages.containers` on the host |
+| `sensor.vordr_<id>_outdated_images` | sensor | Outdated images | images rebuilt under their tag or with a newer tag, also those that stay manual; attributes `ready`, `installable`, `updates` (not in the history), `compared_at`, `min_age_days` (11.5) | `packages.containers` on the host || `sensor.vordr_<id>_free_<volume>` | sensor (data_size) | Free space <path> | free space of a volume (7.7); unknown if not measured; attributes `path`, `size_gib`, `low_gib`, `state`, `reason` | the last readings name the volume |
+| `sensor.vordr_<id>_folder_<folder>` | sensor (data_size) | Folder <name> | size of a watched folder (7.7); unknown if not measured; attributes `path`, `pattern`, `max_mib`, `files`, `older_than_days`, `old_files`, `old_size_mib`, `oldest`, `state`, `reason` | the last readings name the folder |
+| `binary_sensor.vordr_<id>_storage` | binary_sensor (problem) | Storage | on if a volume is low or a folder over its limit; unknown if nothing is, but something was not measured; attributes `problems` and `unknown` with id, code and reason, `checked_at` | the host sends readings |
 | `button.vordr_<id>_check` | button | Check now | command `check` | the agent can do `check` |
 | `button.vordr_<id>_install_security` | button | Install security updates | command `install_security` | the agent can do `install`, `security` is allowed and not already the default scope |
 | `button.vordr_<id>_reboot` | button (restart) | Restart | command `reboot`; attributes `reboot_window`, `window_only`, `next_reboot` (10.2) | the agent can do `reboot` and `reboot.allowed` |
@@ -676,6 +722,11 @@ apps:
 guest_backup:                       # only on the hypervisor (10.2, ADR-0096)
   storage: pbs                      # a Proxmox Backup Server storage of this host (/etc/pve/storage.cfg)
   timeout_min: 60                   # per backup; 5 to 240
+storage:                            # what is measured besides / and /boot or the fixed drives (7.7, ADR-0237)
+  volumes:
+    - {id: data, path: /srv, low_mb: 20480}
+  folders:
+    - {id: web-logs, name: Web server logs, path: /var/log/nginx, files: "*.log*", max_mb: 1024, older_than_days: 7}
 ```
 
 The windows apply in the host's local time. If a key is missing, the stricter value applies: no reboot, no automatic
@@ -684,6 +735,12 @@ install, only `check`. `vordr-agent check-config` checks the file before the ser
 than 64 apps, an app name over 255 bytes or with a control character, more than 128 entries in
 `install.allowed_scopes`, more than 64 entries in the days of a window (6.2,
 [ADR-0195](../docs/adr/0195-the-hub-bounds-reports-inventories-and-the-home-assistant-hello.md)).
+
+Of `storage` it refuses what could not be measured or would mislead
+([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)): more than 32 volumes or
+folders, an id used twice, a path that is not absolute, is `/` or a drive itself, leads through a link or junction, or is
+not on a local disk; on Linux `/tmp` and `/var/tmp`, because the service has its own (`PrivateTmp`); and the section
+together with `target`. A folder that does not exist yet it only names.
 
 ## 10. Flows
 
@@ -2092,7 +2149,8 @@ entry in `install.allowed_scopes`, Vördr only reports and pulls, starts or chan
   (`<state_dir>/security/<node>.json`), checks the one against the other with the function of `vordr-agent inventory`
   after each new one, and shows the result in the host view (`security_findings`). Nothing of the list reaches the
   agent, and the hub reads nothing on the host: a path the inventory does not cover stays `unknown`.
-- Reports problem cases: host silent (`offline`), `stale`, waiting approvals, failed agent updates.
+- **Readings** (7.7): the hub keeps the last reading per host and passes it on in the host view (`readings`). It judges
+  nothing: the codes are the agent's.- Reports problem cases: host silent (`offline`), `stale`, waiting approvals, failed agent updates.
 
 ## 13. Platforms and build
 

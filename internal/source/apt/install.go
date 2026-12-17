@@ -21,9 +21,11 @@ const (
 	pctInstall  = 95
 
 	downloadMargin = 100 << 20 // free space beyond the download itself in the package cache
-	bootMinFree    = 100 << 20 // a kernel update writes a kernel and an initramfs to /boot
 	verifyTimeout  = 10 * time.Minute
 )
+
+// BootMinFree: a kernel update writes a kernel and an initramfs to /boot. The readings call /boot low below it.
+const BootMinFree = 100 << 20
 
 // Install carries out one install run (design/architecture.md, 10.2): prechecks, a plan from apt's simulation,
 // download and installation with progress from APT::Status-Fd, then the verification. Like Check it decides on exit
@@ -394,9 +396,9 @@ func (a *Apt) lacksSpace(ctx context.Context, target []string, plan []source.Pac
 	}
 	for _, p := range plan {
 		if isKernelPackage(p.Name) {
-			if free, ok := freeBytes(a.Paths.BootDir); ok && free < bootMinFree {
+			if free, ok := freeBytes(a.Paths.BootDir); ok && free < BootMinFree {
 				return fmt.Sprintf("%s: %d MiB free, %s needs at least %d MiB", a.Paths.BootDir, free>>20, p.Name,
-					bootMinFree>>20)
+					BootMinFree>>20)
 			}
 			return ""
 		}

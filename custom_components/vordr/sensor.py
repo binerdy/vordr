@@ -1,5 +1,5 @@
-"""Sensors: last report, last run, pending and security updates per host; the hub's counts over all hosts and its
-connection."""
+"""Sensors: last report, last run, pending and security updates, free space and watched folders per host; the hub's
+counts over all hosts and its connection."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfInformation
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
@@ -19,6 +19,18 @@ from .entity import HA_UPDATES_UID, HostEntities, VordrHostEntity, VordrHubEntit
 from .ha_updates import CODES as HA_UPDATE_CODES, PHASES as HA_UPDATE_PHASES, READY, RESULTS, Planned
 from .ha_updates_installer import HaUpdatesInstaller
 from .ha_updates_tracker import HaUpdatesTracker
+from .readings import (
+    GIB,
+    MIB,
+    folder_label,
+    folders,
+    in_unit,
+    measured,
+    number,
+    oldest,
+    volume_label,
+    volumes,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -66,6 +78,11 @@ async def async_setup_entry(
         # container images (ADR-0113), for hosts that report them, like the update entity "Container images"
         if isinstance(host.get("containers"), dict):
             factories["outdated_images"] = lambda: HostOutdatedImages(coordinator, node)
+        # free space and watched folders (ADR-0237): one sensor per entry, gone with it
+        for ident in volumes(host):
+            factories[f"free_{ident}"] = lambda ident=ident: HostFreeSpace(coordinator, node, ident)
+        for ident in folders(host):
+            factories[f"folder_{ident}"] = lambda ident=ident: HostFolder(coordinator, node, ident)
         package = {"pending_updates", "security_updates"}
         if host.get("last_report") is None:
             return factories, package | undecided  # no report yet: whether there is a package source is open
@@ -318,6 +335,88 @@ class HostOutdatedImages(VordrHostEntity, SensorEntity):
         if view.get("compared_at"):
             attrs["compared_at"] = view["compared_at"]
         return attrs
+
+
+class HostFreeSpace(VordrHostEntity, SensorEntity):
+    """Free space of one of the host's volumes (ADR-0237), as the agent measured it after its last check; unknown when
+    it could not. The attributes state and reason are the agent's codes."""
+
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC  # ADR-0202
+    _attr_native_unit_of_measurement = UnitOfInformation.BYTES
+    _attr_suggested_unit_of_measurement = UnitOfInformation.GIBIBYTES
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: VordrCoordinator, node: str, volume: str) -> None:
+        super().__init__(coordinator, node, f"free_{volume}", PLATFORM)
+        self._volume = volume
+        self._attr_translation_key = "free_space"
+        self._attr_translation_placeholders = {"volume": volume_label(self._view())}
+
+    def _view(self) -> dict[str, Any]:
+        return volumes(self.host).get(self._volume) or {"id": self._volume}
+
+    @property
+    def native_value(self) -> int | None:
+        return measured(self._view(), "free")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        v = self._view()
+        attrs = {
+            "path": v.get("path"),
+            "size_gib": in_unit(measured(v, "size"), GIB),
+            "low_gib": in_unit(measured(v, "low"), GIB),
+            "state": v.get("state"),
+            "reason": v.get("reason"),
+        }
+        return {k: a for k, a in attrs.items() if a is not None}
+
+
+class HostFolder(VordrHostEntity, SensorEntity):
+    """The size of a folder the host's agent.yaml names (ADR-0237). Unknown when it was not measured, or only in part
+    and below its limit; above the limit a partial reading shows what it found, and the attribute reason says why there
+    may be more."""
+
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC  # ADR-0202
+    _attr_native_unit_of_measurement = UnitOfInformation.BYTES
+    _attr_suggested_unit_of_measurement = UnitOfInformation.MEBIBYTES
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: VordrCoordinator, node: str, folder: str) -> None:
+        super().__init__(coordinator, node, f"folder_{folder}", PLATFORM)
+        self._folder = folder
+        self._attr_translation_key = "folder_size"
+        self._attr_translation_placeholders = {"folder": folder_label(self._view())}
+
+    def _view(self) -> dict[str, Any]:
+        return folders(self.host).get(self._folder) or {"id": self._folder}
+
+    @property
+    def native_value(self) -> int | None:
+        return measured(self._view(), "size")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        f = self._view()
+        attrs = {
+            "path": f.get("path"),
+            "pattern": f.get("files"),
+            "max_mib": in_unit(number(f, "max"), MIB),
+            "files": measured(f, "count"),
+            "older_than_days": number(f, "older_than_days"),
+            "state": f.get("state"),
+            "reason": f.get("reason"),
+        }
+        if attrs["older_than_days"]:
+            attrs["old_files"] = measured(f, "old_count")
+            attrs["old_size_mib"] = in_unit(measured(f, "old_size"), MIB)
+        if attrs["files"]:
+            attrs["oldest"] = oldest(f)
+        return {k: a for k, a in attrs.items() if a is not None}
 
 
 class HubHostsOnline(VordrHubEntity, SensorEntity):
