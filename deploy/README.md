@@ -275,6 +275,29 @@ storage:
   `<state_dir>\runs\<job id>.log` names the deleted files; they never leave the host.
 
 Update the agent before you add `remove_old`: an older agent refuses the file.
+
+### Deleting old files every day (ADR-0250)
+
+For a folder that grows every day, such as the logs an application writes per day, the hub can start the same run
+itself. `auto_remove` needs `remove_old` and an `install.window`:
+
+```yaml
+storage:
+  folders:
+    - {id: app-logs, name: App logs, path: 'D:\Logs', files: '*.log', max_mb: 4096, older_than_days: 14, remove_old: true, auto_remove: true}
+```
+
+- The hub starts it once a day in the install window the agent announces, while the last reading counts old files
+  there. The run shows `by: auto` and ends like a button run.
+- Choose `max_mb` so that `older_than_days` of files fit: then the folder stays below its limit, and the monitoring
+  reports nothing. A window on one day of the week deletes once a week.
+- With an `install.window` the install and delete buttons also hold it; outside it the hub gives the button's reason.
+  Without a window `check-config` refuses `auto_remove`.
+- Nothing is deleted while the hub is down. A host whose window the hub cannot read (no or an unknown time zone) is
+  logged once as `auto_remove_unavailable`.
+
+Update the agent before you add `auto_remove`, as for `remove_old`.
+
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

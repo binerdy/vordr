@@ -34,7 +34,8 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   die Fundliste eines freigegebenen Clients damit abgleicht und das Ergebnis in der Host-Sicht zeigt.
 - Freier Platz der Volumes und Grösse von Ordnern, die endlos wachsen können, etwa Logs und temporäre Dateien, mit einem
   Reparaturhinweis, wenn eines knapp wird oder über seiner Grenze liegt. Unter Windows löscht ein Knopf die alten Dateien
-  eines Ordners, dessen Eintrag es erlaubt.
+  eines Ordners, dessen Eintrag es erlaubt, und wo der Eintrag es verlangt, tut es die Leitstelle selbst einmal am Tag im
+  Installationsfenster.
 - Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
 - In Home Assistant je Host ein Gerät mit Update-Entitäten, Sensoren und Knöpfen; Probleme als Reparaturhinweis und als
   Ereignis für Automationen.

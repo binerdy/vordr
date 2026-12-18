@@ -134,7 +134,7 @@ func TestRemoveOldFilesRefused(t *testing.T) {
 	}
 }
 
-// The hub learns that a folder's old files may go only where this agent may delete them.
+// The hub learns that a folder's old files may go, by button or by the hub itself, only where this agent may delete them.
 func TestReadingsSayWhatMayGo(t *testing.T) {
 	for _, may := range []bool{true, false} {
 		h := startHub(t, 5)
@@ -147,7 +147,7 @@ func TestReadingsSayWhatMayGo(t *testing.T) {
 		c.Readings = func(context.Context) readings.Readings {
 			return readings.Readings{CheckedAt: time.Now(), Volumes: []readings.Volume{}, Folders: []readings.Folder{{
 				ID: "web-logs", Name: "web-logs", Path: "/srv/logs", Max: 1, OlderThanDays: 30, State: readings.StateOverLimit,
-				Size: 2, Count: 1, OldSize: 2, OldCount: 1, Removable: true}}}
+				Size: 2, Count: 1, OldSize: 2, OldCount: 1, Removable: true, Auto: true}}}
 		}
 		if may {
 			c.OldFiles = &OldFilesRemover{Remove: func(context.Context, readings.FolderSpec, time.Time) readings.Removal {
@@ -159,9 +159,66 @@ func TestReadingsSayWhatMayGo(t *testing.T) {
 		waitFor(t, "pending", func() bool { return state(h.reg, "echo") == wire.StatePendingApproval })
 		h.srv.Admin(hub.AdminRequest{Cmd: "approve", Node: "echo", Fingerprint: c.ID.Fingerprint()})
 		waitFor(t, "the readings at the hub", func() bool { return store.View("echo") != nil })
-		if got := store.View("echo").Folders[0].Removable; got != may {
-			t.Errorf("an agent that may %v: removable %v", may, got)
+		if got := store.View("echo").Folders[0]; got.Removable != may || got.Auto != may {
+			t.Errorf("an agent that may %v: removable %v, auto %v", may, got.Removable, got.Auto)
 		}
 		cancel()
+	}
+}
+
+// Where agent.yaml asks for it, the hub starts the button's run itself in the window, by auto, and the agent deletes
+// the folder's old files as for the button (ADR-0250).
+func TestTheHubRemovesOldFilesItself(t *testing.T) {
+	oldZone := zoneName
+	zoneName = func() string { return "Local" }
+	defer func() { zoneName = oldZone }()
+	h := startHub(t, 5)
+	store, err := hub.NewHostReadings(t.TempDir(), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.srv.Readings = store
+	h.srv.AutoRemove = hub.NewAutoRemove()
+	c := h.client(t, "echo", &fakeChecker{})
+	c.Cfg.Install.Window = &allDay
+	days := 14
+	c.Cfg.Storage = policy.Storage{Folders: []policy.StorageFolder{{ID: "app-logs", Path: `D:\Logs`, Files: "*.log",
+		MaxMB: 4096, OlderThanDays: &days, RemoveOld: true, AutoRemove: true}}}
+	c.Readings = func(context.Context) readings.Readings {
+		return readings.Readings{CheckedAt: time.Now(), Volumes: []readings.Volume{}, Folders: []readings.Folder{{
+			ID: "app-logs", Name: "app-logs", Path: `D:\Logs`, Files: "*.log", Max: 4096 << 20, OlderThanDays: 14,
+			State: readings.StateOK, Size: 2, Count: 2, OldSize: 1, OldCount: 1, Removable: true, Auto: true}}}
+	}
+	asked := make(chan string, 4)
+	c.OldFiles = &OldFilesRemover{Remove: func(_ context.Context, spec readings.FolderSpec, _ time.Time) readings.Removal {
+		asked <- spec.ID
+		return readings.Removal{Removed: 1, RemovedSize: 1}
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		c.Run(ctx)
+		c.WaitRuns()
+	}()
+	defer func() {
+		cancel()
+		<-ended
+	}()
+	waitFor(t, "pending", func() bool { return state(h.reg, "echo") == wire.StatePendingApproval })
+	h.srv.Admin(hub.AdminRequest{Cmd: "approve", Node: "echo", Fingerprint: c.ID.Fingerprint()})
+	waitFor(t, "the readings at the hub", func() bool { return store.View("echo") != nil })
+	go h.srv.RunAutoRemove(ctx)
+	waitFor(t, "the run's result", func() bool {
+		e, _ := h.reg.Get("echo")
+		return e.LastRun != nil && e.LastRun.Code != ""
+	})
+	e, _ := h.reg.Get("echo")
+	if r := e.LastRun; r.Verb != protocol.VerbRemove || r.Scope != "old_files:app-logs" || r.By != hub.ByAuto ||
+		r.Code != protocol.CodeOK {
+		t.Errorf("run: %+v", r)
+	}
+	if id := <-asked; id != "app-logs" {
+		t.Errorf("deleted in %q", id)
 	}
 }

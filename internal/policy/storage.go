@@ -33,6 +33,8 @@ type StorageFolder struct {
 	OlderThanDays *int   `yaml:"older_than_days"` // what counts as old; default: nothing does
 	// RemoveOld lets a job delete the old files, by button (ADR-0248). Windows only, and only with an age.
 	RemoveOld bool `yaml:"remove_old"`
+	// AutoRemove lets the hub start that job itself, once a day in the install window (ADR-0250). Only with RemoveOld.
+	AutoRemove bool `yaml:"auto_remove"`
 }
 
 // Read is the section as the reading takes it.
@@ -48,7 +50,7 @@ func (s Storage) Read() (volumes []readings.VolumeSpec, folders []readings.Folde
 	}
 	for _, f := range s.Folders {
 		folders = append(folders, readings.FolderSpec{ID: f.ID, Name: f.Name, Path: f.Path, Files: f.Files,
-			MaxMB: f.MaxMB, OlderThanDays: value(f.OlderThanDays), RemoveOld: f.RemoveOld})
+			MaxMB: f.MaxMB, OlderThanDays: value(f.OlderThanDays), RemoveOld: f.RemoveOld, AutoRemove: f.AutoRemove})
 	}
 	return volumes, folders
 }
@@ -123,6 +125,9 @@ func (s Storage) validate() []Issue {
 			add(f+".remove_old", "only on Windows; logrotate and systemd-tmpfiles age files on Linux")
 		case d.RemoveOld && d.OlderThanDays == nil:
 			add(f+".remove_old", "needs older_than_days: it says which files are old enough to go")
+		}
+		if d.AutoRemove && !d.RemoveOld {
+			add(f+".auto_remove", "needs remove_old: true: the hub starts the run the button starts")
 		}
 	}
 	if text > protocol.MaxStorageText {

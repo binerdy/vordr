@@ -588,7 +588,10 @@ Messung löscht nichts; alte Dateien gehen nur per Knopf, wo der Eintrag des Ord
   Messung markiert den Ordner `removable`, wo der Agent mit Administratorrechten läuft, und die Leitstelle bietet den
   Befehl `remove_old_files:<id>` an, solange die Messung alte Dateien zählt. Das Installationsfenster gilt, ausserhalb mit
   einem Grund; Mindestabstand, Burst und ein Backup davor gelten nicht. Das Ergebnis zählt, was gelöscht wurde und was
-  blieb (offen oder nicht löschbar); das Protokoll des Laufs auf dem Host nennt die Dateien.
+  blieb (offen oder nicht löschbar); das Protokoll des Laufs auf dem Host nennt die Dateien. Mit zusätzlich
+  `auto_remove: true` markiert die Messung den Ordner `auto`, und die Leitstelle startet diesen Lauf selbst, `by: auto`,
+  einmal am Tag im Installationsfenster, das der Agent meldet, solange die Messung alte Dateien zählt
+  ([ADR-0250](../docs/adr/0250-the-hub-deletes-old-files-of-a-watched-folder-once-a-day-where-agent-yaml-asks-for-it.md)).
 - Ein Netzwerk-Dateisystem wird nie berührt: Die Mount-Tabelle (Linux) oder die Art des Laufwerks (Windows) sagt es
   vorher.
 
@@ -783,7 +786,9 @@ Ordner, eine doppelte ID, einen Pfad, der nicht absolut ist, `/` oder ein Laufwe
 Junction führt oder nicht auf einer lokalen Platte liegt; unter Linux `/tmp` und `/var/tmp`, weil der Dienst eigene hat
 (`PrivateTmp`); und den Abschnitt zusammen mit `target`. Einen Ordner, den es noch nicht gibt, nennt es nur.
 `remove_old` lehnt es ohne `older_than_days` und unter Linux ab
-([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)).
+([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)),
+`auto_remove` ohne `remove_old` oder ohne `install.window`
+([ADR-0250](../docs/adr/0250-the-hub-deletes-old-files-of-a-watched-folder-once-a-day-where-agent-yaml-asks-for-it.md)).
 
 ## 10. Abläufe
 

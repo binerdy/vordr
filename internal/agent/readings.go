@@ -50,7 +50,8 @@ func (c *Client) startReadings() {
 		}
 		if c.OldFiles == nil {
 			for i := range r.Folders {
-				r.Folders[i].Removable = false // agent.yaml allows it, but this agent may not (ADR-0248)
+				// agent.yaml allows it, but this agent may not (ADR-0248, ADR-0250)
+				r.Folders[i].Removable, r.Folders[i].Auto = false, false
 			}
 		}
 		if err := c.sendNow(wire.Readings{T: wire.TReadings, Readings: r}); err != nil {

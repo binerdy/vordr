@@ -169,6 +169,37 @@ storage:
 	}
 }
 
+// The hub deletes a folder's old files itself only where the button may, and only inside the install window: without one
+// it would never start (ADR-0250).
+func TestAutoRemoveNeedsRemoveOld(t *testing.T) {
+	on(t, "windows")
+	cfg, issues := Parse([]byte(`
+install: {window: {days: [mon, tue, wed, thu, fri, sat, sun], start: "02:00", end: "05:00"}}
+storage:
+  folders:
+    - {id: app-logs, path: 'D:\Logs', files: '*.log', max_mb: 4096, older_than_days: 14, remove_old: true, auto_remove: true}
+    - {id: web-logs, path: 'C:\inetpub\logs\LogFiles', max_mb: 1024, older_than_days: 30, remove_old: true}
+`))
+	if len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	if _, folders := cfg.Storage.Read(); !folders[0].AutoRemove || folders[1].AutoRemove {
+		t.Errorf("folders: %+v", folders)
+	}
+	window := "install: {window: {days: [sun], start: \"02:00\", end: \"05:00\"}}\n"
+	_, issues = Parse([]byte(window + "storage:\n  folders:\n    - {id: app-logs, path: 'D:\\Logs', max_mb: 1, " +
+		"older_than_days: 14, auto_remove: true}\n"))
+	if len(issues) != 1 || issues[0].Field != "storage.folders[0].auto_remove" {
+		t.Errorf("without remove_old: %v", issues)
+	}
+	_, issues = Parse([]byte("storage:\n  folders:\n    - {id: app-logs, path: 'D:\\Logs', max_mb: 1, " +
+		"older_than_days: 14, remove_old: true, auto_remove: true}\n"))
+	if len(issues) != 1 || issues[0].Field != "storage.folders[0].auto_remove" ||
+		!strings.Contains(issues[0].Message, "install.window") {
+		t.Errorf("without a window: %v", issues)
+	}
+}
+
 func TestRemoveOldIsForWindows(t *testing.T) {
 	on(t, "linux")
 	_, issues := Parse([]byte("storage:\n  folders:\n    - {id: app-logs, path: /var/log/example, max_mb: 1, " +

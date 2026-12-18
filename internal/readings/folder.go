@@ -25,9 +25,10 @@ const (
 // readFolder measures the files below spec.Path whose name matches spec.Files. It follows no link or junction, enters
 // no other volume and opens no file.
 func readFolder(ctx context.Context, h host, spec FolderSpec, now time.Time) LocalFolder {
+	removable := spec.RemoveOld && spec.OlderThanDays > 0
 	out := LocalFolder{Folder: Folder{ID: spec.ID, Name: spec.Name, Path: spec.Path, Files: spec.Files,
 		Max: int64(spec.MaxMB) * mib, OlderThanDays: spec.OlderThanDays, State: StateUnknown,
-		Removable: spec.RemoveOld && spec.OlderThanDays > 0},
+		Removable: removable, Auto: removable && spec.AutoRemove},
 		LargestSubfolders: []Subfolder{}}
 	if out.Name == "" {
 		out.Name = spec.ID

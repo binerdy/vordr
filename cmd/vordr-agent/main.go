@@ -302,6 +302,9 @@ func checkConfig(path string) int {
 		if f.RemoveOld && f.OlderThanDays != nil {
 			fmt.Printf("       remove: the files of %s older than %d days, by button, in the install window or with a reason\n",
 				f.ID, *f.OlderThanDays)
+			if f.AutoRemove {
+				fmt.Printf("       remove: the same, by the hub itself once a day in the install window\n")
+			}
 		}
 	}
 	fmt.Printf("       %s\n", rebootSummary(cfg.Reboot))

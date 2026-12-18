@@ -52,6 +52,8 @@ type Server struct {
 	Releases *Releases
 	// AutoInstall: install runs the hub starts itself (install.auto: hub); nil without an auto_install section.
 	AutoInstall *AutoInstall
+	// AutoRemove: deletions of old files the hub starts itself (auto_remove, ADR-0250); nil: it starts none.
+	AutoRemove *AutoRemove
 	// Packages: the hosts' pip/npm inventories and the OSV data they are matched against; nil: the hub does not
 	// announce FeatureInventory, and agents send none.
 	Packages *Packages

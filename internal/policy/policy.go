@@ -804,6 +804,12 @@ func (c *Config) Validate() []Issue {
 		add("remove.older_runner_versions", "only on Windows, where the security inventory finds the runners")
 	}
 	out = append(out, c.Storage.validate()...)
+	for i, f := range c.Storage.Folders {
+		if f.AutoRemove && f.RemoveOld && c.Install.Window == nil {
+			// As for install.auto: hub - the hub plans inside the window, and without one it never starts (ADR-0250).
+			add(fmt.Sprintf("storage.folders[%d].auto_remove", i), "needs install.window: the hub deletes only inside it")
+		}
+	}
 	for field, raw := range map[string]string{"packages.registries.pypi": c.Packages.Registries.PyPI,
 		"packages.registries.npm": c.Packages.Registries.Npm} {
 		if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" {
