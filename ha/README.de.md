@@ -127,6 +127,11 @@ Host wurde geprüft und hat nichts zu aktualisieren, z. B. als Template-Bedingun
   Markierungen ändern kein Problem und keinen Zeitpunkt
   ([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)); eine
   Automation kann sie nutzen, z. B. `{{ state_attr('sensor.vordr_<id>_vulnerable_packages', 'known_exploited') }}`.
+- Mit einem Abschnitt `epss:` in `hub.yaml` trägt ein Fund den EPSS-Wert seiner CVEs (die tägliche Wahrscheinlichkeit
+  von FIRST, dass sie in den nächsten 30 Tagen ausgenutzt wird): `epss`, `epss_percentile` und die CVE, zu der er
+  gehört, `epss_cve`. Innerhalb einer Bewertung kommt der höhere Wert zuerst. `sensor.vordr_hub_vulnerability_data`
+  zeigt den Zustand der Werte in `epss`. Die Werte ändern kein Problem und keinen Zeitpunkt
+  ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)).
 - Ereignis `vordr_ai_explanation` mit der freiwilligen KI-Erklärung eines gescheiterten Laufs (siehe
   „KI-Erklärungen gescheiterter Läufe“).
 

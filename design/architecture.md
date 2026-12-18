@@ -1474,7 +1474,9 @@ Rationale for the decisions: [ADR-0064](../docs/adr/0064-osv-data-local-at-the-h
 [ADR-0067](../docs/adr/0067-hub-announces-features.md) (features of the hub),
 [ADR-0079](../docs/adr/0079-detect-packages-in-msix-app-containers.md) (containers of MSIX apps),
 [ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md) (known
-exploitation from the KEV catalog).
+exploitation from the KEV catalog),
+[ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (exploit
+prediction from the EPSS scores).
 
 The parts:
 
@@ -1616,7 +1618,7 @@ not a hard limit; the hub is never killed for it. Rationale: [ADR-0073](../docs/
   - `malicious` (packages with a malware entry) and `vulnerable` (with other entries; malware not counted twice). Both
     `null` if data is missing for an ecosystem of the host;
   - at most 50 findings, malware first, then the known exploited ones (KEV, below), then by the source's rating (GHSA:
-    CRITICAL … LOW), with ids, aliases (CVE, GHSA), `via` and `fixed_in`;
+    CRITICAL … LOW), within one rating by EPSS score (below), with ids, aliases (CVE, GHSA), `via` and `fixed_in`;
   - `fixed_in` is the smallest version that fixes all entries of the package; empty if one names no fix. For malware
     it always stays empty: The package should be removed, not updated.
   - **Where the fix lies** (`reach`, ADR-0129), per vulnerable finding. A hold (`holds`) keeps the package below
@@ -1665,6 +1667,28 @@ section it fetches nothing and marks nothing; that is the default.
   delays and windows. Whether a known exploited finding should change them is decided separately. Not marked yet:
   findings inside images (11.5) and system updates.
 
+**Exploit prediction (EPSS, hub).** With the section `epss:` in `hub.yaml` (it needs `osv:`, not `kev:`), the hub gives
+every finding the EPSS score of its CVEs: the probability, published daily by FIRST, that a CVE is exploited in the
+next 30 days ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Without the
+section it fetches nothing and scores nothing; that is the default.
+
+- **Source:** the daily file (`url`, default `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, which
+  redirects to the file of the day; a mirror in the same format works), free, attribution requested; gzip CSV of about
+  3 MB. Read are the comment line (`model_version`, `score_date`) and per row `cve`, `epss`, `percentile`.
+- **Fetching** like the KEV catalog: whole, every 24 h, with ETag and `Last-Modified`, which reach the dated file behind
+  the redirect; a redirect away from https is refused. Kept as fetched in `<state_dir>/epss/scores.csv.gz`, beside
+  `meta.json`.
+- **Checks:** no comment line with `model_version` and `score_date`, another header, or a cut-off gzip is `bad_feed`; no
+  readable rows, less than 90 % of the CVEs in use, or an older `score_date` than the one in use is `implausible_feed`;
+  also `download_failed`, `store_failed`. The scores in use stay, the next attempt follows after an hour. A row with an
+  unreadable id or a value outside 0 … 1 is left out and counted in the log.
+- **State** in the hub view (`epss`): `ok`, `stale`, `missing` as for KEV, with the code, the last check, `score_date`,
+  `model_version` and the number of CVEs.
+- **Matching:** the CVE ids of every advisory of a finding, exactly. The highest score among them gives the finding
+  `epss`, `epss_percentile` and `epss_cve`; none scored, the fields are absent.
+- **Order and what it does not change:** within one rating the higher score comes first, unscored findings last; a
+  score never lifts a finding above a worse rating, and it changes no problem, minimum age, ring delay or window.
+
 **Cross-check of the matching:**
 
 - An inventory of just under 3000 packages gives a message of about 270 kB, far below the limit.
@@ -1676,7 +1700,9 @@ section it fetches nothing and marks nothing; that is the default.
 **In HA:** Sensors "Malicious packages" and "Vulnerable packages" per host, as soon as the agent sends an inventory.
 Older agents do not get them, existing ones stay. Plus the diagnostic sensor "Vulnerability data" at the hub. With
 `kev:` the findings in the attribute `findings` carry the KEV fields, "Vulnerable packages" has the attribute
-`known_exploited` (the count), "Vulnerability data" the attribute `kev` (the catalog's state).
+`known_exploited` (the count), "Vulnerability data" the attribute `kev` (the catalog's state). With `epss:` the
+findings carry `epss`, `epss_percentile` and `epss_cve`, and "Vulnerability data" has the attribute `epss` (the state
+of the scores).
 
 ### 11.3 Outdated packages
 

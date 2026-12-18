@@ -669,6 +669,7 @@ async def test_package_findings(hass: HomeAssistant, fake_hub: FakeHub, entry: M
     assert data.state == "2023-11-14T05:00:00+00:00"  # the older of the two
     assert data.attributes["ecosystems"]["npm"] == {"state": "ok", "advisories": 230000, "malicious": 220000}
     assert "kev" not in data.attributes  # the hub has no kev section (ADR-0168)
+    assert "epss" not in data.attributes  # nor an epss section (ADR-0241)
 
     # Inventory sent, but the hub has no data for npm: unknown, not zero.
     await fake_hub.push_host(host_view("echo", packages=packages_view(None, None, [])))
@@ -758,6 +759,28 @@ async def test_findings_known_exploited(hass: HomeAssistant, fake_hub: FakeHub, 
     plain = hass.states.get("sensor.vordr_foxtrot_vulnerable_packages")
     assert "known_exploited" not in plain.attributes
     assert not any(k.startswith(("known_", "kev_")) for k in plain.attributes["findings"][0])
+
+
+async def test_findings_epss(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:
+    """ADR-0241: the EPSS score of each finding reaches the sensors, the state of the scores the vulnerability data."""
+    epss = {"epss": 0.4321, "epss_percentile": 0.97, "epss_cve": "CVE-2017-16137"}
+    scored = {**DEBUG, **epss}
+    fake_hub.hosts["echo"] = host_view("echo", packages=packages_view(1, 1, [CHALK, scored]))
+    fake_hub.hub["epss"] = {
+        "state": "ok",
+        "checked": "2026-12-17T14:00:00Z",
+        "score_date": "2026-12-17T12:00:21Z",
+        "model_version": "v2026.06.15",
+        "entries": 429432,
+    }
+    await setup(hass, entry)
+
+    vuln = hass.states.get("sensor.vordr_echo_vulnerable_packages")
+    assert vuln.attributes["findings"][0] == scored
+    mal = hass.states.get("sensor.vordr_echo_malicious_packages")
+    assert not any(k.startswith("epss") for k in mal.attributes["findings"][0])
+    data = hass.states.get("sensor.vordr_hub_vulnerability_data")
+    assert data.attributes["epss"] == fake_hub.hub["epss"]
 
 
 async def test_outdated_packages(hass: HomeAssistant, fake_hub: FakeHub, entry: MockConfigEntry) -> None:

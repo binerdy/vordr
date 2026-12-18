@@ -48,6 +48,9 @@ type Config struct {
 	// KEV: with it (and osv), the hub fetches the CISA catalog of known exploited vulnerabilities and marks the findings
 	// whose CVE it lists (ADR-0168).
 	KEV *KEVConfig `yaml:"kev"`
+	// EPSS: with it (and osv), the hub fetches FIRST's daily EPSS scores and adds the score to each finding
+	// (ADR-0241).
+	EPSS *EPSSConfig `yaml:"epss"`
 	// EventLog: with it, events.jsonl is rotated by size and the full files are kept up to a number (ADR-0172).
 	// Without it the event log only grows, as before.
 	EventLog *EventLogConfig `yaml:"event_log"`
@@ -210,6 +213,10 @@ func ParseConfig(raw []byte) (Config, []string) {
 	if k := cfg.KEV; k != nil {
 		k.applyDefaults()
 		issues = append(issues, k.check(cfg.OSV != nil)...)
+	}
+	if e := cfg.EPSS; e != nil {
+		e.applyDefaults()
+		issues = append(issues, e.check(cfg.OSV != nil)...)
 	}
 	if l := cfg.EventLog; l != nil {
 		l.applyDefaults()
