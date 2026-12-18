@@ -40,6 +40,13 @@ func changesPackages(verb protocol.Verb) bool {
 	return verb == protocol.VerbInstall || verb == protocol.VerbRemove
 }
 
+// oldFiles: a removal of a watched folder's old files (ADR-0248). It keeps the window, but no package changes: neither
+// the minimum interval nor a backup before it applies.
+func oldFiles(scope string) bool {
+	sc, ok := protocol.ParseScope(scope)
+	return ok && sc.Kind == protocol.ScopeOldFiles
+}
+
 // windowRefuses: an install or a removal for node without a reason that the host's window keeps out now.
 func (s *Server) windowRefuses(node string, job protocol.Job) bool {
 	if !changesPackages(job.Verb) || job.OutsideWindow != "" {

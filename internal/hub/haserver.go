@@ -320,7 +320,7 @@ func (s *Server) haCommand(sess *haSession, c wire.Command) wire.CommandResult {
 		// The agent's minimum interval has not passed (ADR-0110): the host view says when it has.
 		return refused(AdminRateLimited)
 	}
-	if changesPackages(verb) && s.Backups != nil {
+	if changesPackages(verb) && !oldFiles(scope) && s.Backups != nil {
 		// It changes the host: only with a state to go back to. Asked of PBS now, not from a schedule.
 		ctx, cancel := context.WithTimeout(context.Background(), backupFetchTimeout)
 		code, b := s.backupGate(ctx, c.Node)

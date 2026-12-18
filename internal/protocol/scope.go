@@ -37,6 +37,9 @@ const (
 	// runs, to take away (VerbRemove, ADR-0238). The folder is twelve hexadecimal digits of a hash of the runner's
 	// folder, so that no path travels in a job.
 	ScopeRunner ScopeKind = "runner"
+	// ScopeOldFiles: "old_files:<folder>" names a watched folder of agent.yaml whose old files go (VerbRemove, ADR-0248).
+	// The id is the folder's entry; the agent takes path, pattern and age from there, so that no path travels in a job.
+	ScopeOldFiles ScopeKind = "old_files"
 )
 
 // Scope of an install job. App is the id of an entry in the agent's own app list, never a package name. Location and
@@ -46,7 +49,7 @@ type Scope struct {
 	Kind     ScopeKind
 	App      string
 	Location string
-	Package  string // "" = every package of the location with a candidate; of a dotnet scope the .NET package, of an older scope "<winget package>/<version>", of a runner scope "<folder>/<version>"
+	Package  string // "" = every package of the location with a candidate; of a dotnet scope the .NET package, of an older scope "<winget package>/<version>", of a runner scope "<folder>/<version>", of an old_files scope the folder's id
 	// Project and Service of an image scope name a Compose service by its labels; nothing else of the job reaches the
 	// engine or a command line.
 	Project string
@@ -94,8 +97,8 @@ func ValidRunnerVersion(key string) bool { return runnerVersionPattern.MatchStri
 func ValidAppID(id string) bool { return appIDPattern.MatchString(id) }
 
 // ParseScope reads "security", "all", "programs", "app:<id>", "pkg:<location>", "pkg:<location>/<name>",
-// "deps:<location>", "image:<project>/<service>", "images", "dotnet:<package>", "older:<winget package>/<version>" or
-// "runner:<folder>/<version>".
+// "deps:<location>", "image:<project>/<service>", "images", "dotnet:<package>", "older:<winget package>/<version>",
+// "runner:<folder>/<version>" or "old_files:<folder>".
 func ParseScope(s string) (Scope, bool) {
 	switch {
 	case s == string(ScopeSecurity):
@@ -128,6 +131,8 @@ func ParseScope(s string) (Scope, bool) {
 		return Scope{Kind: ScopeOlder, Package: strings.TrimPrefix(s, "older:")}, true
 	case strings.HasPrefix(s, "runner:") && ValidRunnerVersion(strings.TrimPrefix(s, "runner:")):
 		return Scope{Kind: ScopeRunner, Package: strings.TrimPrefix(s, "runner:")}, true
+	case strings.HasPrefix(s, "old_files:") && ValidAppID(strings.TrimPrefix(s, "old_files:")):
+		return Scope{Kind: ScopeOldFiles, Package: strings.TrimPrefix(s, "old_files:")}, true
 	}
 	return Scope{}, false
 }
@@ -151,14 +156,16 @@ func (s Scope) String() string {
 		return "older:" + s.Package
 	case ScopeRunner:
 		return "runner:" + s.Package
+	case ScopeOldFiles:
+		return "old_files:" + s.Package
 	}
 	return string(s.Kind)
 }
 
-// Removes reports whether the scope names what a remove job takes away (ADR-0228, ADR-0236, ADR-0238) rather than an
-// install.
+// Removes reports whether the scope names what a remove job takes away (ADR-0228, ADR-0236, ADR-0238, ADR-0248) rather
+// than an install.
 func (s Scope) Removes() bool {
-	return s.Kind == ScopeDotnet || s.Kind == ScopeOlder || s.Kind == ScopeRunner
+	return s.Kind == ScopeDotnet || s.Kind == ScopeOlder || s.Kind == ScopeRunner || s.Kind == ScopeOldFiles
 }
 
 // Images reports whether the scope updates container images (ADR-0119) rather than packages.

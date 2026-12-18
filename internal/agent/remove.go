@@ -113,6 +113,9 @@ func (c *Client) removalOf(j protocol.Job) (removal, protocol.Code) {
 // host right before, the check that nothing needs it or has it open, its own uninstaller, and a second look that says
 // whether it is gone.
 func (c *Client) removeRun(j protocol.Job) (code protocol.Code, detail string, summary *wire.RunSummary, journaled bool) {
+	if scope, _ := protocol.ParseScope(j.Scope); scope.Kind == protocol.ScopeOldFiles {
+		return c.removeOldRun(j, scope.Package) // files, not a package: its own run (ADR-0248)
+	}
 	in := c.Cfg.Install
 	what, code := c.removalOf(j)
 	switch {

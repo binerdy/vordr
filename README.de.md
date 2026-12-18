@@ -33,7 +33,9 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   was sie behebt, als Befehl am Host (`vordr-agent inventory`); der Agent schickt das Inventar an die Leitstelle, die
   die Fundliste eines freigegebenen Clients damit abgleicht und das Ergebnis in der Host-Sicht zeigt.
 - Freier Platz der Volumes und Grösse von Ordnern, die endlos wachsen können, etwa Logs und temporäre Dateien, mit einem
-  Reparaturhinweis, wenn eines knapp wird oder über seiner Grenze liegt. Nur gemessen, nichts gelöscht.- Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
+  Reparaturhinweis, wenn eines knapp wird oder über seiner Grenze liegt. Unter Windows löscht ein Knopf die alten Dateien
+  eines Ordners, dessen Eintrag es erlaubt.
+- Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
 - In Home Assistant je Host ein Gerät mit Update-Entitäten, Sensoren und Knöpfen; Probleme als Reparaturhinweis und als
   Ereignis für Automationen.
 - Die Updates von Home Assistant selbst (Core, OS, Apps, HACS, ESPHome, Geräte-Firmware) unter den Regeln von Vördr –

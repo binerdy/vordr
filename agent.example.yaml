@@ -120,8 +120,8 @@ remove:
   older_copies: false
   older_runner_versions: false
 # Free space of the volumes and the size of folders that may grow without end, measured after each check and shown in
-# Home Assistant (ADR-0237). Only read: nothing is deleted. Without an entry / and /boot are reported on Linux, and every
-# local fixed drive with a letter on Windows. `vordr-agent storage` prints at once what is measured.
+# Home Assistant (ADR-0237). Only read, unless a folder allows remove_old. Without an entry / and /boot are reported on
+# Linux, and every local fixed drive with a letter on Windows. `vordr-agent storage` prints at once what is measured.
 storage:
   volumes: []                           # further volumes, or another threshold for one that is reported anyway:
 # - {id: data, path: /srv, low_mb: 20480}   # below low_mb it is low; default: 10 % of it, but no more than 5 GiB
@@ -134,4 +134,6 @@ storage:
 #   max_mb: 1024                        # above it the folder is over its limit
 #   older_than_days: 7                  # optional: what counts as old, so that Home Assistant says whether deleting the
 #                                       # old files would be enough
+#   remove_old: false                   # Windows only, with older_than_days: a button deletes the old files that match
+#                                       # files; folders stay (ADR-0248)
 

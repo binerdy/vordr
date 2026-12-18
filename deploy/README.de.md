@@ -257,11 +257,32 @@ storage:
 
 `vordr-agent storage` gibt sofort aus, was gemessen wird, und nennt die grössten Unterordner; `vordr-agent check-config`
 lehnt einen Eintrag ab, der sich nicht messen liesse, etwa einen Ordner auf einem Netzlaufwerk oder `/tmp`, von dem der
-Dienst ein eigenes hat. Danach den Dienst neu starten. Der Agent liest nur und löscht nichts; Muster und Alter sind dafür
-da, dass der Reparaturhinweis in Home Assistant sagen kann, ob es reichte, die alten Dateien zu löschen.
+Dienst ein eigenes hat. Danach den Dienst neu starten. Die Messung löscht nichts; Muster und Alter sind dafür da, dass der
+Reparaturhinweis in Home Assistant sagen kann, ob es reichte, die alten Dateien zu löschen.
 
 Vor dem Eintragen Leitstelle, Integration und Agenten aktualisieren: Ein älterer Agent lehnt die Datei ab, und eine ältere
 Leitstelle bekommt keine Messwerte.
+
+### Alte Dateien per Knopf löschen (ADR-0248)
+
+Unter Windows kann der Eintrag eines Ordners einem Client erlauben, seine alten Dateien zu löschen: die, die zu `files`
+passen und älter als `older_than_days` sind. Ordner bleiben.
+
+```yaml
+storage:
+  folders:
+    - {id: iis-logs, name: IIS-Logs, path: 'C:\inetpub\logs\LogFiles', files: 'u_ex*.log', max_mb: 1024, older_than_days: 30, remove_old: true}
+```
+
+- Das Alter so wählen, dass alles Ältere ohne Rückfrage gehen darf: Ein Client kann es nicht senken.
+- Der Agent braucht Administratorrechte; ohne sie protokolliert er, dass Löschen aus ist, und die Leitstelle bietet nichts
+  an.
+- Die Leitstelle bietet den Befehl `remove_old_files:<id>` an, solange die letzte Messung alte Dateien zählt. Er läuft im
+  Installationsfenster oder ausserhalb mit einem Grund; er wartet nicht auf den Mindestabstand und braucht kein Backup.
+- Das Ergebnis zählt, was gelöscht wurde und was blieb (etwa ein Log, das der Server noch offen hat). Das Protokoll des
+  Laufs in `<state_dir>\runs\<auftrags-id>.log` nennt die gelöschten Dateien; sie verlassen den Host nie.
+
+Vor `remove_old` den Agenten aktualisieren: Ein älterer Agent lehnt die Datei ab.
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

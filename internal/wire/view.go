@@ -598,6 +598,9 @@ type Capabilities struct {
 	// RemoveRunner: the versions a runner's update left that the host may take away (secinv.RunnerVersion.Key, which a
 	// finding's remedy names as scope runner:<key>, ADR-0238): command remove_runner:<key>. At most MaxRunnerVersions.
 	RemoveRunner []string `json:"remove_runner,omitempty"`
+	// RemoveOldFiles: the watched folders whose old files the host may delete and has some of (readings.Folder.ID,
+	// ADR-0248): command remove_old_files:<id>.
+	RemoveOldFiles []string `json:"remove_old_files,omitempty"`
 	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
 	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`

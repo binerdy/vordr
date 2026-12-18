@@ -32,7 +32,9 @@ an approved client and creates one device per host, with its update sources and 
   host (`vordr-agent inventory`); the agent sends the inventory to the hub, which checks the findings list an approved
   client hands it against it and shows the result in the host view.
 - Free space of the volumes and the size of folders that may grow without end, such as logs and temporary files, with a
-  repair when one runs low or over its limit. Only measured, nothing deleted.- Appliances without an agent of their own (firewall, NAS) through a proxy agent: firmware reports and configuration
+  repair when one runs low or over its limit. On Windows a button deletes the old files of a folder whose entry allows
+  it.
+- Appliances without an agent of their own (firewall, NAS) through a proxy agent: firmware reports and configuration
   backups.
 - In Home Assistant one device per host with update entities, sensors and buttons; problems as repairs and as events
   for automations.

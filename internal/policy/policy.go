@@ -657,6 +657,9 @@ func (c *Config) Validate() []Issue {
 		case sc.Kind == protocol.ScopeRunner:
 			add("install.allowed_scopes", "%q: a runner's older version is removed, not installed; "+
 				"remove.older_runner_versions allows it", s)
+		case sc.Kind == protocol.ScopeOldFiles:
+			add("install.allowed_scopes", "%q: old files are deleted, not installed; remove_old of the folder in "+
+				"storage.folders allows it", s)
 		}
 	}
 	switch {
