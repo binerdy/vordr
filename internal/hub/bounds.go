@@ -392,7 +392,8 @@ func boundVet(req *wire.Vet) *outOfBounds {
 	switch {
 	// The job the statement is bound to: always one, as the agent's job carries it.
 	case o.refuse("job_id", jobIDBound(req.JobID)),
-		// What the hub can match: an ecosystem it orders (pip, npm). A newer one is no plan this hub can vouch for.
+		// What Vördr updates (pip, npm). Another one, even one the hub matches (NuGet, ADR-0243), is no plan this hub
+		// can vouch for.
 		o.refuse("ecosystem", ecosystemBound(req.Ecosystem)),
 		// The server ends the connection beyond it, as before; here for every caller of boundVet.
 		o.refuse("packages", entriesBound(len(req.Packages), wire.MaxVetPackages)):
@@ -412,13 +413,13 @@ func boundVet(req *wire.Vet) *outOfBounds {
 	return o
 }
 
-// ecosystemBound: why e is no ecosystem the hub can vet, "" when it is - one whose versions it orders and matches with
-// OSV (versions.Ecosystem.Known): dropValue for another, dropTooLong for one longer than a key.
+// ecosystemBound: why e is no ecosystem the hub can vet, "" when it is - one Vördr updates from its registry
+// (versions.Ecosystem.HasRegistry): dropValue for another, dropTooLong for one longer than a key.
 func ecosystemBound(e string) string {
 	switch {
 	case len(e) > maxKeyLen:
 		return dropTooLong
-	case !versions.Ecosystem(e).Known():
+	case !versions.Ecosystem(e).HasRegistry():
 		return dropValue
 	}
 	return ""

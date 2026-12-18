@@ -58,7 +58,8 @@ Chosen option: **2**, as follows.
   Further ecosystems take the same path: `versions.Extras` lists them.
 * **No updates, no registry.** Vördr never updates a `dotnet-app`: its packages are the vendor's or the build's to
   ship. A finding's fix is `by_hand` ([ADR-0129](0129-findings-say-where-their-fix-is.md)). The agent asks no NuGet
-  registry for newer releases, and such packages count neither as outdated nor as failed lookups.
+  registry for newer releases, and such packages count neither as outdated nor as failed lookups. The hub vets plans
+  only for the ecosystems Vördr updates (pip, npm) and refuses a vet request for any other as out of bounds.
 * **KEV and EPSS.** NuGet findings are package findings: they are marked like the others
   ([ADR-0168](0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md),
   [ADR-0241](0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)).
@@ -83,6 +84,7 @@ Chosen option: **2**, as follows.
 * `internal/hub/nuget_test.go`: the feature only with `NuGet` in `osv.ecosystems`; `NuGet` accepted there; a NuGet
   advisory matched without regard to the id's case, with the fix `by_hand`.
 * `internal/agent/ecosystems_test.go`: the agent asks for NuGet only when the hub announced it.
+* `internal/hub/vet_bounds_test.go::TestAVetRequestOutOfBoundsIsRefusedWhole`: a vet request for NuGet is refused.
 
 ## Pros and Cons of the Options
 
