@@ -257,7 +257,8 @@ func Outdated(ctx context.Context, reg Registries, locs []Location, now time.Tim
 	failed := 0
 	for i := range locs {
 		loc := &locs[i]
-		if loc.Kind == KindContainer { // images have registries of their own (package images, ADR-0113)
+		// Images have registries of their own (ADR-0113); NuGet packages are the application's to update (ADR-0243).
+		if loc.Kind == KindContainer || !loc.Ecosystem.HasRegistry() {
 			continue
 		}
 		loc.OutdatedFailed, loc.NotInRegistry = 0, 0

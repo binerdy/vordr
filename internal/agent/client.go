@@ -23,6 +23,7 @@ import (
 	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
+	"github.com/psewar/vordr/internal/versions"
 	"github.com/psewar/vordr/internal/wire"
 )
 
@@ -142,6 +143,17 @@ func (c *Client) hubAccepts(feature string) bool {
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
 	return slices.Contains(c.features, feature)
+}
+
+// extraEcosystems: the ecosystems beyond PyPI and npm whose locations the hub asked for (ADR-0243).
+func (c *Client) extraEcosystems() []versions.Ecosystem {
+	var out []versions.Ecosystem
+	for _, e := range versions.Extras {
+		if c.hubAccepts(wire.FeatureEcosystem(string(e))) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func NewClient(cfg policy.Config, id *identity.Identity, version string, host facts.Host, checker Checker, logger *log.Logger) *Client {
@@ -463,7 +475,7 @@ func (c *Client) checkLocked(ctx context.Context, out messageSender) {
 	}
 	if c.Inventory != nil && c.hubAccepts(wire.FeatureInventory) {
 		if err := out.Send(c.Inventory(ctx, Wants{Containers: c.hubAccepts(wire.FeatureContainers),
-			ImageContents: c.hubAccepts(wire.FeatureImageContents)})); err != nil {
+			ImageContents: c.hubAccepts(wire.FeatureImageContents), Ecosystems: c.extraEcosystems()})); err != nil {
 			c.Log.Printf("inventory not sent: %v", err)
 		}
 	}

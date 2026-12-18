@@ -4,7 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+
+	"github.com/psewar/vordr/internal/versions"
 )
 
 // Found is a well-known location that exists on this host and holds packages.
@@ -21,15 +24,29 @@ type place struct {
 
 // Detected returns the well-known locations of this operating system that exist and are not empty: global npm,
 // pip outside the distribution's own folder, pip --user, pipx apps, Node-RED user folders; under Windows also global
-// npm and pip --user inside MSIX app containers (ADR-0079). Folders a distribution's package manager owns
-// (/usr/lib/python3/dist-packages under Debian) are left out: apt keeps those, and their versions carry backported
-// fixes that OSV's upstream ranges do not know.
-func Detected() []Found {
-	return detect(places(runtime.GOOS, os.Getenv("SystemDrive"), os.Getenv("ProgramFiles")))
+// npm and pip --user inside MSIX app containers (ADR-0079); .NET applications in the folders applications are
+// installed to (ADR-0243) and folders of Go programs (ADR-0244), those two only when extra names their ecosystem.
+// Folders a distribution's package manager owns (/usr/lib/python3/dist-packages under Debian, /usr/bin) are left out:
+// apt keeps those, and their versions carry backported fixes that OSV's upstream ranges do not know.
+func Detected(extra []versions.Ecosystem) []Found {
+	return detect(wanted(places(runtime.GOOS, os.Getenv("SystemDrive"), os.Getenv("ProgramFiles")), extra))
+}
+
+// wanted leaves out the places of an ecosystem beyond PyPI and npm that extra does not name: they are not even looked
+// at.
+func wanted(ps []place, extra []versions.Ecosystem) []place {
+	return slices.DeleteFunc(ps, func(p place) bool {
+		eco := EcosystemOf(p.kind)
+		return eco.Extra() && !slices.Contains(extra, eco)
+	})
 }
 
 func places(goos, systemDrive, programFiles string) []place {
 	fixed := func(id string) func([]string) string { return func([]string) string { return id } }
+	dotnet := func(p []string) string { return trimID("dotnet-" + strings.Join(p, "-")) }
+	gobin := func(prefix string) func([]string) string {
+		return func(p []string) string { return trimID(strings.Join(append([]string{prefix}, p...), "-")) }
+	}
 	if goos == "windows" {
 		if systemDrive == "" {
 			systemDrive = "C:"
@@ -65,6 +82,13 @@ func places(goos, systemDrive, programFiles string) []place {
 			// Python from the Microsoft Store puts pip --user here, not under Roaming.
 			{users + `\AppData\Local\Packages\PythonSoftwareFoundation.Python.*\LocalCache\local-packages\*\site-packages`,
 				KindPipSite, pyID("store-pip-user")},
+			{programFiles + `\*`, KindDotnetApp, dotnet},
+			{programFiles + `\*\*`, KindDotnetApp, dotnet},
+			{systemDrive + `\inetpub\wwwroot`, KindDotnetApp, fixed("dotnet-wwwroot")},
+			{systemDrive + `\inetpub\wwwroot\*`, KindDotnetApp, dotnet},
+			{programFiles + `\*`, KindGoBinaries, gobin("go")},
+			{programFiles + `\*\bin`, KindGoBinaries, gobin("go")},
+			{users + `\go\bin`, KindGoBinaries, gobin("go-bin")},
 		}
 	}
 	return []place{
@@ -79,6 +103,14 @@ func places(goos, systemDrive, programFiles string) []place {
 		{"/opt/pipx/venvs/*", KindVenv, func(p []string) string { return trimID("pipx-" + p[0]) }},
 		{"/root/.node-red", KindNpmDir, fixed("node-red")},
 		{"/home/*/.node-red", KindNpmDir, func(p []string) string { return trimID("node-red-" + p[0]) }},
+		{"/opt/*", KindDotnetApp, dotnet},
+		{"/srv/*", KindDotnetApp, dotnet},
+		{"/var/www/*", KindDotnetApp, dotnet},
+		{"/usr/local/bin", KindGoBinaries, fixed("go-usr-local-bin")},
+		{"/opt/*", KindGoBinaries, gobin("go")},
+		{"/opt/*/bin", KindGoBinaries, gobin("go")},
+		{"/root/go/bin", KindGoBinaries, fixed("go-bin-root")},
+		{"/home/*/go/bin", KindGoBinaries, gobin("go-bin")},
 	}
 }
 
@@ -132,6 +164,10 @@ func holdsPackages(kind, dir string) bool {
 		return exists(filepath.Join(dir, "package.json")) && exists(filepath.Join(dir, "node_modules"))
 	case KindVenv:
 		return exists(filepath.Join(dir, "pyvenv.cfg"))
+	case KindDotnetApp:
+		return isDotnetApp(dir)
+	case KindGoBinaries:
+		return isGoFolder(dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

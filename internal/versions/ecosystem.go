@@ -2,6 +2,7 @@ package versions
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -11,6 +12,11 @@ type Ecosystem string
 const (
 	PyPI Ecosystem = "PyPI"
 	Npm  Ecosystem = "npm"
+	// NuGet: the packages a .NET application was built with, from its deps.json (ADR-0243); read, never updated.
+	NuGet Ecosystem = "NuGet"
+	// Go: the modules a Go program was built with, from its build information (ADR-0244); read, never updated.
+	// Versions without the "v", as OSV writes them; the toolchain is the module "stdlib".
+	Go Ecosystem = "Go"
 	// Debian and Alpine: OSV writes them with the release ("Debian:12", "Alpine:v3.20"); Base strips it.
 	Debian Ecosystem = "Debian"
 	Alpine Ecosystem = "Alpine"
@@ -20,7 +26,17 @@ const (
 )
 
 // Known reports whether e is an ecosystem this package can order.
-func (e Ecosystem) Known() bool { return e == PyPI || e == Npm }
+func (e Ecosystem) Known() bool { return e == PyPI || e == Npm || e == NuGet || e == Go }
+
+// Extra reports whether e is an ecosystem of the package inventory beyond PyPI and npm: an agent reads its locations
+// only for a hub that announced it (wire.FeatureEcosystem, ADR-0243), as an older hub would count them unknown.
+func (e Ecosystem) Extra() bool { return slices.Contains(Extras, e) }
+
+// Extras: the ecosystems Extra reports, in the order an agent asks for them.
+var Extras = []Ecosystem{NuGet, Go}
+
+// HasRegistry reports whether the agent asks a registry for newer releases of e (11.3); only those can be updated.
+func (e Ecosystem) HasRegistry() bool { return e == PyPI || e == Npm }
 
 // Base is the ecosystem without the release OSV appends after ":" ("Debian:13" is Debian, "PyPI" stays PyPI).
 // Versions are ordered by the rules of the package manager, not per release: where those changed between releases
@@ -42,11 +58,17 @@ func Compare(e Ecosystem, a, b string) (c int, ok bool) {
 		if okX && okY {
 			return ComparePEP440(x, y), true
 		}
-	case e == Npm:
+	case e == Npm || e == Go:
 		x, okX := ParseSemver(a)
 		y, okY := ParseSemver(b)
 		if okX && okY {
 			return CompareSemver(x, y), true
+		}
+	case e == NuGet:
+		x, okX := ParseNuGet(a)
+		y, okY := ParseNuGet(b)
+		if okX && okY {
+			return CompareNuGet(x, y), true
 		}
 	case Base(e) == Debian:
 		x, okX := ParseDpkg(a)
@@ -70,8 +92,11 @@ func Valid(e Ecosystem, v string) bool {
 	case e == PyPI:
 		_, ok := ParsePEP440(v)
 		return ok
-	case e == Npm:
+	case e == Npm || e == Go:
 		_, ok := ParseSemver(v)
+		return ok
+	case e == NuGet:
+		_, ok := ParseNuGet(v)
 		return ok
 	case Base(e) == Debian:
 		_, ok := ParseDpkg(v)
@@ -91,9 +116,12 @@ func Prerelease(e Ecosystem, v string) (pre bool, ok bool) {
 	case e == PyPI:
 		p, ok := ParsePEP440(v)
 		return ok && p.IsPrerelease(), ok
-	case e == Npm:
+	case e == Npm || e == Go:
 		s, ok := ParseSemver(v)
 		return ok && s.IsPrerelease(), ok
+	case e == NuGet:
+		n, ok := ParseNuGet(v)
+		return ok && n.IsPrerelease(), ok
 	case Base(e) == Debian, Base(e) == Alpine:
 		return false, Valid(e, v)
 	}
@@ -103,10 +131,13 @@ func Prerelease(e Ecosystem, v string) (pre bool, ok bool) {
 var pypiSeparators = regexp.MustCompile(`[-_.]+`)
 
 // NormalizeName returns the name under which the ecosystem treats a package as the same: PyPI ignores case and
-// treats runs of "-", "_" and "." alike (PEP 503: "Foo.Bar" is "foo-bar"); npm names are exact.
+// treats runs of "-", "_" and "." alike (PEP 503: "Foo.Bar" is "foo-bar"); NuGet ids ignore case; npm names are exact.
 func NormalizeName(e Ecosystem, name string) string {
-	if e == PyPI {
+	switch e {
+	case PyPI:
 		return pypiSeparators.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), "-")
+	case NuGet:
+		return strings.ToLower(strings.TrimSpace(name))
 	}
 	return strings.TrimSpace(name)
 }

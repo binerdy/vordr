@@ -75,8 +75,8 @@ func (o *OSVConfig) check() []string {
 	seen := map[string]bool{}
 	for _, e := range o.Ecosystems {
 		if !(versions.Ecosystem(e).Known() || isDistribution(versions.Ecosystem(e))) || seen[e] {
-			out = append(out, fmt.Sprintf("osv.ecosystems: %q is unknown or twice (PyPI, npm; Debian, Alpine for the "+
-				"packages inside container images)", e))
+			out = append(out, fmt.Sprintf("osv.ecosystems: %q is unknown or twice (PyPI, npm, NuGet, Go; Debian, Alpine for "+
+				"the packages inside container images)", e))
 		}
 		seen[e] = true
 	}

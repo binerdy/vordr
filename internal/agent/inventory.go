@@ -14,6 +14,7 @@ import (
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
+	"github.com/psewar/vordr/internal/versions"
 	"github.com/psewar/vordr/internal/wire"
 )
 
@@ -62,7 +63,8 @@ func Inventory(full policy.Config, stateDir, version string, logger *log.Logger,
 		if !cfg.InventoryOn() {
 			return inv
 		}
-		inv.Locations = inventory.Collect(inventory.Options{Detect: cfg.DetectOn(), Configured: configured, Now: now})
+		inv.Locations = inventory.Collect(inventory.Options{Detect: cfg.DetectOn(), Configured: configured, Now: now,
+			Extra: w.Ecosystems})
 		// The hub keeps no more locations of one inventory (ADR-0195); a pattern of agent.yaml may match more folders.
 		// The wire has no place to say so: the agent's log does.
 		room := protocol.MaxInventoryLocations
@@ -102,6 +104,8 @@ func Inventory(full policy.Config, stateDir, version string, logger *log.Logger,
 type Wants struct {
 	Containers    bool // FeatureContainers: the running images (ADR-0113)
 	ImageContents bool // FeatureImageContents: the packages inside them (ADR-0120)
+	// Ecosystems: those beyond PyPI and npm the hub announced with FeatureEcosystem (ADR-0243).
+	Ecosystems []versions.Ecosystem
 }
 
 // contentsFor: what reads the packages inside the images - only for a hub that asked for them (ADR-0120); nil, and
