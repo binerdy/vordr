@@ -84,6 +84,11 @@ Read in Go, without starting anything it finds
   with the user profiles instead. Windows' own folder stays out, except the profiles of the accounts services run as
   ([ADR-0232](../docs/adr/0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md)). `scan.method` says which it was:
   `known-locations` or `all-drives`.
+- **What it searched:** `scan.searched` names every folder the search started in, with or without subfolders;
+  `scan.excluded` what it leaves out below them; `scan.unsearched` what it did not enter - junctions, links, folders
+  and libraries it could not read - at most 2,000, beyond that `scan.unsearchedCut`. The hub needs it to tell a library
+  that is gone from one the search never saw (6,
+  [ADR-0239](../docs/adr/0239-the-inventory-says-where-it-searched-so-the-hub-knows-a-library-is-gone.md)).
 - **Copies of .NET,** such as a backup of the `dotnet` folder, are no applications: their `runtimeconfig.json` files
   belong to the frameworks and the SDK beside them.
 
@@ -142,7 +147,8 @@ list. Shares, device and pipe names are never opened: a share would make the age
 Reasons: ADR-0216.
 
 Below a runner's `bin` or `externals`, a path stands for the same file in the version they lead to. A path in a version
-folder of a runner that the inventory does not list is gone, at the hub too (ADR-0238).
+folder of a runner that the inventory does not list is gone, at the hub too (ADR-0238). So is an OpenSSL library in a
+folder the search went through in full (3.1, ADR-0239).
 
 ## 5. The remedy kinds one by one
 
@@ -211,6 +217,10 @@ program may load them, so a person has to check that none does. Identical copies
 Windows itself are no candidates; only libraries the inventory knows that were copied there. Removing: the verb
 `remove`, by moving into a quarantine (7.4, not built yet).
 
+A library of another major version than the installed product whose folder holds it is a candidate too, with the
+reason `no_remove_verb`, unless a process has it loaded: OpenSSL 4 renamed its libraries, and its installer leaves
+those of OpenSSL 3 beside them. The product's update does not replace them, so it is no `winget-upgrade` (ADR-0239).
+
 A file in a version a runner's update left beside the one it runs is a candidate as well, with the scope
 `runner:<key>`: the whole version goes (7.3). Where it cannot, the reason is `still_needed` with the reasons of 7.3;
 where the host's policy does not allow it, `remove_not_allowed`.
@@ -257,7 +267,9 @@ the list does not go to the agent; the hub matches.
   checks them with the function of the command (`secinv.Match`) after every new list and every new inventory. It reads
   nothing on the host: a path the inventory does not cover is `not_checked`, and its finding `unknown` rather than
   guessed; a path in a release folder below a .NET installation's `shared` folder that the inventory does not list is
-  gone, as on the host.
+  gone, as on the host. So is an OpenSSL library the inventory does not list in a folder the search went through in
+  full: below a folder in `scan.searched`, not below one it excluded or left out, from a search that did not run out of
+  time (ADR-0239). An inventory without `scan.searched`, from an agent before it, gives `not_checked`.
 - **Hub → clients:** the host view gets `security_findings` (the field `security` stays the count of pending security
   updates): when the hub took list and inventory, the counts per status, the findings with status, product and remedy
   (at most 500, without the evidence, which stays at the hub), the runtimes with their assessment (at most 200,
@@ -385,6 +397,7 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 | `HostView.security_findings` | counts per status, findings with remedy, runtimes, .NET packages | 3, built |
 | `HostView.older_beside` | per older copy `removable`, `blocked`, `used_by` | 4, built |
 | `system_inventory` `runners` | per runner its current version and the versions beside it with `removable`, `blocked`, `usedBy` | 4, built |
+| `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | where the search went and what it left out | 3, built |
 | `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, built); `remove.files` | 3, 4 |
 | verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages, older copies and runners' versions |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (built); `remove_file` | 4 |
@@ -431,4 +444,5 @@ before the agents, as every new message.
 - At the hub, a path the inventory does not cover (a program such as `chrome.exe`) is not read: its finding is
   `present` when the product still has the reported version, and `unknown` once it is newer - `fixed` only on the host.
   Findings on .NET runtimes, OpenSSL libraries, uninstall entries, a runner's versions and findings without paths get the
-  host's answer.
+  host's answer. An OpenSSL library behind a junction, in a folder the search left out, or on a host where the list of
+  what it left out reached its bound stays `unknown` there once it is gone.

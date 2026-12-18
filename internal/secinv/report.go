@@ -50,7 +50,28 @@ type Scan struct {
 	// ProtectedProcesses: those that did not either, but that Windows keeps from loading .NET (protectedByWindows).
 	ProtectedProcesses int     `json:"protectedProcesses"`
 	Seconds            float64 `json:"seconds"`
+	// Searched: the folders the search went through, with their subfolders or without. A library the search collects
+	// that the inventory does not list, in a folder searched in full, is not there (ADR-0239). An agent before it
+	// sends none.
+	Searched []SearchedFolder `json:"searched,omitempty"`
+	// Excluded: what a search with subfolders leaves out, unless the searched folder itself lies below it.
+	Excluded []string `json:"excluded,omitempty"`
+	// Unsearched: what the search did not enter below a searched folder - links and junctions, which it does not
+	// follow, folders it could not read, files it could not read - at most MaxUnsearched; UnsearchedCut beyond.
+	Unsearched    []string `json:"unsearched,omitempty"`
+	UnsearchedCut bool     `json:"unsearchedCut,omitempty"`
 }
+
+// SearchedFolder is a folder the search started in.
+type SearchedFolder struct {
+	Path      string `json:"path"`
+	Recursive bool   `json:"recursive"`
+}
+
+// MaxUnsearched bounds Scan.Unsearched, within the hub's bound of a list and the size of an inventory. Windows puts
+// about twenty junctions into every user profile, which a search of all drives meets; beyond the bound no missing
+// library counts as gone.
+const MaxUnsearched = 2000
 
 // ListInfo describes the findings list the report checked.
 type ListInfo struct {
