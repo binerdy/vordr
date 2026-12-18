@@ -138,7 +138,7 @@ func TestAVetRequestOutOfBoundsIsRefusedWhole(t *testing.T) {
 		{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: withBad},
 		{T: wire.TVet, JobID: "j1", Ecosystem: "npm", Packages: []protocol.VetPackage{{Name: "ms", Version: "2.1.3",
 			Flagged: []string{"none-at-all"}}}},
-		{T: wire.TVet, JobID: "j1", Ecosystem: "Maven", Packages: plan},
+		{T: wire.TVet, JobID: "j1", Ecosystem: "NuGet", Packages: plan}, // matched, never updated (ADR-0243)
 	} {
 		if v := verify(f.srv.vet("echo", req, f.srv.Key.Sign), "echo", "j1"); v.Unavailable != protocol.VetOutOfBounds ||
 			len(v.Packages) != 0 || v.Ecosystem != "" || v.Covers(req.Packages) {
@@ -174,7 +174,7 @@ func TestAVetRequestOutOfBoundsIsRefusedWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, l := range raw {
-		if s := string(l); strings.Contains(s, "left-pad") || strings.Contains(s, "jjjj") || strings.Contains(s, "Maven") ||
+		if s := string(l); strings.Contains(s, "left-pad") || strings.Contains(s, "jjjj") || strings.Contains(s, "NuGet") ||
 			strings.Contains(s, "none-at-all") {
 			t.Errorf("the text of a refused request in the event log: %s", s)
 		}

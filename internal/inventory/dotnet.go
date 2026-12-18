@@ -139,6 +139,8 @@ func EcosystemOf(kind string) versions.Ecosystem {
 		return versions.NuGet
 	case KindGoBinaries:
 		return versions.Go
+	case KindRustBinaries:
+		return versions.CratesIO
 	case KindContainer:
 		return versions.OCI
 	}

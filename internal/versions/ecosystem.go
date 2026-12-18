@@ -17,6 +17,9 @@ const (
 	// Go: the modules a Go program was built with, from its build information (ADR-0244); read, never updated.
 	// Versions without the "v", as OSV writes them; the toolchain is the module "stdlib".
 	Go Ecosystem = "Go"
+	// CratesIO: the crates a Rust program was built with, from its cargo-auditable section (ADR-0245); read, never
+	// updated.
+	CratesIO Ecosystem = "crates.io"
 	// Debian and Alpine: OSV writes them with the release ("Debian:12", "Alpine:v3.20"); Base strips it.
 	Debian Ecosystem = "Debian"
 	Alpine Ecosystem = "Alpine"
@@ -26,14 +29,17 @@ const (
 )
 
 // Known reports whether e is an ecosystem this package can order.
-func (e Ecosystem) Known() bool { return e == PyPI || e == Npm || e == NuGet || e == Go }
+func (e Ecosystem) Known() bool { return e == PyPI || e == Npm || e.Extra() }
 
 // Extra reports whether e is an ecosystem of the package inventory beyond PyPI and npm: an agent reads its locations
 // only for a hub that announced it (wire.FeatureEcosystem, ADR-0243), as an older hub would count them unknown.
 func (e Ecosystem) Extra() bool { return slices.Contains(Extras, e) }
 
 // Extras: the ecosystems Extra reports, in the order an agent asks for them.
-var Extras = []Ecosystem{NuGet, Go}
+var Extras = []Ecosystem{NuGet, Go, CratesIO}
+
+// semverOrdered: the ecosystems whose versions are semantic versions.
+func semverOrdered(e Ecosystem) bool { return e == Npm || e == Go || e == CratesIO }
 
 // HasRegistry reports whether the agent asks a registry for newer releases of e (11.3); only those can be updated.
 func (e Ecosystem) HasRegistry() bool { return e == PyPI || e == Npm }
@@ -58,7 +64,7 @@ func Compare(e Ecosystem, a, b string) (c int, ok bool) {
 		if okX && okY {
 			return ComparePEP440(x, y), true
 		}
-	case e == Npm || e == Go:
+	case semverOrdered(e):
 		x, okX := ParseSemver(a)
 		y, okY := ParseSemver(b)
 		if okX && okY {
@@ -92,7 +98,7 @@ func Valid(e Ecosystem, v string) bool {
 	case e == PyPI:
 		_, ok := ParsePEP440(v)
 		return ok
-	case e == Npm || e == Go:
+	case semverOrdered(e):
 		_, ok := ParseSemver(v)
 		return ok
 	case e == NuGet:
@@ -116,7 +122,7 @@ func Prerelease(e Ecosystem, v string) (pre bool, ok bool) {
 	case e == PyPI:
 		p, ok := ParsePEP440(v)
 		return ok && p.IsPrerelease(), ok
-	case e == Npm || e == Go:
+	case semverOrdered(e):
 		s, ok := ParseSemver(v)
 		return ok && s.IsPrerelease(), ok
 	case e == NuGet:

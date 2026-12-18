@@ -25,7 +25,8 @@ type place struct {
 // Detected returns the well-known locations of this operating system that exist and are not empty: global npm,
 // pip outside the distribution's own folder, pip --user, pipx apps, Node-RED user folders; under Windows also global
 // npm and pip --user inside MSIX app containers (ADR-0079); .NET applications in the folders applications are
-// installed to (ADR-0243) and folders of Go programs (ADR-0244), those two only when extra names their ecosystem.
+// installed to (ADR-0243) and folders of Go and Rust programs (ADR-0244, ADR-0245), those only when extra names their
+// ecosystem.
 // Folders a distribution's package manager owns (/usr/lib/python3/dist-packages under Debian, /usr/bin) are left out:
 // apt keeps those, and their versions carry backported fixes that OSV's upstream ranges do not know.
 func Detected(extra []versions.Ecosystem) []Found {
@@ -89,6 +90,9 @@ func places(goos, systemDrive, programFiles string) []place {
 			{programFiles + `\*`, KindGoBinaries, gobin("go")},
 			{programFiles + `\*\bin`, KindGoBinaries, gobin("go")},
 			{users + `\go\bin`, KindGoBinaries, gobin("go-bin")},
+			{programFiles + `\*`, KindRustBinaries, gobin("rust")},
+			{programFiles + `\*\bin`, KindRustBinaries, gobin("rust")},
+			{users + `\.cargo\bin`, KindRustBinaries, gobin("cargo-bin")},
 		}
 	}
 	return []place{
@@ -111,6 +115,11 @@ func places(goos, systemDrive, programFiles string) []place {
 		{"/opt/*/bin", KindGoBinaries, gobin("go")},
 		{"/root/go/bin", KindGoBinaries, fixed("go-bin-root")},
 		{"/home/*/go/bin", KindGoBinaries, gobin("go-bin")},
+		{"/usr/local/bin", KindRustBinaries, fixed("rust-usr-local-bin")},
+		{"/opt/*", KindRustBinaries, gobin("rust")},
+		{"/opt/*/bin", KindRustBinaries, gobin("rust")},
+		{"/root/.cargo/bin", KindRustBinaries, fixed("cargo-bin-root")},
+		{"/home/*/.cargo/bin", KindRustBinaries, gobin("cargo-bin")},
 	}
 }
 
@@ -168,6 +177,8 @@ func holdsPackages(kind, dir string) bool {
 		return isDotnetApp(dir)
 	case KindGoBinaries:
 		return isGoFolder(dir)
+	case KindRustBinaries:
+		return isRustFolder(dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

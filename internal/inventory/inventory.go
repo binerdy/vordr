@@ -1,7 +1,8 @@
 // Package inventory finds the packages of language package managers on a host - pip, pipx and virtual environments
-// for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications, Go modules of Go programs -
-// by reading what they installed: the metadata in site-packages, the package.json files under node_modules, the
-// *.deps.json of an application, the build information in a Go binary. It starts no package manager and asks no registry;
+// for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications, the modules and crates of Go
+// and Rust programs - by reading what they installed: the metadata in site-packages, the package.json files under
+// node_modules, the *.deps.json of an application, the build information in a Go binary, the cargo-auditable section
+// of a Rust one. It starts no package manager and asks no registry;
 // the hub matches the result against its OSV data (design/architecture.md, section 11.2).
 package inventory
 
@@ -31,6 +32,9 @@ const (
 	// KindGoBinaries: a folder of Go programs, ecosystem Go (ADR-0244), read from their build information. Gated and
 	// never updated like KindDotnetApp.
 	KindGoBinaries = "go-binaries"
+	// KindRustBinaries: a folder of Rust programs built with cargo-auditable, ecosystem crates.io (ADR-0245). Gated and
+	// never updated like KindDotnetApp.
+	KindRustBinaries = "rust-binaries"
 	// KindContainer: the images of the running containers (ADR-0113, package images), ecosystem oci. Only reported
 	// to a hub that announces it (wire.FeatureContainers), and never updated by Vördr.
 	KindContainer = "container"
@@ -236,6 +240,8 @@ func read(id, kind, path string) Location {
 		readDotnet(&loc)
 	case KindGoBinaries:
 		readGo(&loc)
+	case KindRustBinaries:
+		readRust(&loc)
 	default:
 		readPython(&loc)
 	}
@@ -270,8 +276,8 @@ type kindAt struct{ kind, path, suffix string }
 
 // classify says what a configured folder holds: a virtual environment, a project with one (.venv, venv), an npm
 // folder, a site-packages folder, a .NET application. A project with both Python and npm packages yields two
-// locations, "-py" and "-npm"; a .NET application beside either is "-nuget", Go programs "-go", and the others keep
-// their ids, whether the hub takes NuGet and Go or not.
+// locations, "-py" and "-npm"; a .NET application beside either is "-nuget", Go programs "-go", Rust programs
+// "-rust", and the others keep their ids, whether the hub takes those ecosystems or not.
 func classify(dir string) []kindAt {
 	var out []kindAt
 	base := strings.ToLower(filepath.Base(dir))
@@ -300,6 +306,9 @@ func classify(dir string) []kindAt {
 	}
 	if isGoFolder(dir) {
 		out = append(out, kindAt{KindGoBinaries, dir, "go"})
+	}
+	if isRustFolder(dir) {
+		out = append(out, kindAt{KindRustBinaries, dir, "rust"})
 	}
 	if len(out) == 1 && known == 0 {
 		out[0].suffix = ""
@@ -342,6 +351,8 @@ var (
 	nugetName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
 	// Go: module paths as the go command allows them, and stdlib.
 	goModule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~+/-]{0,299}$`)
+	// crates.io: crate names, at most 64 characters.
+	crateName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
 )
 
 // validEntry: names and versions become arguments of pip and npm later (updates) and travel to the hub; anything
@@ -359,6 +370,8 @@ func validEntry(eco versions.Ecosystem, name, version string) bool {
 		return nugetName.MatchString(name)
 	case versions.Go:
 		return goModule.MatchString(name) && !strings.Contains(name, "..")
+	case versions.CratesIO:
+		return crateName.MatchString(name)
 	}
 	return pypiName.MatchString(name)
 }
