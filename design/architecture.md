@@ -559,7 +559,10 @@ deletes nothing; old files go only by button, where the folder's entry allows it
   reading marks the folder `removable` where the agent runs with an administrator's rights, and the hub offers command
   `remove_old_files:<id>` while the reading counts old files. The install window holds, with a reason outside it; the
   minimum interval, the burst and a backup before it do not. The result counts what was deleted and what stayed (open,
-  or not deletable); the run's log on the host names the files.
+  or not deletable); the run's log on the host names the files. With `auto_remove: true` as well the reading marks the
+  folder `auto`, and the hub starts that run itself, `by: auto`, once a day in the install window the agent announces,
+  while the reading counts old files
+  ([ADR-0250](../docs/adr/0250-the-hub-deletes-old-files-of-a-watched-folder-once-a-day-where-agent-yaml-asks-for-it.md)).
 - A network file system is never touched: the mount table (Linux) or the drive type (Windows) says so beforehand.
 
 | Code | For | Meaning |
@@ -752,7 +755,9 @@ folders, an id used twice, a path that is not absolute, is `/` or a drive itself
 not on a local disk; on Linux `/tmp` and `/var/tmp`, because the service has its own (`PrivateTmp`); and the section
 together with `target`. A folder that does not exist yet it only names. `remove_old` it refuses without
 `older_than_days` and on Linux
-([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)).
+([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)),
+`auto_remove` without `remove_old` or without `install.window`
+([ADR-0250](../docs/adr/0250-the-hub-deletes-old-files-of-a-watched-folder-once-a-day-where-agent-yaml-asks-for-it.md)).
 
 ## 10. Flows
 

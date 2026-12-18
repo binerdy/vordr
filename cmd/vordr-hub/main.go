@@ -379,6 +379,9 @@ func run(cfg hub.Config) int {
 	if srv.Readings, err = hub.NewHostReadings(cfg.StateDir, logger); err != nil {
 		return fail("readings", err)
 	}
+	// Deletes old files where agent.yaml asks for it (auto_remove, ADR-0250); no section of hub.yaml: the host decides.
+	srv.AutoRemove = hub.NewAutoRemove()
+	go srv.RunAutoRemove(context.Background())
 
 	adminLn, err := hub.ListenAdmin(cfg.AdminSocket)
 	if err != nil {

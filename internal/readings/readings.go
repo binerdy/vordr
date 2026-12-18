@@ -74,6 +74,9 @@ type Folder struct {
 	// Removable: agent.yaml lets a job delete the old files (remove_old, ADR-0248), and this agent may. The agent clears
 	// it where it runs without an administrator's rights.
 	Removable bool `json:"removable,omitempty"`
+	// Auto: agent.yaml also lets the hub start that deletion itself, once a day in the install window (auto_remove,
+	// ADR-0250). Only with Removable; the agent clears both together.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // Readings is one reading of a host. A further kind of value becomes a further field; a hub that does not know it
@@ -91,7 +94,8 @@ type VolumeSpec struct {
 	LowMB int
 }
 
-// FolderSpec is an entry of storage.folders. RemoveOld: a job may delete its old files (ADR-0248).
+// FolderSpec is an entry of storage.folders. RemoveOld: a job may delete its old files (ADR-0248); AutoRemove: the hub
+// starts that job itself (ADR-0250).
 type FolderSpec struct {
 	ID            string
 	Name          string
@@ -100,6 +104,7 @@ type FolderSpec struct {
 	MaxMB         int
 	OlderThanDays int
 	RemoveOld     bool
+	AutoRemove    bool
 }
 
 // Options is what to read. MinLow: per volume id the free space an install asks for on it; its default threshold is

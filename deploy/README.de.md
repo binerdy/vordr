@@ -283,6 +283,29 @@ storage:
   Laufs in `<state_dir>\runs\<auftrags-id>.log` nennt die gelöschten Dateien; sie verlassen den Host nie.
 
 Vor `remove_old` den Agenten aktualisieren: Ein älterer Agent lehnt die Datei ab.
+
+### Alte Dateien jeden Tag löschen (ADR-0250)
+
+Für einen Ordner, der jeden Tag wächst, etwa die Logs, die eine Anwendung pro Tag schreibt, kann die Leitstelle denselben
+Lauf selbst starten. `auto_remove` braucht `remove_old` und ein `install.window`:
+
+```yaml
+storage:
+  folders:
+    - {id: app-logs, name: App-Logs, path: 'D:\Logs', files: '*.log', max_mb: 4096, older_than_days: 14, remove_old: true, auto_remove: true}
+```
+
+- Die Leitstelle startet ihn einmal am Tag im Installationsfenster, das der Agent meldet, solange die letzte Messung dort
+  alte Dateien zählt. Der Lauf zeigt `by: auto` und endet wie ein Lauf per Knopf.
+- `max_mb` so wählen, dass `older_than_days` an Dateien Platz hat: Dann bleibt der Ordner unter seiner Grenze, und die
+  Überwachung meldet nichts. Ein Fenster an einem Wochentag löscht einmal pro Woche.
+- Mit einem `install.window` gilt es auch für die Knöpfe zum Einspielen und Löschen; ausserhalb gibt die Leitstelle den
+  Grund des Knopfs mit. Ohne Fenster lehnt `check-config` `auto_remove` ab.
+- Solange die Leitstelle nicht läuft, wird nichts gelöscht. Einen Host, dessen Fenster die Leitstelle nicht lesen kann
+  (keine oder eine unbekannte Zeitzone), protokolliert sie einmal als `auto_remove_unavailable`.
+
+Vor `auto_remove` den Agenten aktualisieren, wie für `remove_old`.
+
 ## Stellvertreter für Appliances (ADR-0089)
 
 Ein Gerät ohne eigenen Agenten (NAS, Firewall, …) bekommt eine **Instanz** des Agenten im Container des

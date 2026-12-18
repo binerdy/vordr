@@ -136,4 +136,6 @@ storage:
 #                                       # old files would be enough
 #   remove_old: false                   # Windows only, with older_than_days: a button deletes the old files that match
 #                                       # files; folders stay (ADR-0248)
+#   auto_remove: false                  # with remove_old and install.window: the hub also starts that deletion itself,
+#                                       # once a day in the install window (ADR-0250)
 

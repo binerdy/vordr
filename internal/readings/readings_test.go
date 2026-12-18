@@ -101,6 +101,28 @@ func TestFolderStates(t *testing.T) {
 	}
 }
 
+// The reading says which old files may go by button and which the hub deletes itself (ADR-0248, ADR-0250): only with an
+// age, and the hub only where the button may.
+func TestFolderSaysWhatMayGo(t *testing.T) {
+	dir := watched(t)
+	for name, c := range map[string]struct {
+		spec            FolderSpec
+		removable, auto bool
+	}{
+		"watched only":           {FolderSpec{OlderThanDays: 7}, false, false},
+		"by button":              {FolderSpec{OlderThanDays: 7, RemoveOld: true}, true, false},
+		"by button and the hub":  {FolderSpec{OlderThanDays: 7, RemoveOld: true, AutoRemove: true}, true, true},
+		"the hub without button": {FolderSpec{OlderThanDays: 7, AutoRemove: true}, false, false},
+		"without an age":         {FolderSpec{RemoveOld: true, AutoRemove: true}, false, false},
+	} {
+		c.spec.ID, c.spec.Path, c.spec.MaxMB = "logs", dir, 20
+		f := readFolder(context.Background(), &fakeHost{}, c.spec, now)
+		if f.Removable != c.removable || f.Auto != c.auto {
+			t.Errorf("%s: removable %v, auto %v", name, f.Removable, f.Auto)
+		}
+	}
+}
+
 // Windows takes no notice of case in a name, so neither does a pattern there.
 func TestPatternComparesNamesLikeTheSystem(t *testing.T) {
 	dir := t.TempDir()

@@ -29,7 +29,7 @@ const (
 	autoInterval      = 5 * time.Minute
 	// autoRetryAfter: one automatic attempt per host and window; the agent's min_interval_h guards as well.
 	autoRetryAfter = 20 * time.Hour
-	// ByAuto: the run was started by the hub's automatic installs.
+	// ByAuto: the hub started the run itself, an automatic install or an automatic deletion of old files (ADR-0250).
 	ByAuto = "auto"
 )
 
@@ -92,20 +92,10 @@ func (s *Server) autoDue(e Entry, now time.Time) (scope, reason string) {
 		return "", autoNoVerb
 	case want != "security" && want != "all":
 		return "", autoScope
-	case p.Window == nil:
-		return "", autoNoWindow
-	case p.TZ == "":
-		return "", autoNoZone
 	}
-	loc, err := time.LoadLocation(p.TZ)
-	if err != nil {
-		return "", autoBadZone
-	}
-	w := policy.Window{Days: p.Window.Days, Start: p.Window.Start, End: p.Window.End}
-	if !w.Valid() {
-		return "", autoBadWin
-	}
-	if !w.Contains(now.In(loc)) {
+	if open, why := inWindow(p, now); why != autoReady {
+		return "", why
+	} else if !open {
 		return "", autoNotReady
 	}
 	// Busy as the queue sees it (bounded, and a hypervisor backing up a guest), as for the agent rollout.
@@ -149,6 +139,26 @@ func (s *Server) autoDue(e Entry, now time.Time) (scope, reason string) {
 		return "", autoNotReady
 	}
 	return want, autoReady
+}
+
+// inWindow says whether now lies in the install window the agent announces, in its time zone. why is autoReady when
+// the hub can tell, otherwise why it cannot (no window, no or an unknown zone, a window check-config would refuse).
+func inWindow(p wire.PolicySummary, now time.Time) (open bool, why string) {
+	switch {
+	case p.Window == nil:
+		return false, autoNoWindow
+	case p.TZ == "":
+		return false, autoNoZone
+	}
+	loc, err := time.LoadLocation(p.TZ)
+	if err != nil {
+		return false, autoBadZone
+	}
+	w := policy.Window{Days: p.Window.Days, Start: p.Window.Start, End: p.Window.End}
+	if !w.Valid() {
+		return false, autoBadWin
+	}
+	return w.Contains(now.In(loc)), autoReady
 }
 
 // keptBack: the pending updates an install of scope all leaves under install.mode upgrade (ADR-0127); 0 without.
