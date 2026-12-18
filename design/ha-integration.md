@@ -425,6 +425,10 @@ Off unless `hub.yaml` sets `ha_approves_hosts: true`; `check-config` names it ei
   as `known_exploited`, `sensor.vordr_hub_vulnerability_data` the catalog's state as `kev`. Each is absent while the
   hub does not send it (no `kev:` section, or no catalog yet). The integration takes no decision from them: no repair, no
   event, no new text.
+- **Exploit prediction** ([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)):
+  `epss`, `epss_percentile` and `epss_cve` of each finding pass through in the attribute `findings` the same way;
+  `sensor.vordr_hub_vulnerability_data` has the state of the scores as `epss`. Absent while the hub does not send them
+  (no `epss:` section, no scores yet, or no scored CVE). No decision, no new text.
 
 ### 6b. Languages (H5, protocol 2)
 

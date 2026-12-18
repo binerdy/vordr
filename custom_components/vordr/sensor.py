@@ -233,7 +233,7 @@ class HostPackageFindings(VordrHostEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         packages = self._packages()
         # reach and held_by (ADR-0129): where the fix is, and what keeps the package below it; known_exploited and the
-        # kev_ fields (ADR-0168): a CVE of the finding is in the KEV catalog
+        # kev_ fields (ADR-0168): a CVE of the finding is in the KEV catalog; epss fields (ADR-0240): its EPSS score
         keys = (
             "location",
             "name",
@@ -249,6 +249,9 @@ class HostPackageFindings(VordrHostEntity, SensorEntity):
             "kev_cves",
             "kev_added",
             "kev_ransomware",
+            "epss",
+            "epss_percentile",
+            "epss_cve",
         )
         findings = [
             {k: f[k] for k in keys if f.get(k)}
@@ -576,8 +579,8 @@ class HubPendingApprovals(VordrHubEntity, SensorEntity):
 
 class HubVulnerabilityData(VordrHubEntity, SensorEntity):
     """When the hub last fetched its OSV data (the oldest of its ecosystems); unknown while one has none, or when the
-    hub has no osv section. The state of each ecosystem is in the attributes, and with a kev section the state of the
-    KEV catalog (ADR-0168)."""
+    hub has no osv section. The state of each ecosystem is in the attributes, and with a kev or epss section the state
+    of the KEV catalog (ADR-0168) or the EPSS scores (ADR-0240)."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -610,6 +613,10 @@ class HubVulnerabilityData(VordrHubEntity, SensorEntity):
         if isinstance(kev, dict):  # absent without a kev section at the hub
             keys = ("state", "code", "checked", "released", "catalog_version", "entries")
             attrs["kev"] = {k: kev[k] for k in keys if kev.get(k)}
+        epss = self.hub.get("epss")
+        if isinstance(epss, dict):  # absent without an epss section at the hub
+            keys = ("state", "code", "checked", "score_date", "model_version", "entries")
+            attrs["epss"] = {k: epss[k] for k in keys if epss.get(k)}
         return attrs
 
 

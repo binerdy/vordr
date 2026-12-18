@@ -25,8 +25,8 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   Proxmox VE mit Proxmox Backup Server).
 - Signiertes Selbst-Update der Agenten mit Rücksprung; signiert wird mit `vordr-release` beim Betreiber.
 - Pakete von pip, pipx und npm sowie Container-Images: Bestand, bekannte Schwachstellen und Schadsoftware aus den
-  OSV-Daten, wahlweise markiert, wenn der KEV-Katalog von CISA sie als ausgenutzt führt, veraltete Versionen,
-  Aktualisieren per Knopf.
+  OSV-Daten, wahlweise markiert, wenn der KEV-Katalog von CISA sie als ausgenutzt führt, und mit dem EPSS-Wert von
+  FIRST bewertet, veraltete Versionen, Aktualisieren per Knopf.
 - Unter Windows ein nur lesendes Sicherheitsinventar – Shared-.NET-Runtimes und wer sie braucht,
   OpenSSL-Bibliotheken mit Besitzer und Nutzern – und die Prüfung der Funde eines Schwachstellen-Scanners mit dem,
   was sie behebt, als Befehl am Host (`vordr-agent inventory`); der Agent schickt das Inventar an die Leitstelle, die
@@ -113,6 +113,7 @@ vordr-hub events <node> --since 24h             # Ereignisse eines Hosts der let
 | `internal/secinv` | Windows: Shared-.NET-Runtimes und wer sie braucht, OpenSSL-Bibliotheken, die Prüfung von Sicherheitsfunden || `internal/readings` | freier Platz der Volumes und Grösse der beobachteten Ordner |
 | `internal/osv` | Abgleich mit den OSV-Daten an der Leitstelle |
 | `internal/kev` | der CISA-Katalog der bekannt ausgenutzten Schwachstellen, nachgeschlagen an der Leitstelle |
+| `internal/epss` | die täglichen EPSS-Werte von FIRST (Vorhersage der Ausnutzung), nachgeschlagen an der Leitstelle |
 | `internal/versions` | Versionen ordnen wie ihr Ökosystem (PEP 440, SemVer, Debian, Alpine) |
 | `internal/target` | Treiber des Stellvertreters für Appliances (Synology DSM, pfSense) |
 | `internal/runner` | externe Befehle starten; Exit-Code als Daten |

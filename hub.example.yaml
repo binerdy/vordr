@@ -89,3 +89,13 @@ kev:
   url: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json  # default; or a mirror
   refresh_hours: 24                     # an unchanged catalog costs one request (ETag, Last-Modified)
   stale_hours: 72                       # a catalog not confirmed for longer shows as stale in Home Assistant
+
+# Optional, needs osv: give each finding the EPSS score of its CVEs, the probability that they are exploited in the
+# next 30 days, published daily by FIRST (free, attribution requested; ADR-0240). The hub fetches the whole file
+# (gzip CSV, about 3 MB) from one more host, keeps it in <state_dir>/epss and looks the CVEs up itself; nothing of a
+# host goes along. It only scores (epss, epss_percentile, epss_cve) and orders findings of the same rating by it;
+# problems and timing stay as they are. Without this section the hub fetches nothing and scores nothing.
+epss:
+  url: https://epss.empiricalsecurity.com/epss_scores-current.csv.gz  # default; or a mirror
+  refresh_hours: 24                     # an unchanged file costs one request (ETag, Last-Modified)
+  stale_hours: 72                       # scores not confirmed for longer show as stale in Home Assistant

@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/psewar/vordr/internal/epss"
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/kev"
 	"github.com/psewar/vordr/internal/osv"
@@ -135,6 +136,9 @@ type Packages struct {
 	// in views were marked with - another one drops them.
 	kevs    *KEV
 	kevSeen *kev.Catalog
+	// epssSeen: as kevSeen, for the EPSS scores (ADR-0240).
+	epssScores *EPSS
+	epssSeen   *epss.Scores
 }
 
 // NewPackages loads the inventories and OSV indexes kept in stateDir. cfg nil: no OSV data.
@@ -556,6 +560,23 @@ func (p *Packages) HubView() []wire.OSVView {
 	return out
 }
 
+func (p *Packages) SetEPSS(e *EPSS) {
+	p.mu.Lock()
+	p.epssScores = e
+	p.mu.Unlock()
+}
+
+// EPSSView: nil without an epss section.
+func (p *Packages) EPSSView() *wire.EPSSView {
+	p.mu.Lock()
+	e := p.epssScores
+	p.mu.Unlock()
+	if e == nil {
+		return nil
+	}
+	return e.View()
+}
+
 // distributionViews: a distribution's releases that some image runs, each with its index's state; nothing while no
 // image runs one (the data is not needed then, and its absence is no problem). Called with p.mu held.
 func (p *Packages) distributionViews(base versions.Ecosystem, m *osvMeta, now time.Time) []wire.OSVView {
@@ -613,8 +634,12 @@ func (p *Packages) View(node string) *wire.PackagesView {
 	if p.kevs != nil {
 		cat = p.kevs.Catalog()
 	}
-	if cat != p.kevSeen { // a new KEV catalog marks anew
-		p.views, p.kevSeen = map[string]*wire.PackagesView{}, cat
+	var scores *epss.Scores
+	if p.epssScores != nil {
+		scores = p.epssScores.Scores()
+	}
+	if cat != p.kevSeen || scores != p.epssSeen { // a new KEV catalog or new scores mark anew
+		p.views, p.kevSeen, p.epssSeen = map[string]*wire.PackagesView{}, cat, scores
 	}
 	if v, ok := p.views[node]; ok {
 		return v
@@ -660,6 +685,9 @@ func (p *Packages) View(node string) *wire.PackagesView {
 					exploited++
 				}
 			}
+			if scores != nil {
+				markEPSS(&fv, found, scores)
+			}
 			if fv.Malicious {
 				malicious++
 				lv.Malicious++
@@ -681,25 +709,9 @@ func (p *Packages) View(node string) *wire.PackagesView {
 			v.KnownExploited = &exploited
 		}
 	}
-	// Malware first, then what is known to be exploited (ADR-0168), then by rating: the cut at MaxFindings drops the
-	// least urgent.
-	slices.SortStableFunc(findings, func(a, b wire.FindingView) int {
-		switch {
-		case a.Malicious != b.Malicious:
-			if a.Malicious {
-				return -1
-			}
-			return 1
-		case a.KnownExploited != b.KnownExploited:
-			if a.KnownExploited {
-				return -1
-			}
-			return 1
-		case rank(a.Severity) != rank(b.Severity):
-			return rank(a.Severity) - rank(b.Severity)
-		}
-		return strings.Compare(a.Location+"\x00"+a.Name, b.Location+"\x00"+b.Name)
-	})
+	// Malware first, then what is known to be exploited (ADR-0168), then by rating, then by EPSS score (ADR-0240): the
+	// cut at MaxFindings drops the least urgent.
+	slices.SortStableFunc(findings, mostUrgentFirst)
 	if len(findings) > wire.MaxFindings {
 		findings = findings[:wire.MaxFindings]
 	}
@@ -726,6 +738,34 @@ func (p *Packages) View(node string) *wire.PackagesView {
 	}
 	p.views[node] = v
 	return v
+}
+
+func mostUrgentFirst(a, b wire.FindingView) int {
+	switch {
+	case a.Malicious != b.Malicious:
+		if a.Malicious {
+			return -1
+		}
+		return 1
+	case a.KnownExploited != b.KnownExploited:
+		if a.KnownExploited {
+			return -1
+		}
+		return 1
+	case rank(a.Severity) != rank(b.Severity):
+		return rank(a.Severity) - rank(b.Severity)
+	case epssOf(a) != epssOf(b):
+		return cmp.Compare(epssOf(b), epssOf(a))
+	}
+	return strings.Compare(a.Location+"\x00"+a.Name, b.Location+"\x00"+b.Name)
+}
+
+// epssOf: a finding without a score sorts after every scored one.
+func epssOf(f wire.FindingView) float64 {
+	if f.EPSS == nil {
+		return -1
+	}
+	return *f.EPSS
 }
 
 // updateView: an outdated package, with what the OSV data says about its candidate and its security candidate (nil

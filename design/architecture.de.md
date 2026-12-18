@@ -1533,7 +1533,9 @@ Begründungen der Entscheidungen: [ADR-0064](../docs/adr/0064-osv-data-local-at-
 [ADR-0067](../docs/adr/0067-hub-announces-features.md) (Merkmale der Leitstelle),
 [ADR-0079](../docs/adr/0079-detect-packages-in-msix-app-containers.md) (Container von MSIX-Apps),
 [ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md) (bekannte
-Ausnutzung aus dem KEV-Katalog).
+Ausnutzung aus dem KEV-Katalog),
+[ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (Vorhersage
+der Ausnutzung aus den EPSS-Werten).
 
 Die Teile:
 
@@ -1675,7 +1677,7 @@ keine harte Grenze; die Leitstelle wird dafür nie beendet. Begründung: [ADR-00
   - `malicious` (Pakete mit Schadsoftware-Eintrag) und `vulnerable` (mit anderen Einträgen; Schadsoftware nicht
     doppelt gezählt). Beide `null`, wenn für ein Ökosystem des Hosts Daten fehlen;
   - höchstens 50 Funde, Schadsoftware zuerst, dann die bekannt ausgenutzten (KEV, unten), dann nach Bewertung der
-    Quelle (GHSA: CRITICAL … LOW), mit Kennungen, Aliasen (CVE, GHSA), `via` und `fixed_in`;
+    Quelle (GHSA: CRITICAL … LOW), innerhalb einer Bewertung nach EPSS-Wert (unten), mit Kennungen, Aliasen (CVE, GHSA), `via` und `fixed_in`;
   - `fixed_in` ist die kleinste Version, die alle Einträge des Pakets behebt; leer, wenn einer keine Behebung nennt.
     Bei Schadsoftware bleibt es immer leer: Das Paket gehört entfernt, nicht aktualisiert.
   - **Wo die Behebung liegt** (`reach`, ADR-0129), je verwundbarem Fund. Ein Halt (`holds`) hält das Paket unter
@@ -1726,6 +1728,31 @@ Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
   Ringverzögerungen und Fenster. Ob ein bekannt ausgenutzter Fund daran etwas ändern soll, wird eigens entschieden.
   Noch nicht markiert: Funde in Images (11.5) und Systemupdates.
 
+**Vorhersage der Ausnutzung (EPSS, Leitstelle).** Mit dem Abschnitt `epss:` in `hub.yaml` (er braucht `osv:`, nicht
+`kev:`) gibt die Leitstelle jedem Fund den EPSS-Wert seiner CVEs: die Wahrscheinlichkeit, die FIRST täglich
+veröffentlicht, dass eine CVE in den nächsten 30 Tagen ausgenutzt wird
+([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Ohne den
+Abschnitt holt sie nichts und bewertet nichts; das ist der Standard.
+
+- **Quelle:** die Tagesdatei (`url`, Standard `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, die auf
+  die Datei des Tages umleitet; ein Spiegel im selben Format geht auch), frei, Namensnennung erbeten; gzip-CSV von rund
+  3 MB. Gelesen werden die Kommentarzeile (`model_version`, `score_date`) und je Zeile `cve`, `epss`, `percentile`.
+- **Holen** wie der KEV-Katalog: ganz, alle 24 h, mit ETag und `Last-Modified`, die die datierte Datei hinter der
+  Umleitung erreichen; eine Umleitung weg von https wird abgelehnt. Aufbewahrt wie geholt in
+  `<state_dir>/epss/scores.csv.gz`, daneben `meta.json`.
+- **Prüfungen:** keine Kommentarzeile mit `model_version` und `score_date`, eine andere Kopfzeile oder ein
+  abgeschnittenes gzip ist `bad_feed`; keine lesbaren Zeilen, weniger als 90 % der CVEs in Gebrauch oder ein älteres
+  `score_date` als das in Gebrauch ist `implausible_feed`; dazu `download_failed`, `store_failed`. Die Werte in Gebrauch
+  bleiben, neu versucht wird nach einer Stunde. Eine Zeile mit unlesbarer Kennung oder einem Wert ausserhalb 0 … 1 fällt
+  weg und wird im Log gezählt.
+- **Zustand** in der Leitstellen-Sicht (`epss`): `ok`, `stale`, `missing` wie bei KEV, mit Code, letzter Prüfung,
+  `score_date`, `model_version` und der Zahl der CVEs.
+- **Abgleich:** die CVE-Kennungen jedes Eintrags eines Funds, genau. Der höchste Wert unter ihnen gibt dem Fund `epss`,
+  `epss_percentile` und `epss_cve`; ist keine bewertet, fehlen die Felder.
+- **Reihenfolge und was es nicht ändert:** Innerhalb einer Bewertung kommt der höhere Wert zuerst, Funde ohne Wert
+  zuletzt; ein Wert hebt einen Fund nie über eine schlechtere Bewertung, und er ändert kein Problem, kein Mindestalter,
+  keine Ringverzögerung und kein Fenster.
+
 **Gegenprobe des Abgleichs:**
 
 - Ein Bestand mit knapp 3000 Paketen ergibt eine Nachricht von rund 270 kB, weit unter der Grenze.
@@ -1737,7 +1764,8 @@ Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
 **In HA:** Sensoren „Schädliche Pakete“ und „Verwundbare Pakete“ je Host, sobald der Agent einen Bestand schickt. Ältere
 Agenten bekommen sie nicht, vorhandene bleiben. Dazu der Diagnosesensor „Schwachstellendaten“ an der Leitstelle. Mit
 `kev:` tragen die Funde im Attribut `findings` die KEV-Felder, „Verwundbare Pakete“ hat das Attribut `known_exploited`
-(die Zahl), „Schwachstellendaten“ das Attribut `kev` (den Zustand des Katalogs).
+(die Zahl), „Schwachstellendaten“ das Attribut `kev` (den Zustand des Katalogs). Mit `epss:` tragen die Funde `epss`,
+`epss_percentile` und `epss_cve`, und „Schwachstellendaten“ hat das Attribut `epss` (den Zustand der Werte).
 
 ### 11.3 Veraltete Pakete
 

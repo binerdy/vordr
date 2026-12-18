@@ -294,7 +294,8 @@ type PackagesView struct {
 	// KnownExploited (ADR-0168): of the findings, malware and vulnerable ones, those marked known_exploited. nil while
 	// the hub has no KEV catalog (no kev section, or none fetched yet), and whenever Vulnerable is nil.
 	KnownExploited *int `json:"known_exploited,omitempty"`
-	// Findings: at most MaxFindings, malware first, then the known exploited ones (ADR-0168), then by rating.
+	// Findings: at most MaxFindings, malware first, then the known exploited ones (ADR-0168), then by rating, then by
+	// EPSS score (ADR-0240).
 	Findings []FindingView `json:"findings,omitempty"`
 	// Outdated: direct packages with a newer release (11.3); nil when the agent does not ask the registries.
 	Outdated *int `json:"outdated"`
@@ -373,6 +374,11 @@ type FindingView struct {
 	KEVCVEs        []string `json:"kev_cves,omitempty"`
 	KEVAdded       string   `json:"kev_added,omitempty"`
 	KEVRansomware  bool     `json:"kev_ransomware,omitempty"`
+	// EPSS (ADR-0240): the highest score among the CVEs of the advisories, EPSSCVE the one it belongs to. All absent
+	// while the hub has no EPSS scores, and when none of the CVEs is scored.
+	EPSS           *float64 `json:"epss,omitempty"`
+	EPSSPercentile *float64 `json:"epss_percentile,omitempty"`
+	EPSSCVE        string   `json:"epss_cve,omitempty"`
 }
 
 // Where the fix of a vulnerable finding is (ADR-0129). The first four make the problem vulnerable_package.
@@ -414,6 +420,16 @@ type KEVView struct {
 	Released       *time.Time `json:"released,omitempty"` // the catalog's dateReleased
 	CatalogVersion string     `json:"catalog_version,omitempty"`
 	Entries        int        `json:"entries,omitempty"` // CVEs listed
+}
+
+// EPSSView is the state of the hub's copy of the EPSS scores (ADR-0240), with the states and codes of KEVView.
+type EPSSView struct {
+	State        string     `json:"state"`
+	Code         string     `json:"code,omitempty"`
+	Checked      *time.Time `json:"checked,omitempty"`
+	ScoreDate    *time.Time `json:"score_date,omitempty"`
+	ModelVersion string     `json:"model_version,omitempty"`
+	Entries      int        `json:"entries,omitempty"`
 }
 
 // BackupView is the host's last backup on Proxmox Backup Server as the hub's backup check sees it. An install only
@@ -588,6 +604,8 @@ type HubView struct {
 	OSV []OSVView `json:"osv,omitempty"`
 	// KEV: the hub's KEV catalog (ADR-0168); absent without a kev section in hub.yaml.
 	KEV *KEVView `json:"kev,omitempty"`
+	// EPSS: absent without an epss section in hub.yaml (ADR-0240).
+	EPSS *EPSSView `json:"epss,omitempty"`
 }
 
 // LimitsView: the thresholds after which a host counts as having a problem, in the units of hub.yaml.

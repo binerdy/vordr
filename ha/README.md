@@ -122,6 +122,11 @@ was checked and has nothing to update, e.g. as a template condition
   in `kev` (`stale`: older than `stale_hours`, newer entries may be missing). The marks change no problem and no timing
   ([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)); an
   automation can use them, e.g. `{{ state_attr('sensor.vordr_<id>_vulnerable_packages', 'known_exploited') }}`.
+- With an `epss:` section in `hub.yaml`, a finding carries the EPSS score of its CVEs (FIRST's daily probability of
+  exploitation in the next 30 days): `epss`, `epss_percentile` and the CVE it belongs to, `epss_cve`. Within one rating
+  the higher score comes first. `sensor.vordr_hub_vulnerability_data` shows the state of the scores in `epss`. The
+  scores change no problem and no timing
+  ([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)).
 - Event `vordr_ai_explanation` with the optional AI explanation of a failed run (see "AI explanations of failed
   runs").
 

@@ -177,6 +177,13 @@ func main() {
 		} else {
 			fmt.Printf("       known exploited: off (no kev section) - findings are not marked\n")
 		}
+		if e := cfg.EPSS; e != nil {
+			fmt.Printf("       exploit prediction: EPSS scores from %s every %d h, kept in %s (stale after %d h); scores "+
+				"findings, changes no problem or timing\n", e.URL, e.RefreshHours, filepath.Join(cfg.StateDir, "epss"),
+				e.StaleHours)
+		} else {
+			fmt.Printf("       exploit prediction: off (no epss section) - findings carry no EPSS score\n")
+		}
 		fmt.Printf("       %s\n", eventLogSummary(cfg))
 	case "run":
 		os.Exit(run(cfg))
@@ -348,6 +355,14 @@ func run(cfg hub.Config) int {
 		}
 		srv.Packages.SetKEV(k)
 		go k.Run(context.Background(), srv.ViewsChanged)
+	}
+	if cfg.EPSS != nil {
+		e, err := hub.NewEPSS(cfg.StateDir, *cfg.EPSS, time.Now, logger)
+		if err != nil {
+			return fail("epss", err)
+		}
+		srv.Packages.SetEPSS(e)
+		go e.Run(context.Background(), srv.ViewsChanged)
 	}
 	go srv.Packages.Run(context.Background(), srv.ViewsChanged)
 	if srv.Security, err = hub.NewSecurityFindings(cfg.StateDir, time.Now, logger); err != nil {
