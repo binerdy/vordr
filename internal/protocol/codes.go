@@ -16,8 +16,9 @@ const (
 	// installs (ADR-0096). It only ever adds a backup; it never prunes, restores or deletes.
 	VerbBackup Verb = "backup"
 	// VerbRemove: uninstalls one .NET package of a Windows host that its agent finds unused (ADR-0228), or one older copy
-	// of a program beside its newest version (ADR-0236). The scope names it in the version the host reported (ScopeDotnet,
-	// ScopeOlder); the agent checks it again right before.
+	// of a program beside its newest version (ADR-0236), or takes away a version a runner's update left (ADR-0238). The
+	// scope names it in the version the host reported (ScopeDotnet, ScopeOlder, ScopeRunner); the agent checks it again
+	// right before.
 	VerbRemove Verb = "remove"
 )
 
@@ -66,10 +67,10 @@ const (
 	// not booted another way since (ADR-0153). Someone has to look at it.
 	CodeRejectedLastRebootFailed Code = "rejected_last_reboot_failed"
 	// CodeRejectedInUse: the agent's check right before a removal found that something needs the package, or has a file of
-	// it open (ADR-0228, ADR-0236); nothing was removed.
+	// it open (ADR-0228, ADR-0236, ADR-0238); nothing was removed.
 	CodeRejectedInUse Code = "rejected_in_use"
 	// CodeRejectedChanged: the package to remove is no longer as the host reported it - gone, in another version, or it
-	// cannot be checked completely any more (ADR-0228, ADR-0236); nothing was removed.
+	// cannot be checked completely any more (ADR-0228, ADR-0236, ADR-0238); nothing was removed.
 	CodeRejectedChanged         Code = "rejected_changed"
 	CodePrecheckDiskSpace       Code = "precheck_disk_space"
 	CodePrecheckPackageDBBroken Code = "precheck_package_db_broken"

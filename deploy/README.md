@@ -211,6 +211,20 @@ newest version or another program has and nothing runs from it. Everything else 
 it and uninstall it there. Settings such as environment variables are not checked: look whether `PATH` or a script
 still names the folder of the old version. The same window, interval and burst hold as above.
 
+Older versions of a CI runner (ADR-0238): the Azure Pipelines agent and the GitHub Actions runner keep the version before
+their last update beside the one they run, and with it the vulnerabilities of its files. With this switch a client can
+have the agent take it away:
+
+```yaml
+remove:
+  older_runner_versions: true
+```
+
+The agent takes away only a version older than the one `bin` and `externals` lead to, and only when nothing starts from
+it or has its files open. It moves all its folders aside before it deletes them, or none, and stops no service. The
+runner's own update is not asked: it still has to happen in the CI system. The same window, interval and burst hold as
+above.
+
 ## Free space and watched folders (ADR-0237)
 
 Every agent reports the free space of the host's own volumes after each check, without an entry: `/` and `/boot`, on

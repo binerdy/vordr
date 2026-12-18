@@ -106,10 +106,14 @@ security_inventory:
 # Hosting Bundle) that nothing here needs, by button only; the agent checks again right before and never restarts the
 # host (ADR-0228). older_copies: an older copy of a program whose newest version is installed beside it, by button only;
 # only what Windows Installer installed for the whole machine, and only when its uninstall takes nothing the newest
-# version or another program has (ADR-0236). install.window, min_interval_h and burst hold as for an install.
+# version or another program has (ADR-0236). older_runner_versions: a version that the update of a CI runner (Azure
+# Pipelines agent, GitHub Actions runner) left beside the one it runs, by button only; only an older one, and only when
+# nothing starts from it or has its files open (ADR-0238). install.window, min_interval_h and burst hold as for an
+# install.
 remove:
   unused_dotnet: false
   older_copies: false
+  older_runner_versions: false
 # Free space of the volumes and the size of folders that may grow without end, measured after each check and shown in
 # Home Assistant (ADR-0237). Only read: nothing is deleted. Without an entry / and /boot are reported on Linux, and every
 # local fixed drive with a letter on Windows. `vordr-agent storage` prints at once what is measured.

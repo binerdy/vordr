@@ -29,6 +29,8 @@ type fakeSys struct {
 	noDrives   bool     // Windows does not say which drives there are
 	winget     WingetList
 	installer  map[string]InstallerProduct // by product code
+	links      map[string]string           // a junction by its path key -> where it leads
+	linkPaths  []string
 	touched    []string
 }
 
@@ -47,6 +49,7 @@ func newFake() *fakeSys {
 			"programdata": `C:\ProgramData`, "systemdrive": "C:", "systemroot": `C:\Windows`, "computername": "HOST-A"},
 		machine: map[string]string{}, files: map[string]*fakeFile{}, dirs: map[string]string{},
 		unreadable: map[string]bool{}, winget: WingetList{State: WingetOK, Packages: []WingetPackage{}},
+		links: map[string]string{},
 	}
 	f.dir(`C:\Windows\System32`)
 	return f
@@ -85,6 +88,12 @@ func (f *fakeSys) ReadDir(dir string) ([]Entry, error) {
 			out = append(out, Entry{Name: baseOf(p), Dir: true})
 		}
 	}
+	for _, l := range f.linkPaths {
+		if k := pathKey(l); pathKey(dirOf(l)) == key && !seen[k] {
+			seen[k] = true
+			out = append(out, Entry{Name: baseOf(l), Dir: true, Reparse: true})
+		}
+	}
 	for _, ff := range f.files {
 		if pathKey(dirOf(ff.path)) == key {
 			out = append(out, Entry{Name: baseOf(ff.path)})
@@ -102,6 +111,21 @@ func (f *fakeSys) Stat(path string) (FileInfo, error) {
 		return FileInfo{Dir: true}, nil
 	}
 	return FileInfo{}, &fs.PathError{Op: "stat", Path: path, Err: fs.ErrNotExist}
+}
+
+func (f *fakeSys) Readlink(path string) (string, error) {
+	f.touched = append(f.touched, path)
+	if target, ok := f.links[pathKey(path)]; ok {
+		return target, nil
+	}
+	return "", &fs.PathError{Op: "readlink", Path: path, Err: fs.ErrInvalid}
+}
+
+// link makes path a junction that leads to target.
+func (f *fakeSys) link(path, target string) {
+	f.links[pathKey(path)] = target
+	f.linkPaths = append(f.linkPaths, cleanPath(path))
+	f.dir(dirOf(path))
 }
 
 func (f *fakeSys) Open(path string) (io.ReadCloser, error) {

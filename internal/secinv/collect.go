@@ -39,6 +39,8 @@ type Scopes struct {
 	RemoveDotnet bool `json:"removeDotnet,omitempty"`
 	// RemoveOlder: a remove job may uninstall an older copy beside the newest version (remove.older_copies, ADR-0236).
 	RemoveOlder bool `json:"removeOlder,omitempty"`
+	// RemoveRunner: a remove job may take away a version a runner's update left (remove.older_runner_versions, ADR-0238).
+	RemoveRunner bool `json:"removeRunner,omitempty"`
 }
 
 // environment: the folders the inventory starts from.
@@ -74,6 +76,7 @@ type inventory struct {
 	runtimes   []Runtime // in the order of frameworks
 	packages   []DotnetPackage
 	older      []OlderCopy
+	runners    []Runner
 	libraries  []Library
 	winget     WingetList
 	warnings   []string
@@ -131,6 +134,7 @@ func (inv *inventory) export(opt Options, started time.Time) Inventory {
 		Products:       append([]InstalledProduct{}, inv.products...),
 		WingetPackages: append([]WingetPackage{}, inv.winget.Packages...),
 		OlderCopies:    inv.older,
+		Runners:        inv.runners,
 		Folders:        Folders{Windows: inv.env.windows, Dotnet: []DotnetRoot{}},
 		Scopes:         opt.Scopes,
 	}
@@ -184,9 +188,11 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 		inv.warn(WarnModulesUnreadable)
 	}
 	inv.products = sys.Products()
+	inv.readRunners()
 
-	// Where to look: the program folders, ProgramData and inetpub with their subfolders, the folders of the starters,
-	// and without subfolders System32, SysWOW64 and the folders of the findings' paths.
+	// Where to look: the program folders, ProgramData and inetpub with their subfolders, the folders of the starters
+	// and the version folders of the runners, and without subfolders System32, SysWOW64 and the folders of the findings'
+	// paths.
 	var recursive, flat []string
 	for _, r := range opt.Roots {
 		if r = cleanPath(r); localPath(r) {
@@ -195,6 +201,18 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 	}
 	for _, s := range inv.starters {
 		recursive = append(recursive, s.Dir)
+	}
+	for _, r := range inv.runners {
+		// The search follows no link, so it reaches a runner's versions only here: externals of every version, bin of
+		// those beside the current one. The current bin is the folder of the runner's service, searched as a starter's.
+		if r.Current != "" {
+			recursive = append(recursive, joinPath(r.Dir, "externals."+r.Current))
+		}
+		for _, v := range r.Beside {
+			for _, f := range v.Folders {
+				recursive = append(recursive, joinPath(r.Dir, f))
+			}
+		}
 	}
 	for _, d := range []string{env.programFiles, env.programFiles86, env.programData, joinPath(env.systemDrive, "inetpub")} {
 		if d != "" {
@@ -525,8 +543,9 @@ func (inv *inventory) programFolder(dir string) string {
 // belongsTo: the starters whose program's folder holds path, and the applications whose folder does.
 func (inv *inventory) belongsTo(path string) []string {
 	out := []string{}
+	left := inv.leftByRunner(path)
 	for _, s := range inv.starters {
-		if l := s.Label(); under(path, inv.programFolder(s.Dir)) && !slices.Contains(out, l) {
+		if l, folder := s.Label(), inv.programFolder(s.Dir); under(path, folder) && !samePath(folder, left) && !slices.Contains(out, l) {
 			out = append(out, l)
 		}
 	}

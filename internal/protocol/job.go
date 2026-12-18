@@ -19,7 +19,7 @@ type Job struct {
 	ID        string    `json:"job_id"`
 	Node      string    `json:"node"`
 	Verb      Verb      `json:"verb"`
-	Scope     string    `json:"scope,omitempty"`  // install: security | all | app:<id> ...; remove: dotnet:<package>, older:<copy>
+	Scope     string    `json:"scope,omitempty"`  // install: security | all | app:<id> ...; remove: dotnet:<package>, older:<copy>, runner:<version>
 	Target    string    `json:"target,omitempty"` // cancel only: the job id to cancel
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiresAt time.Time `json:"expires_at"`

@@ -175,7 +175,8 @@ type Remedy struct {
 	// Automatable: a job through the hub fixes it within this host's policy (Scope). On Windows that is a button or a
 	// command of an approved client, never the agent on its own (ADR-0086, ADR-0217).
 	Automatable bool `json:"automatable"`
-	// Scope: the scope of the job that fixes it. all, security, programs and app:<id> install, dotnet:<package> removes.
+	// Scope: the scope of the job that fixes it. all, security, programs and app:<id> install, dotnet:<package> and
+	// runner:<key> remove.
 	Scope  string `json:"scope,omitempty"`
 	Reason string `json:"reason,omitempty"` // a Reason code: why it is not automatable, or what is missing
 	Detail string `json:"detail"`           // for people
@@ -237,8 +238,8 @@ const (
 	ReasonScopeNotAllowed   = "scope_not_allowed"      // the fix is an install the host's policy does not allow
 	ReasonHeld              = "held"                   // the host's policy holds the package (install.hold, ADR-0229)
 	ReasonNoRemoveVerb      = "no_remove_verb"         // removing a file is not built (ADR-0218), or the agent is older than removing .NET (ADR-0228)
-	ReasonRemoveNotAllowed  = "remove_not_allowed"     // the host's policy does not allow removing .NET (remove.unused_dotnet)
-	ReasonStillNeeded       = "still_needed"           // the packages that bring it cannot go (DotnetPackage.Blocked)
+	ReasonRemoveNotAllowed  = "remove_not_allowed"     // the host's policy does not allow the removal (remove.unused_dotnet, remove.older_runner_versions)
+	ReasonStillNeeded       = "still_needed"           // what would have to go cannot (DotnetPackage.Blocked, RunnerVersion.Blocked)
 	ReasonNoPackage         = "no_package"             // no package of the uninstall list brings it on its own
 	ReasonSupportEnded      = "support_ended"          // the major version gets no fixes
 	ReasonOnlyUnhosted      = "only_unhosted"          // only applications nothing starts would take it

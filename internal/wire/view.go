@@ -482,6 +482,9 @@ const (
 	MaxOlderUser   = 200 // bytes of one of them; longer, it ends with "…"
 )
 
+// MaxRunnerVersions bounds Capabilities.RemoveRunner.
+const MaxRunnerVersions = 30
+
 // OlderVersionView is an installed copy of a program whose newest version is installed beside it (ADR-0235).
 type OlderVersionView struct {
 	Name    string `json:"name"`
@@ -566,6 +569,9 @@ type Capabilities struct {
 	// RemoveOlder: the older copies beside their newest version the host may uninstall ("<name>/<version>" of
 	// HostView.OlderBeside, ADR-0236): command remove_older:<name>/<version>.
 	RemoveOlder []string `json:"remove_older,omitempty"`
+	// RemoveRunner: the versions a runner's update left that the host may take away (secinv.RunnerVersion.Key, which a
+	// finding's remedy names as scope runner:<key>, ADR-0238): command remove_runner:<key>. At most MaxRunnerVersions.
+	RemoveRunner []string `json:"remove_runner,omitempty"`
 	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
 	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`

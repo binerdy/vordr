@@ -35,6 +35,7 @@ type pathFacts struct {
 	lib     *Library
 	owner   *InstalledProduct
 	exists  bool
+	runner  *runnerPlace // where it lies in a runner's folder (ADR-0238)
 }
 
 var peExtensions = []string{".exe", ".dll", ".sys", ".ocx"}
@@ -78,6 +79,15 @@ func (inv *inventory) evidence(path, version string) pathFacts {
 	if !localPath(p) {
 		pf.ev.Code = EvidenceNotChecked
 		return pf
+	}
+	if place, ok := inv.placeInRunner(p); ok {
+		pf.runner = &place
+		if place.gone && inv.remote {
+			// The inventory lists every version folder of the runner: one it does not list is gone (ADR-0238).
+			pf.ev.Exists, pf.state = ptr(false), pathGone
+			return pf
+		}
+		p = place.path // below the links, the file in the version they lead to: the search follows no link
 	}
 	for i, f := range inv.frameworks {
 		if under(p, f.Path) {
@@ -370,6 +380,11 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 	}
 	if len(runtimes) > 0 {
 		return inv.dotnetRemedy(runtimes, packages, scopes, now)
+	}
+	for _, pf := range facts {
+		if pf.exists && pf.runner != nil && pf.runner.beside != nil {
+			return runnerRemedy(*pf.runner, scopes)
+		}
 	}
 	if w := inv.wingetFor(product, own); w != nil && w.Beside != "" {
 		return &Remedy{Kind: KindManual, WingetID: w.ID, Reason: ReasonNewestBeside, Detail: "winget " + w.ID + " " + w.Beside +

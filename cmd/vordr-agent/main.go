@@ -295,6 +295,9 @@ func checkConfig(path string) int {
 	if cfg.Remove.OlderCopies {
 		fmt.Printf("       remove: an older copy of a program beside its newest version, by button, in the install window or with a reason\n")
 	}
+	if cfg.Remove.OlderRunnerVersions {
+		fmt.Printf("       remove: a version a runner's update left, by button, in the install window or with a reason\n")
+	}
 	fmt.Printf("       %s\n", rebootSummary(cfg.Reboot))
 	if b := cfg.GuestBackup; b != nil {
 		fmt.Printf("       guest backups before installs: to %s, at most %d min each (never pruned)\n", b.Storage, b.TimeoutMin)
@@ -677,6 +680,10 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 	client.OlderRemover = agent.NewOlderRemover(cfg) // only with remove.older_copies (ADR-0236)
 	if client.OlderRemover == nil && cfg.Remove.OlderCopies {
 		logger.Printf("removing older copies off: the agent runs without administrator rights")
+	}
+	client.RunnerRemover = agent.NewRunnerRemover(cfg) // only with remove.older_runner_versions (ADR-0238)
+	if client.RunnerRemover == nil && cfg.Remove.OlderRunnerVersions {
+		logger.Printf("removing older runner versions off: the agent runs without administrator rights")
 	}
 	updater, why := agent.NewSelfUpdate(cfg, path)
 	client.Updater = updater

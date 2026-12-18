@@ -188,6 +188,7 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 | `install` | `scope`: `security`, `all`, `programs` (Windows, 11.1), `app:<id>`, `pkg:<ort>[/<name>]` (pip/npm, 11.4), `image:<projekt>/<dienst>` oder `images` (Container-Images, 11.5); `outside_window` (6.4) | Updates einspielen | Umfang steht in `install.allowed_scopes` (bei `pkg:` der Ort in `packages.update`; bei `images` jeder Dienst, den ein `image:`-Eintrag nennt), Fenster offen oder ein Grund, Vorbedingungen erfüllt |
 | `remove` | `scope`: `dotnet:<paket>` (Windows); `outside_window` (6.4) | ein .NET-Paket deinstallieren, das auf dem Host niemand braucht ([security-findings.de.md](security-findings.de.md) 7.1) | `remove.unused_dotnet`, Fenster offen oder ein Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor findet es ungebraucht |
 | `remove` | `scope`: `older:<winget-paket>/<version>` (Windows); `outside_window` (6.4) | eine ältere Kopie eines Programms deinstallieren, dessen neuste Version daneben installiert ist ([security-findings.de.md](security-findings.de.md) 7.2) | `remove.older_copies`, Fenster offen oder Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor ergibt, dass nur diese Kopie geht |
+| `remove` | `scope`: `runner:<schlüssel>` (Windows); `outside_window` (6.4) | eine Version wegräumen, die das Update eines CI-Runners neben der laufenden liess ([security-findings.de.md](security-findings.de.md) 7.3) | `remove.older_runner_versions`, Fenster offen oder Grund, Mindestabstand, und die eigene Prüfung des Agenten direkt davor findet sie älter als die aktuelle Version und ungenutzt |
 | `reboot` | `outside_window` (6.4) | Neustart | `reboot.allowed`, Fenster offen oder ein Grund (nicht mit `reboot.window_only`), ein Neustart ist tatsächlich nötig, der letzte ist nicht gescheitert, und `reboot.idle_check` sagt „frei“ (10.2) |
 | `agent_update` | signiertes Manifest, Einmal-Token | Agent tauscht sich selbst | `agent_update.enabled`; Manifest vom Betreiber signiert |
 | `cancel` | `job_id` | Lauf abbrechen; **nicht gebaut** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): im Protokoll festgelegt, die Leitstelle sendet es nicht, und ein Agent beantwortet es mit `rejected_unsupported` | gälte nur bis zum Beginn der Paketinstallation; danach läuft der Paketmanager zu Ende, sonst bliebe das System halb aktualisiert |
@@ -197,7 +198,9 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 kommen nie vom Hub. `dotnet:<paket>` nennt ein Paket, das der Agent selbst als ungebraucht gemeldet hat, und er schlägt
 es noch einmal nach, bevor er handelt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md));
 dasselbe gilt für eine Kopie, die `older:…` nennt
-([ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)).
+([ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)), und für die
+Version eines Runners, die `runner:…` nennt; ihr Schlüssel ist ein Hash und kein Pfad
+([ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md)).
 
 Bewusst nicht vorhanden: Befehle ausführen, Dateien übertragen, Konfiguration ändern, Pakete neu installieren, andere
 Pakete entfernen, beliebige Dienste neu starten.
@@ -466,8 +469,8 @@ Ergebnisse (`problem` = setzt `binary_sensor.<node>_problem`):
 | `rejected_not_allowed` | die lokale Richtlinie verbietet das Verb (z. B. `reboot` bei `reboot.allowed: false`) | Richtlinie des Hosts | nein |
 | `rejected_unsupported` | diese Agent-Version oder Plattform kann das Verb nicht; der Hub hätte es nicht schicken dürfen | Agent aktualisieren | ja |
 | `rejected_not_idle` | die eigene Leerlauf-Prüfung des Hosts (`reboot.idle_check`) sagt „beschäftigt“ oder konnte nicht sagen, dass er frei ist; nichts wurde neu gestartet ([ADR-0155](../docs/adr/0155-an-idle-check-of-the-host-can-hold-a-reboot.md)) | warten, bis die eigenen Aufgaben des Hosts fertig sind, dann erneut neu starten | nein |
-| `rejected_in_use` | Entfernen eines .NET-Pakets oder einer älteren Kopie: Eine Site, ein Dienst, eine Aufgabe, eine Applikation auf der Platte oder ein laufender Prozess braucht es; das Detail nennt sie, und nichts wurde entfernt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md), [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)) | es lassen, oder zuerst beenden oder umstellen, was es braucht | nein |
-| `rejected_changed` | Entfernen eines .NET-Pakets oder einer älteren Kopie: Es ist weg, oder der Host kann nicht mehr sagen, dass niemand es braucht und nichts anderes mitgeht; nichts wurde entfernt | das nächste Inventar des Hosts ansehen | nein |
+| `rejected_in_use` | Entfernen eines .NET-Pakets, einer älteren Kopie oder der Version eines Runners: Eine Site, ein Dienst, eine Aufgabe, eine Applikation auf der Platte oder ein laufender Prozess braucht es; das Detail nennt sie, und nichts wurde entfernt ([ADR-0228](../docs/adr/0228-unused-dotnet-packages-are-removed-by-their-own-installer.md), [ADR-0236](../docs/adr/0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md)) | es lassen, oder zuerst beenden oder umstellen, was es braucht | nein |
+| `rejected_changed` | Entfernen eines .NET-Pakets, einer älteren Kopie oder der Version eines Runners: Es ist weg, oder der Host kann nicht mehr sagen, dass niemand es braucht und nichts anderes mitgeht; nichts wurde entfernt | das nächste Inventar des Hosts ansehen | nein |
 | `rejected_last_reboot_failed` | der letzte Neustart über Vördr hat nicht gewirkt (`failed_verification`), und der Host ist seither nicht anders neu gestartet ([ADR-0153](../docs/adr/0153-a-reboot-that-did-not-take-holds-further-reboots-until-the-host-boots-another-way.md)) | den Host einmal anders neu starten; nachsehen, warum der letzte Neustart nicht half | ja |
 | `precheck_disk_space` | zu wenig Platz (Paket-Cache, `/boot`) | aufräumen | ja |
 | `precheck_package_db_broken` | Paketdatenbank unterbrochen (`dpkg --audit` nicht leer) | `dpkg --configure -a` von Hand | ja |
@@ -690,7 +693,7 @@ Eine `update`-Entität erwartet zwei Versionen; für eine Paketmenge gibt es kei
 
 Befehle kommen als `command` über `/v1/ha` ([ha-integration.de.md](ha-integration.de.md), Abschnitt 5): `check`, `install`
 (Standardumfang), `install_security`, `install_app:<id>`, `remove_dotnet:<paket>`,
-`remove_older:<winget-paket>/<version>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte und
+`remove_older:<winget-paket>/<version>`, `remove_runner:<schlüssel>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte und
 Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts und
 gegen die Rolle des Clients (12), bevor sie einen Auftrag signiert; der Agent prüft trotzdem selbst.
 

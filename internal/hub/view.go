@@ -136,7 +136,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 	var reasons []string
 	var failedCode protocol.Code
 	older, removableOlder := s.older(e)
-	v.Capabilities.RemoveOlder = removableOlder
+	v.Capabilities.RemoveOlder, v.Capabilities.RemoveRunner = removableOlder, s.runnerVersions(e)
 	if rep := e.LastReport; rep != nil {
 		at := rep.CheckedAt
 		v.LastReport = &at
@@ -326,6 +326,15 @@ func (s *Server) removable(e Entry) []string {
 	return s.Security.Removable(e.Node)
 }
 
+// runnerVersions: the versions a runner's update left that the host's agent may take away and finds removable in its
+// last inventory (ADR-0238).
+func (s *Server) runnerVersions(e Entry) []string {
+	if s.Security == nil || !slices.Contains(e.Verbs, protocol.VerbRemove) {
+		return nil
+	}
+	return s.Security.RunnerVersions(e.Node)
+}
+
 // older: the older copies of the host's last inventory, and which of them its agent may uninstall (ADR-0236).
 func (s *Server) older(e Entry) (copies []secinv.OlderCopy, removable []string) {
 	if s.Security == nil {
@@ -459,6 +468,19 @@ func (s *Server) Resolve(node, cmd string) (protocol.Verb, string, AdminCode) {
 			return "", "", AdminVerbUnsupported
 		}
 		if _, removable := s.older(e); !slices.Contains(removable, sc.Package) {
+			return "", "", AdminNotAllowed
+		}
+		return protocol.VerbRemove, sc.String(), AdminOK
+	case strings.HasPrefix(cmd, "remove_runner:"):
+		// A version a runner's update left, which the host's last inventory says can go (ADR-0238).
+		sc, ok := protocol.ParseScope("runner:" + strings.TrimPrefix(cmd, "remove_runner:"))
+		if !ok {
+			return "", "", AdminBadRequest
+		}
+		if !slices.Contains(e.Verbs, protocol.VerbRemove) {
+			return "", "", AdminVerbUnsupported
+		}
+		if !slices.Contains(s.runnerVersions(e), sc.Package) {
 			return "", "", AdminNotAllowed
 		}
 		return protocol.VerbRemove, sc.String(), AdminOK
