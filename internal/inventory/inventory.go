@@ -1,6 +1,7 @@
 // Package inventory finds the packages of language package managers on a host - pip, pipx and virtual environments
-// for Python, npm for Node.js (global, Node-RED, projects) - by reading what they installed: the metadata in
-// site-packages and the package.json files under node_modules. It starts no package manager and asks no registry;
+// for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications - by reading what they
+// installed: the metadata in site-packages, the package.json files under node_modules, the *.deps.json of an
+// application. It starts no package manager and asks no registry;
 // the hub matches the result against its OSV data (design/architecture.md, section 11.2).
 package inventory
 
@@ -24,6 +25,9 @@ const (
 	KindNpmDir    = "npm-dir"    // a folder with package.json and node_modules: Node-RED's user folder, a project
 	KindPipSite   = "pip-site"   // site-packages of an interpreter (pip system-wide or --user)
 	KindVenv      = "venv"       // a virtual environment (pyvenv.cfg), pipx apps included
+	// KindDotnetApp: a .NET application folder with a *.deps.json, ecosystem NuGet (ADR-0243). Only read for a hub
+	// that announces NuGet (wire.FeatureEcosystem), and never updated by Vördr: the vendor or the build ships them.
+	KindDotnetApp = "dotnet-app"
 	// KindContainer: the images of the running containers (ADR-0113, package images), ecosystem oci. Only reported
 	// to a hub that announces it (wire.FeatureContainers), and never updated by Vördr.
 	KindContainer = "container"
@@ -166,6 +170,9 @@ type Options struct {
 	Detect     bool         // also the well-known places (Detected)
 	Configured []Configured // from agent.yaml
 	Now        func() time.Time
+	// Extra: the ecosystems beyond PyPI and npm the hub takes (versions.Ecosystem.Extra, ADR-0243); locations of
+	// another one are not read.
+	Extra []versions.Ecosystem
 }
 
 // Collect reads every location. Locations found twice (detected and configured) are read once, under the
@@ -196,11 +203,14 @@ func collect(o Options, detected func() []Found) []Location {
 	seenID := map[string]int{}
 	var out []Location
 	for _, c := range cands {
-		key := filepath.Clean(c.path)
-		if runtime.GOOS == "windows" { // Windows ignores case: agent.yaml may write a path differently than Glob finds it
+		key := string(EcosystemOf(c.kind)) + "|" + filepath.Clean(c.path) // a .NET app can share an npm project's folder
+		if runtime.GOOS == "windows" {                                    // Windows ignores case: agent.yaml may write a path differently than Glob finds it
 			key = strings.ToLower(key)
 		}
 		if seenPath[key] {
+			continue
+		}
+		if eco := EcosystemOf(c.kind); eco.Extra() && !slices.Contains(o.Extra, eco) {
 			continue
 		}
 		seenPath[key] = true
@@ -215,13 +225,13 @@ func collect(o Options, detected func() []Found) []Location {
 }
 
 func read(id, kind, path string) Location {
-	loc := Location{ID: id, Kind: kind, Path: path, Packages: []Package{}}
+	loc := Location{ID: id, Kind: kind, Ecosystem: EcosystemOf(kind), Path: path, Packages: []Package{}}
 	switch kind {
 	case KindNpmGlobal, KindNpmDir:
-		loc.Ecosystem = versions.Npm
 		readNpm(&loc)
+	case KindDotnetApp:
+		readDotnet(&loc)
 	default:
-		loc.Ecosystem = versions.PyPI
 		readPython(&loc)
 	}
 	slices.SortFunc(loc.Packages, func(a, b Package) int {
@@ -254,7 +264,9 @@ func expand(c Configured) []match {
 type kindAt struct{ kind, path, suffix string }
 
 // classify says what a configured folder holds: a virtual environment, a project with one (.venv, venv), an npm
-// folder, a site-packages folder. A project with both Python and npm packages yields two locations, "-py" and "-npm".
+// folder, a site-packages folder, a .NET application. A project with both Python and npm packages yields two
+// locations, "-py" and "-npm"; a .NET application beside either is "-nuget", and the others keep their ids, whether
+// the hub takes NuGet or not.
 func classify(dir string) []kindAt {
 	var out []kindAt
 	base := strings.ToLower(filepath.Base(dir))
@@ -276,6 +288,13 @@ func classify(dir string) []kindAt {
 	}
 	if len(out) == 2 {
 		out[0].suffix, out[1].suffix = "py", "npm"
+	}
+	if isDotnetApp(dir) {
+		suffix := ""
+		if len(out) > 0 {
+			suffix = "nuget"
+		}
+		out = append(out, kindAt{KindDotnetApp, dir, suffix})
 	}
 	return out
 }
@@ -311,6 +330,8 @@ var (
 	// PyPI: PEP 508 names. npm: the registry's rules, old mixed-case names included.
 	pypiName = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$`)
 	npmName  = regexp.MustCompile(`^(?:@[A-Za-z0-9][A-Za-z0-9-._~]{0,99}/)?[A-Za-z0-9][A-Za-z0-9-._~]{0,213}$`) // never a leading "-": no option
+	// NuGet: the gallery's package ids, at most 100 characters.
+	nugetName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
 )
 
 // validEntry: names and versions become arguments of pip and npm later (updates) and travel to the hub; anything
@@ -321,8 +342,11 @@ func validEntry(eco versions.Ecosystem, name, version string) bool {
 		!protocol.PlainText(version) {
 		return false
 	}
-	if eco == versions.Npm {
+	switch eco {
+	case versions.Npm:
 		return npmName.MatchString(name) && len(name) <= 214
+	case versions.NuGet:
+		return nugetName.MatchString(name)
 	}
 	return pypiName.MatchString(name)
 }

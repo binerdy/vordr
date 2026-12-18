@@ -1476,7 +1476,9 @@ Rationale for the decisions: [ADR-0064](../docs/adr/0064-osv-data-local-at-the-h
 [ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md) (known
 exploitation from the KEV catalog),
 [ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (exploit
-prediction from the EPSS scores).
+prediction from the EPSS scores),
+[ADR-0243](../docs/adr/0243-nuget-packages-of-dotnet-applications-are-read-from-their-deps-json.md) (NuGet packages of
+.NET applications).
 
 The parts:
 
@@ -1488,7 +1490,7 @@ The parts:
 | 11.5 | reporting container images (rebuilt, newer tag), rebuilds by button (ADR-0113, ADR-0119) |
 
 **Inventory (agent).** A *location* (`location`) is a place where a package manager has installed. It has a kind, an
-ecosystem (`PyPI` or `npm`, as OSV writes them) and an id following the rules of the app ids:
+ecosystem (`PyPI`, `npm` or `NuGet`, as OSV writes them) and an id following the rules of the app ids:
 
 | Kind | What | Read from |
 |---|---|---|
@@ -1496,6 +1498,7 @@ ecosystem (`PyPI` or `npm`, as OSV writes them) and an id following the rules of
 | `npm-dir` | a folder with `package.json` and `node_modules`: Node-RED's user folder, a project | as above; direct is what `package.json` requires |
 | `pip-site` | `site-packages` of an interpreter (pip system-wide or `--user`) | `*.dist-info/METADATA`, `*.egg-info` |
 | `venv` | a virtual environment (`pyvenv.cfg`), also the apps of pipx | as above |
+| `dotnet-app` | a .NET application folder (ADR-0243); only for a hub that announces `ecosystem:NuGet`, never updated | `*.deps.json`: the libraries of type `package`; direct is what the application's own projects depend on |
 
 - **No package manager runs, nobody outside is asked.** The agent reads only the metadata that pip and npm leave
   behind. This works the same as root and as LocalSystem, also in other users' profiles, and costs little
@@ -1515,6 +1518,11 @@ ecosystem (`PyPI` or `npm`, as OSV writes them) and an id following the rules of
     (`powershell-pip-user-python312-bob`, `store-pip-user-python312-bob`). A run of the agent *inside* such an app
     (`vordr-agent packages` from the shell of an MSIX app) would see these packages twice; so start test runs from an
     ordinary PowerShell.
+  - .NET applications ([ADR-0243](../docs/adr/0243-nuget-packages-of-dotnet-applications-are-read-from-their-deps-json.md)),
+    a folder with a `*.deps.json`: on Linux `/opt/*`, `/srv/*`, `/var/www/*`; on Windows `%ProgramFiles%\*`,
+    `%ProgramFiles%\*\*`, `C:\inetpub\wwwroot` and its subfolders. The id is `dotnet-<what the stars matched>`. Only
+    for a hub whose `status` names `ecosystem:NuGet`, which it does with `NuGet` in `osv.ecosystems`: another hub
+    would show the counts as unknown. Vördr does not update them and asks no registry; a fix is `by_hand`.
   - Empty folders are not a location; every Debian host has the empty `/usr/local/lib/python3.11/dist-packages`.
   - **Deliberately not:** `/usr/lib/python3/dist-packages`. apt manages that folder. Debian backports fixes
     without changing the upstream version, and OSV's PyPI ranges do not know this: There would be false findings. apt
@@ -1524,7 +1532,8 @@ ecosystem (`PyPI` or `npm`, as OSV writes them) and an id following the rules of
   `*`, then each match is a location with the id `<id>-<what the star matched>`: `/opt/*/venv` with the `id`
   `services` gives the location `services-router` for `/opt/router/venv`, `D:\projekte\*` with `projekte` gives the
   location `projekte-webapp` for a project `D:\projekte\webapp`. A match may be the environment itself or a project that
-  has it in `.venv` or `venv`; if a project has Python and npm, two locations result (`-py`, `-npm`).
+  has it in `.venv` or `venv`; if a project has Python and npm, two locations result (`-py`, `-npm`). A .NET
+  application beside one of them becomes a location of its own, `-nuget`; the others keep their ids.
 - **Per package:** name, version, `direct` (installed on its own: top level of `npm -g`, required in `package.json`,
   for Python no other distribution of the environment requires it, extras not counted) and `via` (for nested
   npm packages the top package it came with; updating that one helps).

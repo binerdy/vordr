@@ -232,6 +232,21 @@ func (p *Packages) ImageContentsOn() bool {
 	return false
 }
 
+// ExtraEcosystems: the ecosystems of osv.ecosystems beyond PyPI and npm whose locations the hub asks agents for
+// (wire.FeatureEcosystem, ADR-0243).
+func (p *Packages) ExtraEcosystems() []versions.Ecosystem {
+	if p.cfg == nil {
+		return nil
+	}
+	var out []versions.Ecosystem
+	for _, e := range p.cfg.Ecosystems {
+		if versions.Ecosystem(e).Extra() {
+			out = append(out, versions.Ecosystem(e))
+		}
+	}
+	return out
+}
+
 // neededReleases: the releases of the distribution that the hosts' images run, as their last inventories say.
 func (p *Packages) neededReleases(base versions.Ecosystem) []versions.Ecosystem {
 	p.mu.Lock()

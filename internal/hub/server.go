@@ -307,6 +307,9 @@ func (s *Server) features() []string {
 	if s.Packages.ImageContentsOn() {
 		f = append(f, wire.FeatureImageContents) // a distribution's dump in osv.ecosystems (ADR-0120)
 	}
+	for _, e := range s.Packages.ExtraEcosystems() {
+		f = append(f, wire.FeatureEcosystem(string(e)))
+	}
 	return f
 }
 

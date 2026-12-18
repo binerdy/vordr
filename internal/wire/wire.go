@@ -119,6 +119,11 @@ const (
 	FeatureHybrid = "hybrid_signatures"
 )
 
+// FeatureEcosystem: the hub matches the packages of ecosystem e, one beyond PyPI and npm (versions.Ecosystem.Extra),
+// with its OSV data, as "ecosystem:<e>" (ADR-0243). An agent reads such locations only for a hub that announced it:
+// an older hub, or one without e in osv.ecosystems, would show their counts as unknown.
+func FeatureEcosystem(e string) string { return "ecosystem:" + e }
+
 // SystemInventory is the security inventory of a Windows host (design/security-findings.md 3.1 and 6): the report of
 // `vordr-agent inventory` without a list, with what checking findings needs (secinv.Inventory). The hub refuses it
 // whole when it is larger than MaxSystemInventory or a field is out of its bound (internal/hub/secfindings.go,

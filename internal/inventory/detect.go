@@ -21,7 +21,8 @@ type place struct {
 
 // Detected returns the well-known locations of this operating system that exist and are not empty: global npm,
 // pip outside the distribution's own folder, pip --user, pipx apps, Node-RED user folders; under Windows also global
-// npm and pip --user inside MSIX app containers (ADR-0079). Folders a distribution's package manager owns
+// npm and pip --user inside MSIX app containers (ADR-0079); .NET applications in the folders applications are
+// installed to (ADR-0243). Folders a distribution's package manager owns
 // (/usr/lib/python3/dist-packages under Debian) are left out: apt keeps those, and their versions carry backported
 // fixes that OSV's upstream ranges do not know.
 func Detected() []Found {
@@ -30,6 +31,7 @@ func Detected() []Found {
 
 func places(goos, systemDrive, programFiles string) []place {
 	fixed := func(id string) func([]string) string { return func([]string) string { return id } }
+	dotnet := func(p []string) string { return trimID("dotnet-" + strings.Join(p, "-")) }
 	if goos == "windows" {
 		if systemDrive == "" {
 			systemDrive = "C:"
@@ -65,6 +67,10 @@ func places(goos, systemDrive, programFiles string) []place {
 			// Python from the Microsoft Store puts pip --user here, not under Roaming.
 			{users + `\AppData\Local\Packages\PythonSoftwareFoundation.Python.*\LocalCache\local-packages\*\site-packages`,
 				KindPipSite, pyID("store-pip-user")},
+			{programFiles + `\*`, KindDotnetApp, dotnet},
+			{programFiles + `\*\*`, KindDotnetApp, dotnet},
+			{systemDrive + `\inetpub\wwwroot`, KindDotnetApp, fixed("dotnet-wwwroot")},
+			{systemDrive + `\inetpub\wwwroot\*`, KindDotnetApp, dotnet},
 		}
 	}
 	return []place{
@@ -79,6 +85,9 @@ func places(goos, systemDrive, programFiles string) []place {
 		{"/opt/pipx/venvs/*", KindVenv, func(p []string) string { return trimID("pipx-" + p[0]) }},
 		{"/root/.node-red", KindNpmDir, fixed("node-red")},
 		{"/home/*/.node-red", KindNpmDir, func(p []string) string { return trimID("node-red-" + p[0]) }},
+		{"/opt/*", KindDotnetApp, dotnet},
+		{"/srv/*", KindDotnetApp, dotnet},
+		{"/var/www/*", KindDotnetApp, dotnet},
 	}
 }
 
@@ -132,6 +141,8 @@ func holdsPackages(kind, dir string) bool {
 		return exists(filepath.Join(dir, "package.json")) && exists(filepath.Join(dir, "node_modules"))
 	case KindVenv:
 		return exists(filepath.Join(dir, "pyvenv.cfg"))
+	case KindDotnetApp:
+		return isDotnetApp(dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

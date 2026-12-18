@@ -78,6 +78,7 @@ osv:
   # them, and downloads a distribution's dump only while some image runs one of its releases (Debian about 80 MB,
   # Alpine about 10 MB; it checks the disk first). Its indexes stay on disk and are matched one at a time.
   # ecosystems: [PyPI, npm, Debian, Alpine]
+  # Add NuGet to match the packages of .NET applications (*.deps.json, ADR-0243): the hub then asks agents for them.
   refresh_hours: 24                     # an unchanged dump costs one request (ETag)
   stale_hours: 72                       # older data shows as stale in Home Assistant
 
