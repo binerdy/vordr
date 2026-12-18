@@ -46,11 +46,13 @@ type DotnetRoot struct {
 // Match checks findings against an inventory the host reported, with the rules of Run, but without reading anything:
 // a path the inventory does not cover is not_checked, and its finding unknown rather than guessed (ADR-0216). The
 // inventory lists every release below a .NET installation's shared folder, so a path in a release folder it does not
-// list is gone, as on the host; so is a path in a version folder of a runner that it does not list (ADR-0238). Scopes
-// are the host's own, from the inventory.
+// list is gone, as on the host; so is a path in a version folder of a runner that it does not list (ADR-0238), and a
+// library in a folder the search went through in full that it does not list (ADR-0239). Scopes are the host's own,
+// from the inventory.
 func Match(in Inventory, findings []Finding, now time.Time) []FindingCheck {
 	inv := &inventory{remote: true, env: environment{windows: in.Folders.Windows}, products: in.Products,
-		winget: WingetList{State: in.Winget.State, Packages: in.WingetPackages}, runners: in.Runners}
+		winget: WingetList{State: in.Winget.State, Packages: in.WingetPackages}, runners: in.Runners,
+		scan: in.Scan, warnings: in.Warnings}
 	for _, r := range in.Folders.Dotnet {
 		inv.roots = append(inv.roots, dotnetRoot{Path: r.Path, Arch: r.Architecture})
 	}
@@ -69,6 +71,25 @@ func Match(in Inventory, findings []Finding, now time.Time) []FindingCheck {
 		out = append(out, inv.check(f, in.Scopes, now))
 	}
 	return out
+}
+
+// searchedAway reports whether p names a library the search collects in a folder it went through in full: one the
+// inventory does not list is not there (ADR-0239). Never with an inventory that does not say where the search went,
+// whose search ran out of time or whose list of what it left out is cut, nor below what it left out: a link, a
+// junction, a folder or file it could not read, or an excluded folder.
+func (inv *inventory) searchedAway(p string) bool {
+	s := inv.scan
+	if !opensslName.MatchString(baseOf(p)) || len(s.Searched) == 0 || s.UnsearchedCut ||
+		slices.Contains(inv.warnings, WarnScanIncomplete) ||
+		slices.ContainsFunc(s.Unsearched, func(u string) bool { return under(p, u) }) {
+		return false
+	}
+	return slices.ContainsFunc(s.Searched, func(f SearchedFolder) bool {
+		if !f.Recursive {
+			return samePath(dirOf(p), f.Path)
+		}
+		return under(p, f.Path) && !slices.ContainsFunc(s.Excluded, func(x string) bool { return under(p, x) && !under(f.Path, x) })
+	})
 }
 
 // releaseFolder reports whether p lies in a release folder below <root>\shared\<framework>\ - a folder the inventory

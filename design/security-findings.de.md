@@ -90,6 +90,11 @@ In Go gelesen, ohne etwas zu starten, das es findet
   Konten, unter denen Dienste laufen
   ([ADR-0232](../docs/adr/0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md)). `scan.method` sagt, wie gesucht
   wurde: `known-locations` oder `all-drives`.
+- **Wo gesucht wurde:** `scan.searched` nennt jeden Ordner, in dem die Suche begann, mit oder ohne Unterordner;
+  `scan.excluded`, was sie darunter auslässt; `scan.unsearched`, was sie nicht betreten hat – Junctions, Links, Ordner
+  und Bibliotheken, die sie nicht lesen konnte –, höchstens 2000, darüber hinaus `scan.unsearchedCut`. Die Leitstelle
+  braucht das, um eine Bibliothek, die weg ist, von einer zu unterscheiden, die die Suche nie sah (6,
+  [ADR-0239](../docs/adr/0239-the-inventory-says-where-it-searched-so-the-hub-knows-a-library-is-gone.md)).
 - **Kopien von .NET,** etwa eine Sicherung des Ordners `dotnet`, sind keine Applikationen: Ihre
   `runtimeconfig.json`-Dateien gehören zu den Frameworks und dem SDK daneben.
 
@@ -152,7 +157,7 @@ dazu, sich als Maschinenkonto zu verbinden. Gründe: ADR-0216.
 
 Unter `bin` oder `externals` eines Runners steht ein Pfad für dieselbe Datei in der Version, auf die sie zeigen. Ein
 Pfad in einem Versionsordner eines Runners, den das Inventar nicht aufführt, ist weg, auch an der Leitstelle
-(ADR-0238).
+(ADR-0238). Ebenso eine OpenSSL-Bibliothek in einem Ordner, den die Suche ganz durchging (3.1, ADR-0239).
 
 ## 5. Die Arten der Behebung einzeln
 
@@ -225,6 +230,11 @@ Identische Kopien anderswo werden genannt. Dateien von Windows selbst sind keine
 das Inventar kennt und die dorthin kopiert wurden. Entfernen: das Verb `remove`, durch Verschieben in eine
 Quarantäne (7.4, noch nicht gebaut).
 
+Eine Bibliothek einer anderen Hauptversion als das installierte Produkt, in dessen Ordner sie liegt, ist ebenfalls ein
+Kandidat, mit dem Grund `no_remove_verb`, solange kein Prozess sie geladen hat: OpenSSL 4 hat seine Bibliotheken
+umbenannt, und sein Installer lässt die von OpenSSL 3 daneben liegen. Das Update des Produkts ersetzt sie nicht, also
+ist es kein `winget-upgrade` (ADR-0239).
+
 Auch eine Datei in einer Version, die das Update eines Runners neben der laufenden liess, ist ein Kandidat, mit dem Scope
 `runner:<schlüssel>`: Die ganze Version geht (7.3). Wo sie nicht kann, ist der Grund `still_needed` mit den Gründen aus
 7.3; wo die Richtlinie des Hosts es nicht erlaubt, `remove_not_allowed`.
@@ -274,7 +284,10 @@ nicht an den Agenten; die Leitstelle gleicht ab.
   `<state_dir>/security/<node>.json` und gleicht sie mit der Funktion des Befehls ab (`secinv.Match`), nach jeder
   neuen Liste und jedem neuen Inventar. Sie liest nichts auf dem Host: Ein Pfad, den das Inventar nicht abdeckt, ist
   `not_checked` und sein Fund `unknown` statt geraten; ein Pfad in einem Release-Ordner unter dem `shared`-Ordner einer
-  .NET-Installation, den das Inventar nicht listet, ist weg, wie am Host.
+  .NET-Installation, den das Inventar nicht listet, ist weg, wie am Host. Ebenso eine OpenSSL-Bibliothek, die das
+  Inventar nicht listet, in einem Ordner, den die Suche ganz durchging: unter einem Ordner in `scan.searched`, nicht
+  unter einem, den sie ausliess oder nicht betrat, aus einer Suche, der die Zeit nicht ausging (ADR-0239). Ein Inventar
+  ohne `scan.searched`, von einem Agenten davor, ergibt `not_checked`.
 - **Leitstelle → Clients:** Die Host-Sicht bekommt `security_findings` (das Feld `security` bleibt die Zahl der
   ausstehenden Sicherheitsupdates): wann die Leitstelle Liste und Inventar genommen hat, die Zahlen pro Status, die
   Funde mit Status, Produkt und Behebung (höchstens 500, ohne die Belege, die an der Leitstelle bleiben), die
@@ -409,6 +422,7 @@ Host.
 | `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes, .NET-Pakete | 3, gebaut |
 | `HostView.older_beside` | pro älterer Kopie `removable`, `blocked`, `used_by` | 4, gebaut |
 | `system_inventory` `runners` | pro Runner seine aktuelle Version und die Versionen daneben mit `removable`, `blocked`, `usedBy` | 4, gebaut |
+| `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | wo die Suche war und was sie ausliess | 3, gebaut |
 | `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, gebaut); `remove.files` | 3, 4 |
 | Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete, ältere Kopien und Versionen von Runnern |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (gebaut); `remove_file` | 4 |
@@ -457,4 +471,6 @@ Leitstelle vor den Agenten, wie jede neue Nachricht.
 - An der Leitstelle wird ein Pfad, den das Inventar nicht abdeckt (ein Programm wie `chrome.exe`), nicht gelesen: Sein
   Fund ist `present`, solange das Produkt die gemeldete Version hat, und `unknown`, sobald es neuer ist – `fixed` nur am
   Host. Funde zu .NET-Runtimes, OpenSSL-Bibliotheken, Deinstallationseinträgen, den Versionen eines Runners und Funde
-  ohne Pfade bekommen die Antwort des Hosts.
+  ohne Pfade bekommen die Antwort des Hosts. Eine OpenSSL-Bibliothek hinter einer Junction, in einem Ordner, den die
+  Suche ausliess, oder auf einem Host, dessen Liste des Ausgelassenen ihre Grenze erreichte, bleibt dort `unknown`,
+  wenn sie weg ist.

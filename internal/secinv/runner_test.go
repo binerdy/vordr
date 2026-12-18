@@ -193,11 +193,12 @@ func TestAFindingGoesWithTheRunnersOlderVersion(t *testing.T) {
 		t.Errorf("on the host: %+v", local)
 	}
 
-	// A path in a version folder the runner still has, but whose file the search did not find, stays unknown.
+	// A library in a version folder the runner still has, but which the search, gone through the folder, did not find,
+	// is not there either (ADR-0239).
 	f = withRunner()
 	in = Collect(context.Background(), f, Options{Node: "host-a"})
 	other := Finding{Software: "OpenSSL", Version: "3.5.5", Paths: []string{runnerDir + `\externals.4.273.0\other\libssl-3-x64.dll`}}
-	if got := Match(in, []Finding{other}, time.Now())[0]; got.Status != StatusUnknown {
+	if got := Match(in, []Finding{other}, time.Now())[0]; got.Status != StatusNotFound {
 		t.Errorf("not listed in a folder that is there: %+v", got)
 	}
 }

@@ -256,6 +256,16 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 		inv.warn(WarnScanIncomplete) // the time ran out: what the search did not reach is missing from the report
 	}
 	inv.scan.UnreadableDirectories = s.unreadable
+	inv.scan.Searched, inv.scan.Unsearched, inv.scan.UnsearchedCut = s.searched, s.unsearched, s.cut
+	for _, x := range exclude {
+		switch {
+		case x == "":
+		case !reportable(x):
+			inv.scan.Unsearched, inv.scan.UnsearchedCut = nil, true
+		default:
+			inv.scan.Excluded = append(inv.scan.Excluded, x)
+		}
+	}
 
 	inv.roots = []dotnetRoot{{Path: joinPath(env.programFiles, "dotnet"), Arch: "x64"}}
 	if env.programFiles86 != "" {
@@ -337,6 +347,24 @@ type search struct {
 	order      []string
 	seen       map[string]bool
 	unreadable int
+	// What the inventory says of the search (Scan.Searched, Unsearched, UnsearchedCut).
+	searched   []SearchedFolder
+	unsearched []string
+	cut        bool
+}
+
+func (s *search) skipped(path string) { skip(&s.unsearched, &s.cut, path) }
+
+// skip notes a path the search did not enter or read; past MaxUnsearched, or with a path the report cannot carry, the
+// whole list is cut and no missing library counts as gone.
+func skip(list *[]string, cut *bool, path string) {
+	switch {
+	case *cut:
+	case len(*list) >= MaxUnsearched || !reportable(path):
+		*cut, *list = true, nil
+	default:
+		*list = append(*list, path)
+	}
 }
 
 func wanted(name string) bool {
@@ -351,6 +379,13 @@ func (s *search) walk(ctx context.Context, start string, recurse bool, exclude [
 	start = cleanPath(start)
 	if start == "" || !s.sys.FixedDrive(start) {
 		return
+	}
+	if !slices.ContainsFunc(s.searched, func(f SearchedFolder) bool { return f.Recursive == recurse && samePath(f.Path, start) }) {
+		if !reportable(start) {
+			s.cut, s.unsearched = true, nil
+		} else {
+			s.searched = append(s.searched, SearchedFolder{Path: start, Recursive: recurse})
+		}
 	}
 	var skip []string
 	for _, x := range exclude {
@@ -373,21 +408,27 @@ func (s *search) walk(ctx context.Context, start string, recurse bool, exclude [
 			continue
 		case err != nil:
 			s.unreadable++
+			s.skipped(dir)
 			continue
 		}
 		for _, e := range entries {
 			path := joinPath(dir, e.Name)
 			switch {
 			case e.Reparse:
+				if (e.Dir && recurse) || (!e.Dir && wanted(e.Name)) {
+					s.skipped(path) // not followed: what lies behind it is not known
+				}
 			case e.Dir && recurse && !slices.ContainsFunc(skip, func(x string) bool { return under(path, x) }):
 				if !reportable(path) {
 					s.unreadable++
+					s.skipped(dir) // the folder the report can name instead
 					continue
 				}
 				stack = append(stack, path)
 			case !e.Dir && wanted(e.Name):
 				if !reportable(path) {
 					s.unreadable++
+					s.skipped(dir)
 					continue
 				}
 				if k := pathKey(path); s.files[k] == "" {
@@ -577,6 +618,9 @@ func (inv *inventory) readLibraries(files []string, findings []Finding) {
 			continue
 		}
 		st, err := inv.sys.Stat(file)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			skip(&inv.scan.Unsearched, &inv.scan.UnsearchedCut, file) // there, but not to be read: not gone
+		}
 		if err != nil || st.Dir {
 			continue // gone since the folder was listed
 		}

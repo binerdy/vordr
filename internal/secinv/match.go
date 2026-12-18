@@ -119,8 +119,9 @@ func (inv *inventory) evidence(path, version string) pathFacts {
 	}
 	pf.family = inv.sharedFamily(p)
 	if inv.remote {
-		// At the hub nothing is read (ADR-0216): only a release folder the inventory would list is known to be gone.
-		if pf.family != "" && inv.releaseFolder(p) {
+		// At the hub nothing is read (ADR-0216): only a release folder the inventory would list, and a library in a
+		// folder the search went through in full (ADR-0239), is known to be gone.
+		if pf.family != "" && inv.releaseFolder(p) || inv.searchedAway(p) {
 			pf.ev.Exists, pf.state = ptr(false), pathGone
 			return pf
 		}
@@ -363,6 +364,9 @@ func status(fd Finding, facts []pathFacts, product *found) string {
 // remedy: what fixes a finding that is still there, tried in the order of the shared format.
 func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own *InstalledProduct, st string,
 	scopes Scopes, packages []string, now time.Time) *Remedy {
+	if r := leftoverBeside(fd, facts, product, own); r != nil {
+		return r
+	}
 	if w := inv.wingetFor(product, own); w != nil && w.Available != "" {
 		r := &Remedy{Kind: KindWingetUpgrade, WingetID: w.ID, AvailableVersion: w.Available,
 			Detail: "winget " + w.ID + " " + w.Installed + " -> " + w.Available}
@@ -437,6 +441,36 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 		r.Detail += "; winget did not answer (" + inv.winget.State + ")"
 	}
 	return r
+}
+
+// leftoverBeside: libraries of another major version than the installed product whose folder holds them, e.g. those of
+// OpenSSL 3 beside OpenSSL 4, which renamed its libraries. The product's update replaces its own files, not these, so
+// it is no remedy (ADR-0239); nil where a process loaded one of them or another product claims the finding.
+func leftoverBeside(fd Finding, facts []pathFacts, product *found, own *InstalledProduct) *Remedy {
+	if product == nil || product.arp == nil || own != nil && own != product.arp {
+		return nil
+	}
+	have, okHave := numericVersion(product.version)
+	want, okWant := numericVersion(fd.Version)
+	if !okHave || !okWant || have[0] == want[0] {
+		return nil
+	}
+	libraries := 0
+	for _, pf := range facts {
+		switch {
+		case !pf.exists:
+		case pf.lib == nil || len(pf.ev.LoadedBy) > 0:
+			return nil
+		default:
+			libraries++
+		}
+	}
+	if libraries == 0 {
+		return nil
+	}
+	return &Remedy{Kind: KindRemoveCandidate, Reason: ReasonNoRemoveVerb, Detail: "left beside " +
+		strings.TrimSpace(product.name+" "+product.version) + ", another major version, whose update does not replace it; " +
+		"removing is not built (ADR-0218)"}
 }
 
 // packagesOf: the .NET packages a finding is about - those that bring a release one of its paths lies in, and the one
