@@ -275,4 +275,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0239](0239-the-inventory-says-where-it-searched-so-the-hub-knows-a-library-is-gone.md) | The inventory says where it searched, so the hub knows a library is gone | accepted | 2026-12-18 |
 | [0240](0240-only-the-maintainers-commits-must-carry-a-no-reply-address.md) | Only the maintainer's commits must carry a no-reply address | accepted | 2026-12-18 |
 | [0241](0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) | Exploit prediction comes from the EPSS scores, fetched whole at the hub | accepted | 2026-12-18 |
+| [0242](0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md) | Security findings carry KEV and EPSS, and neither needs osv | accepted | 2026-12-18 |
 <!-- adr-index:end -->

@@ -106,7 +106,8 @@ JSON-Nachrichten über WebSocket, wie der Agenten-Tunnel; `protocol: 1` im Hello
 und `capabilities` (welche Knöpfe es geben darf: Verb angekündigt **und** von der Richtlinie erlaubt).
 `security_findings` fehlt, bis die Leitstelle die Liste eines Hosts und sein Sicherheitsinventar hat, und ist der
 Abgleich des einen mit dem anderen: `list_at`, `inventory_at`, `counts` je Status, die Funde mit Status, Produkt und
-Behebung (ohne Belege) und die .NET-Runtimes mit ihrer Bewertung ([security-findings.de.md](security-findings.de.md) 6).
+Behebung (ohne Belege) und ihren KEV- und EPSS-Markierungen, wo die Leitstelle `kev:` oder `epss:` hat, und die
+.NET-Runtimes mit ihrer Bewertung ([security-findings.de.md](security-findings.de.md) 6).
 `readings` fehlt, bis der Host welche geschickt hat, und ist seine letzte Messung: `checked_at`, `volumes` und `folders`,
 je mit ID, Code und Zahlen in Bytes (architecture.de.md 7.7). Ein Client übergeht Felder, die er nicht kennt. Hier darf
 `null` stehen – es ist unser Protokoll, die Integration macht daraus `None`.

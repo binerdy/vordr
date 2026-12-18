@@ -143,7 +143,7 @@ func newTestKEV(t *testing.T, dir string, ks *kevServer, clk *clock) *KEV {
 	t.Helper()
 	cfg := KEVConfig{URL: ks.ts.URL + "/feeds/known_exploited_vulnerabilities.json"}
 	cfg.applyDefaults()
-	if issues := cfg.check(true); len(issues) > 0 {
+	if issues := cfg.check(); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 	k, err := NewKEV(dir, cfg, clk.now, log.New(io.Discard, "", 0))
@@ -563,13 +563,16 @@ func TestKEVConfigCheck(t *testing.T) {
 	if n := kevIssues(issues); len(n) > 0 || cfg.KEV.URL != "https://mirror.example/kev.json" || cfg.KEV.RefreshHours != 6 {
 		t.Errorf("a mirror: %+v %v", cfg.KEV, n)
 	}
+	if cfg, issues := ParseConfig([]byte("tls_cert: x\ntls_key: y\nkev: {}\n")); cfg.KEV == nil || len(kevIssues(issues)) > 0 {
+		t.Errorf("kev without osv refused, it marks the security findings (ADR-0242): %v", issues)
+	}
 	if cfg, _ := ParseConfig([]byte("tls_cert: x\ntls_key: y\nosv: {}\n")); cfg.KEV != nil {
 		t.Error("KEV on without a kev section")
 	}
 
 	_, issues = ParseConfig([]byte("tls_cert: x\ntls_key: y\nkev: {url: 'http://mirror.example/kev.json', " +
 		"refresh_hours: 200, stale_hours: 2}\n"))
-	want := []string{"kev: needs the osv section", "kev.url: must be an https:// URL", "kev.refresh_hours:",
+	want := []string{"kev.url: must be an https:// URL", "kev.refresh_hours:",
 		"kev.stale_hours:"}
 	got := kevIssues(issues)
 	if len(got) != len(want) {

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/psewar/vordr/internal/epss"
+	"github.com/psewar/vordr/internal/kev"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -458,7 +460,7 @@ func TestASecurityViewStaysWithinItsSize(t *testing.T) {
 			TaskIDs: []string{strings.Repeat("t", 150)}}
 	}
 	h := &securityHost{Inventory: &in, InventoryAt: &now, List: list, ListAt: &now}
-	v := securityView(h, now)
+	v := securityView(h, now, nil, nil)
 	raw, _ := json.Marshal(v)
 	if len(raw) > wire.MaxSecurityFindingsBytes || !v.Cut || len(v.Findings) == 0 || len(v.Findings) == len(list) {
 		t.Fatalf("%d bytes, cut %v, %d findings", len(raw), v.Cut, len(v.Findings))
@@ -468,7 +470,108 @@ func TestASecurityViewStaysWithinItsSize(t *testing.T) {
 	}
 	// A host's usual view is not cut.
 	h.List = winList()
-	if v := securityView(h, now); v.Cut || len(v.Findings) != 4 || len(v.Runtimes[1].UsedBy) != wire.MaxSecurityRuntimeUsers {
+	if v := securityView(h, now, nil, nil); v.Cut || len(v.Findings) != 4 || len(v.Runtimes[1].UsedBy) != wire.MaxSecurityRuntimeUsers {
 		t.Fatalf("a usual view: cut %v, %d findings", v.Cut, len(v.Findings))
+	}
+}
+
+// securityMarks: a catalog that lists the CVE of winList's chrome finding with ransomware use, and scores for it and for a CVE
+// of no finding.
+func securityMarks(t *testing.T) (*kev.Catalog, *epss.Scores) {
+	t.Helper()
+	cat, err := kev.Parse(kevFeed(t, "2026.12.18", append(filler(18), kevEntry{"CVE-2026-120311", "2026-12-01", "Known"})...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scores, err := epss.Parse(epssFile(t, "2026-12-18", append(epssFiller(18),
+		epssRow{"CVE-2026-120311", 0.93120, 0.99810}, epssRow{"CVE-2026-100001", 0.5, 0.9})...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cat, scores
+}
+
+// ADR-0242: a finding of the list is marked from the CVEs of its own entry; one without a listed or scored CVE, or
+// without CVEs, is not. Without a catalog and scores nothing is marked.
+func TestSecurityFindingsAreMarkedWithKEVAndEPSS(t *testing.T) {
+	now := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
+	in := winInventory()
+	h := &securityHost{Inventory: &in, InventoryAt: &now, List: winList(), ListAt: &now}
+	cat, scores := securityMarks(t)
+
+	v := securityView(h, now, cat, scores)
+	chrome := v.Findings[0]
+	if !chrome.KnownExploited || !slices.Equal(chrome.KEVCVEs, []string{"CVE-2026-120311"}) || chrome.KEVAdded != "2026-12-01" ||
+		!chrome.KEVRansomware {
+		t.Errorf("KEV of chrome: %+v", chrome)
+	}
+	if chrome.EPSS == nil || *chrome.EPSS != 0.9312 || chrome.EPSSPercentile == nil || *chrome.EPSSPercentile != 0.9981 ||
+		chrome.EPSSCVE != "CVE-2026-120311" {
+		t.Errorf("EPSS of chrome: %+v", chrome)
+	}
+	for _, f := range v.Findings[1:] {
+		if f.KnownExploited || f.EPSS != nil || f.EPSSCVE != "" || f.KEVCVEs != nil {
+			t.Errorf("%s marked without a CVE: %+v", f.Software, f)
+		}
+	}
+	raw, _ := json.Marshal(v.Findings[0])
+	for _, key := range []string{`"knownExploited":true`, `"kevCves":["CVE-2026-120311"]`, `"kevAdded":"2026-12-01"`,
+		`"kevRansomware":true`, `"epss":0.9312`, `"epssPercentile":0.9981`, `"epssCve":"CVE-2026-120311"`} {
+		if !strings.Contains(string(raw), key) {
+			t.Errorf("%s missing in %s", key, raw)
+		}
+	}
+
+	only := securityView(h, now, nil, scores)
+	if only.Findings[0].KnownExploited || only.Findings[0].EPSS == nil {
+		t.Errorf("scores without a catalog: %+v", only.Findings[0])
+	}
+	plain := securityView(h, now, nil, nil)
+	raw, _ = json.Marshal(plain.Findings[0])
+	if strings.Contains(string(raw), "kev") || strings.Contains(string(raw), "epss") || strings.Contains(string(raw), "knownExploited") {
+		t.Errorf("marks without a kev or epss section: %s", raw)
+	}
+}
+
+// ADR-0242: SetMarks marks the views of every host; a new catalog or new scores mark them anew on Remark, and a list
+// taken afterwards is marked as it comes.
+func TestSecurityFindingsAreMarkedAnewWhenTheDataChanges(t *testing.T) {
+	now := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
+	sec, err := NewSecurityFindings(t.TempDir(), func() time.Time { return now }, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sec.SetInventory("win", winInventory()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sec.SetList("win", winList()); err != nil {
+		t.Fatal(err)
+	}
+	if f := sec.View("win").Findings[0]; f.KnownExploited || f.EPSS != nil {
+		t.Fatalf("marked before SetMarks: %+v", f)
+	}
+
+	cat, scores := securityMarks(t)
+	var current *kev.Catalog
+	sec.SetMarks(func() (*kev.Catalog, *epss.Scores) { return current, scores })
+	if f := sec.View("win").Findings[0]; f.KnownExploited || f.EPSS == nil || *f.EPSS != 0.9312 {
+		t.Fatalf("scores only: %+v", f)
+	}
+	current = cat
+	if f := sec.View("win").Findings[0]; f.KnownExploited {
+		t.Fatal("marked anew without Remark")
+	}
+	sec.Remark()
+	if f := sec.View("win").Findings[0]; !f.KnownExploited {
+		t.Fatalf("not marked anew on Remark: %+v", f)
+	}
+
+	list := winList()
+	list[3].CVEs = []secinv.CVE{{ID: "CVE-2026-100001"}}
+	if err := sec.SetList("win", list); err != nil {
+		t.Fatal(err)
+	}
+	if f := sec.View("win").Findings[3]; f.EPSS == nil || *f.EPSS != 0.5 || f.EPSSCVE != "CVE-2026-100001" {
+		t.Fatalf("a new list is not marked: %+v", f)
 	}
 }

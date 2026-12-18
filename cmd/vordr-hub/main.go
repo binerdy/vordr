@@ -172,14 +172,14 @@ func main() {
 		}
 		if k := cfg.KEV; k != nil {
 			fmt.Printf("       known exploited: KEV catalog from %s every %d h, kept in %s (stale after %d h); marks "+
-				"findings, changes no problem or timing\n", k.URL, k.RefreshHours, filepath.Join(cfg.StateDir, "kev"),
+				"package and security findings, changes no problem or timing\n", k.URL, k.RefreshHours, filepath.Join(cfg.StateDir, "kev"),
 				k.StaleHours)
 		} else {
 			fmt.Printf("       known exploited: off (no kev section) - findings are not marked\n")
 		}
 		if e := cfg.EPSS; e != nil {
 			fmt.Printf("       exploit prediction: EPSS scores from %s every %d h, kept in %s (stale after %d h); scores "+
-				"findings, changes no problem or timing\n", e.URL, e.RefreshHours, filepath.Join(cfg.StateDir, "epss"),
+				"package and security findings, changes no problem or timing\n", e.URL, e.RefreshHours, filepath.Join(cfg.StateDir, "epss"),
 				e.StaleHours)
 		} else {
 			fmt.Printf("       exploit prediction: off (no epss section) - findings carry no EPSS score\n")
@@ -348,13 +348,21 @@ func run(cfg hub.Config) int {
 	if err != nil {
 		return fail("packages", err)
 	}
+	if srv.Security, err = hub.NewSecurityFindings(cfg.StateDir, time.Now, logger); err != nil {
+		return fail("security findings", err)
+	}
+	// A new KEV catalog or new EPSS scores mark the security findings anew before the views go out (ADR-0242).
+	marksChanged := func() {
+		srv.Security.Remark()
+		srv.ViewsChanged()
+	}
 	if cfg.KEV != nil {
 		k, err := hub.NewKEV(cfg.StateDir, *cfg.KEV, time.Now, logger)
 		if err != nil {
 			return fail("kev", err)
 		}
 		srv.Packages.SetKEV(k)
-		go k.Run(context.Background(), srv.ViewsChanged)
+		go k.Run(context.Background(), marksChanged)
 	}
 	if cfg.EPSS != nil {
 		e, err := hub.NewEPSS(cfg.StateDir, *cfg.EPSS, time.Now, logger)
@@ -362,12 +370,12 @@ func run(cfg hub.Config) int {
 			return fail("epss", err)
 		}
 		srv.Packages.SetEPSS(e)
-		go e.Run(context.Background(), srv.ViewsChanged)
+		go e.Run(context.Background(), marksChanged)
+	}
+	if cfg.KEV != nil || cfg.EPSS != nil {
+		srv.Security.SetMarks(srv.Packages.Marks)
 	}
 	go srv.Packages.Run(context.Background(), srv.ViewsChanged)
-	if srv.Security, err = hub.NewSecurityFindings(cfg.StateDir, time.Now, logger); err != nil {
-		return fail("security findings", err)
-	}
 	if srv.Readings, err = hub.NewHostReadings(cfg.StateDir, logger); err != nil {
 		return fail("readings", err)
 	}

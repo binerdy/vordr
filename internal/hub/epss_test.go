@@ -141,7 +141,7 @@ func newTestEPSS(t *testing.T, dir string, es *epssServer, clk *clock) *EPSS {
 	t.Helper()
 	cfg := EPSSConfig{URL: es.ts.URL + epssPath}
 	cfg.applyDefaults()
-	if issues := cfg.check(true); len(issues) > 0 {
+	if issues := cfg.check(); len(issues) > 0 {
 		t.Fatal(issues)
 	}
 	e, err := NewEPSS(dir, cfg, clk.now, log.New(io.Discard, "", 0))
@@ -445,12 +445,15 @@ func TestEPSSConfigCheck(t *testing.T) {
 	if n := prefixed(issues, "epss"); len(n) > 0 {
 		t.Errorf("issues with the defaults: %v", n)
 	}
+	if cfg, issues := ParseConfig([]byte("tls_cert: x\ntls_key: y\nepss: {}\n")); cfg.EPSS == nil || len(prefixed(issues, "epss")) > 0 {
+		t.Errorf("epss without osv refused, it scores the security findings (ADR-0242): %v", issues)
+	}
 	if cfg, _ := ParseConfig([]byte("tls_cert: x\ntls_key: y\nosv: {}\n")); cfg.EPSS != nil {
 		t.Error("EPSS on without an epss section")
 	}
 	_, issues = ParseConfig([]byte("tls_cert: x\ntls_key: y\nepss: {url: 'http://mirror.example/epss.csv.gz', " +
 		"refresh_hours: 200, stale_hours: 2}\n"))
-	want := []string{"epss: needs the osv section", "epss.url: must be an https:// URL", "epss.refresh_hours:",
+	want := []string{"epss.url: must be an https:// URL", "epss.refresh_hours:",
 		"epss.stale_hours:"}
 	got := prefixed(issues, "epss")
 	if len(got) != len(want) {

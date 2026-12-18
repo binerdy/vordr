@@ -46,12 +46,8 @@ func (e *EPSSConfig) applyDefaults() {
 	}
 }
 
-func (e *EPSSConfig) check(osvOn bool) []string {
+func (e *EPSSConfig) check() []string {
 	var out []string
-	if !osvOn {
-		out = append(out, "epss: needs the osv section - the scores mark the findings of the OSV data, without it "+
-			"there is nothing to mark; add osv or delete epss")
-	}
 	if u, err := url.Parse(e.URL); err != nil || u.Scheme != "https" || u.Host == "" {
 		out = append(out, "epss.url: must be an https:// URL")
 	}

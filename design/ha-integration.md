@@ -101,8 +101,9 @@ JSON messages over WebSocket, like the agent tunnel; `protocol: 1` in the hello.
 (`true`/`false`/`null` with reason, packages, answered signals), `last_report`, `last_run` and `capabilities` (which
 buttons there may be: verb announced **and** allowed by the policy). `security_findings`, absent until the hub has a
 host's list and its security inventory, is the check of the one against the other: `list_at`, `inventory_at`,
-`counts` per status, the findings with status, product and remedy (without the evidence), and the .NET runtimes with
-their assessment ([security-findings.md](security-findings.md) 6). `readings`, absent until the host sent some, is its
+`counts` per status, the findings with status, product and remedy (without the evidence) and their KEV and EPSS marks
+where the hub has `kev:` or `epss:`, and the .NET runtimes with their assessment
+([security-findings.md](security-findings.md) 6). `readings`, absent until the host sent some, is its
 last reading: `checked_at`, `volumes` and `folders`, each with its id, code and numbers in bytes (architecture.md 7.7).
 A client ignores fields it does not know. `null` may appear here – it is our protocol, and the integration turns it into
 `None`.

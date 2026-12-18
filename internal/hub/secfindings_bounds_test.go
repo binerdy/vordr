@@ -173,7 +173,7 @@ func TestASecurityViewWithLargeRuntimesStaysWithinItsSize(t *testing.T) {
 		t.Fatalf("the inventory is within its bounds: %v", o.notTaken())
 	}
 	h := &securityHost{Inventory: &in, InventoryAt: &now, List: winList(), ListAt: &now}
-	v := securityView(h, now)
+	v := securityView(h, now, nil, nil)
 	raw, _ := json.Marshal(v)
 	if len(raw) > wire.MaxSecurityFindingsBytes || !v.Cut || len(v.Runtimes) == wire.MaxSecurityRuntimes {
 		t.Fatalf("%d bytes, cut %v, %d runtimes", len(raw), v.Cut, len(v.Runtimes))
