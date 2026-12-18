@@ -1478,7 +1478,9 @@ exploitation from the KEV catalog),
 [ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (exploit
 prediction from the EPSS scores),
 [ADR-0243](../docs/adr/0243-nuget-packages-of-dotnet-applications-are-read-from-their-deps-json.md) (NuGet packages of
-.NET applications).
+.NET applications),
+[ADR-0244](../docs/adr/0244-go-modules-of-go-programs-are-read-from-their-build-information.md) (Go modules of Go
+programs).
 
 The parts:
 
@@ -1490,7 +1492,7 @@ The parts:
 | 11.5 | reporting container images (rebuilt, newer tag), rebuilds by button (ADR-0113, ADR-0119) |
 
 **Inventory (agent).** A *location* (`location`) is a place where a package manager has installed. It has a kind, an
-ecosystem (`PyPI`, `npm` or `NuGet`, as OSV writes them) and an id following the rules of the app ids:
+ecosystem (`PyPI`, `npm`, `NuGet` or `Go`, as OSV writes them) and an id following the rules of the app ids:
 
 | Kind | What | Read from |
 |---|---|---|
@@ -1499,6 +1501,7 @@ ecosystem (`PyPI`, `npm` or `NuGet`, as OSV writes them) and an id following the
 | `pip-site` | `site-packages` of an interpreter (pip system-wide or `--user`) | `*.dist-info/METADATA`, `*.egg-info` |
 | `venv` | a virtual environment (`pyvenv.cfg`), also the apps of pipx | as above |
 | `dotnet-app` | a .NET application folder (ADR-0243); only for a hub that announces `ecosystem:NuGet`, never updated | `*.deps.json`: the libraries of type `package`; direct is what the application's own projects depend on |
+| `go-binaries` | a folder of Go programs (ADR-0244); only for a hub that announces `ecosystem:Go`, never updated | the build information in each binary: its main module (direct), its modules and `stdlib` in the toolchain's release |
 
 - **No package manager runs, nobody outside is asked.** The agent reads only the metadata that pip and npm leave
   behind. This works the same as root and as LocalSystem, also in other users' profiles, and costs little
@@ -1523,6 +1526,10 @@ ecosystem (`PyPI`, `npm` or `NuGet`, as OSV writes them) and an id following the
     `%ProgramFiles%\*\*`, `C:\inetpub\wwwroot` and its subfolders. The id is `dotnet-<what the stars matched>`. Only
     for a hub whose `status` names `ecosystem:NuGet`, which it does with `NuGet` in `osv.ecosystems`: another hub
     would show the counts as unknown. Vördr does not update them and asks no registry; a fix is `by_hand`.
+  - Go programs ([ADR-0244](../docs/adr/0244-go-modules-of-go-programs-are-read-from-their-build-information.md)),
+    a folder with a Go binary: on Linux `/usr/local/bin`, `/opt/*`, `/opt/*/bin`, `go/bin` of root and `/home/*`; on
+    Windows `%ProgramFiles%\*`, `%ProgramFiles%\*\bin`, `go\bin` of each user. Only for a hub that names
+    `ecosystem:Go`; places of an ecosystem the hub does not take are not even opened. Not `/usr/bin`: apt keeps it.
   - Empty folders are not a location; every Debian host has the empty `/usr/local/lib/python3.11/dist-packages`.
   - **Deliberately not:** `/usr/lib/python3/dist-packages`. apt manages that folder. Debian backports fixes
     without changing the upstream version, and OSV's PyPI ranges do not know this: There would be false findings. apt
@@ -1533,7 +1540,8 @@ ecosystem (`PyPI`, `npm` or `NuGet`, as OSV writes them) and an id following the
   `services` gives the location `services-router` for `/opt/router/venv`, `D:\projekte\*` with `projekte` gives the
   location `projekte-webapp` for a project `D:\projekte\webapp`. A match may be the environment itself or a project that
   has it in `.venv` or `venv`; if a project has Python and npm, two locations result (`-py`, `-npm`). A .NET
-  application beside one of them becomes a location of its own, `-nuget`; the others keep their ids.
+  application or Go programs beside one of them become a location of their own, `-nuget` or `-go`; the others keep
+  their ids.
 - **Per package:** name, version, `direct` (installed on its own: top level of `npm -g`, required in `package.json`,
   for Python no other distribution of the environment requires it, extras not counted) and `via` (for nested
   npm packages the top package it came with; updating that one helps).

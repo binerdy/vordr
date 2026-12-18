@@ -28,8 +28,8 @@ func TestFeatureEcosystemNuGet(t *testing.T) {
 	}
 }
 
-func TestNuGetIsAnOSVEcosystem(t *testing.T) {
-	for ecos, ok := range map[string]bool{"NuGet": true, "nuget": false, "Go": false} {
+func TestExtraEcosystemsAreOSVEcosystems(t *testing.T) {
+	for ecos, ok := range map[string]bool{"NuGet": true, "nuget": false, "Go": true, "golang": false} {
 		cfg := &OSVConfig{Ecosystems: []string{ecos}}
 		cfg.applyDefaults()
 		if got := len(cfg.check()) == 0; got != ok {
