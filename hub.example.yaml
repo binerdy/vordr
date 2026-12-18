@@ -91,7 +91,7 @@ kev:
   stale_hours: 72                       # a catalog not confirmed for longer shows as stale in Home Assistant
 
 # Optional, needs osv: give each finding the EPSS score of its CVEs, the probability that they are exploited in the
-# next 30 days, published daily by FIRST (free, attribution requested; ADR-0240). The hub fetches the whole file
+# next 30 days, published daily by FIRST (free, attribution requested; ADR-0241). The hub fetches the whole file
 # (gzip CSV, about 3 MB) from one more host, keeps it in <state_dir>/epss and looks the CVEs up itself; nothing of a
 # host goes along. It only scores (epss, epss_percentile, epss_cve) and orders findings of the same rating by it;
 # problems and timing stay as they are. Without this section the hub fetches nothing and scores nothing.

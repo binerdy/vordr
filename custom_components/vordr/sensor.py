@@ -233,7 +233,7 @@ class HostPackageFindings(VordrHostEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         packages = self._packages()
         # reach and held_by (ADR-0129): where the fix is, and what keeps the package below it; known_exploited and the
-        # kev_ fields (ADR-0168): a CVE of the finding is in the KEV catalog; epss fields (ADR-0240): its EPSS score
+        # kev_ fields (ADR-0168): a CVE of the finding is in the KEV catalog; epss fields (ADR-0241): its EPSS score
         keys = (
             "location",
             "name",
@@ -580,7 +580,7 @@ class HubPendingApprovals(VordrHubEntity, SensorEntity):
 class HubVulnerabilityData(VordrHubEntity, SensorEntity):
     """When the hub last fetched its OSV data (the oldest of its ecosystems); unknown while one has none, or when the
     hub has no osv section. The state of each ecosystem is in the attributes, and with a kev or epss section the state
-    of the KEV catalog (ADR-0168) or the EPSS scores (ADR-0240)."""
+    of the KEV catalog (ADR-0168) or the EPSS scores (ADR-0241)."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC

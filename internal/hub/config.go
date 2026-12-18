@@ -49,7 +49,7 @@ type Config struct {
 	// whose CVE it lists (ADR-0168).
 	KEV *KEVConfig `yaml:"kev"`
 	// EPSS: with it (and osv), the hub fetches FIRST's daily EPSS scores and adds the score to each finding
-	// (ADR-0240).
+	// (ADR-0241).
 	EPSS *EPSSConfig `yaml:"epss"`
 	// EventLog: with it, events.jsonl is rotated by size and the full files are kept up to a number (ADR-0172).
 	// Without it the event log only grows, as before.

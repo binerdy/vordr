@@ -1475,7 +1475,7 @@ Rationale for the decisions: [ADR-0064](../docs/adr/0064-osv-data-local-at-the-h
 [ADR-0079](../docs/adr/0079-detect-packages-in-msix-app-containers.md) (containers of MSIX apps),
 [ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md) (known
 exploitation from the KEV catalog),
-[ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (exploit
+[ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (exploit
 prediction from the EPSS scores).
 
 The parts:
@@ -1669,7 +1669,7 @@ section it fetches nothing and marks nothing; that is the default.
 
 **Exploit prediction (EPSS, hub).** With the section `epss:` in `hub.yaml` (it needs `osv:`, not `kev:`), the hub gives
 every finding the EPSS score of its CVEs: the probability, published daily by FIRST, that a CVE is exploited in the
-next 30 days ([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Without the
+next 30 days ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Without the
 section it fetches nothing and scores nothing; that is the default.
 
 - **Source:** the daily file (`url`, default `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, which

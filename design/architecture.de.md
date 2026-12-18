@@ -1534,7 +1534,7 @@ Begründungen der Entscheidungen: [ADR-0064](../docs/adr/0064-osv-data-local-at-
 [ADR-0079](../docs/adr/0079-detect-packages-in-msix-app-containers.md) (Container von MSIX-Apps),
 [ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md) (bekannte
 Ausnutzung aus dem KEV-Katalog),
-[ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (Vorhersage
+[ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (Vorhersage
 der Ausnutzung aus den EPSS-Werten).
 
 Die Teile:
@@ -1731,7 +1731,7 @@ Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
 **Vorhersage der Ausnutzung (EPSS, Leitstelle).** Mit dem Abschnitt `epss:` in `hub.yaml` (er braucht `osv:`, nicht
 `kev:`) gibt die Leitstelle jedem Fund den EPSS-Wert seiner CVEs: die Wahrscheinlichkeit, die FIRST täglich
 veröffentlicht, dass eine CVE in den nächsten 30 Tagen ausgenutzt wird
-([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Ohne den
+([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Ohne den
 Abschnitt holt sie nichts und bewertet nichts; das ist der Standard.
 
 - **Quelle:** die Tagesdatei (`url`, Standard `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, die auf

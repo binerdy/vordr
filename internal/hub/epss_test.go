@@ -404,7 +404,7 @@ func TestEPSSRun(t *testing.T) {
 	}
 }
 
-// EPSS changes no problem (ADR-0240).
+// EPSS changes no problem (ADR-0241).
 func TestEPSSOffAndTheHostView(t *testing.T) {
 	f := newViewFixture(t)
 	clk := &clock{t: f.now}

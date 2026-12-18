@@ -452,7 +452,7 @@ Aus, solange `hub.yaml` nicht `ha_approves_hosts: true` setzt; `check-config` ne
   als `known_exploited`, `sensor.vordr_hub_vulnerability_data` den Zustand des Katalogs als `kev`. Jedes fehlt, solange
   die Leitstelle es nicht schickt (kein Abschnitt `kev:` oder noch kein Katalog). Die Integration entscheidet daraus
   nichts: keine Reparatur, kein Ereignis, kein neuer Text.
-- **Vorhersage der Ausnutzung** ([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)):
+- **Vorhersage der Ausnutzung** ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)):
   `epss`, `epss_percentile` und `epss_cve` jedes Funds gehen ebenso im Attribut `findings` durch;
   `sensor.vordr_hub_vulnerability_data` hat den Zustand der Werte als `epss`. Sie fehlen, solange die Leitstelle sie
   nicht schickt (kein Abschnitt `epss:`, noch keine Werte oder keine bewertete CVE). Keine Entscheidung, kein neuer Text.

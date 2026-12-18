@@ -1,5 +1,5 @@
 // Package epss reads the daily EPSS scores of FIRST (https://www.first.org/epss/data). The hub fetches the whole file
-// and looks CVE ids up locally, so no finding of a host leaves the network (ADR-0240).
+// and looks CVE ids up locally, so no finding of a host leaves the network (ADR-0241).
 package epss
 
 import (

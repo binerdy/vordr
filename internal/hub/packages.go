@@ -136,7 +136,7 @@ type Packages struct {
 	// in views were marked with - another one drops them.
 	kevs    *KEV
 	kevSeen *kev.Catalog
-	// epssSeen: as kevSeen, for the EPSS scores (ADR-0240).
+	// epssSeen: as kevSeen, for the EPSS scores (ADR-0241).
 	epssScores *EPSS
 	epssSeen   *epss.Scores
 }
@@ -709,7 +709,7 @@ func (p *Packages) View(node string) *wire.PackagesView {
 			v.KnownExploited = &exploited
 		}
 	}
-	// Malware first, then what is known to be exploited (ADR-0168), then by rating, then by EPSS score (ADR-0240): the
+	// Malware first, then what is known to be exploited (ADR-0168), then by rating, then by EPSS score (ADR-0241): the
 	// cut at MaxFindings drops the least urgent.
 	slices.SortStableFunc(findings, mostUrgentFirst)
 	if len(findings) > wire.MaxFindings {

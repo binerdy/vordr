@@ -295,7 +295,7 @@ type PackagesView struct {
 	// the hub has no KEV catalog (no kev section, or none fetched yet), and whenever Vulnerable is nil.
 	KnownExploited *int `json:"known_exploited,omitempty"`
 	// Findings: at most MaxFindings, malware first, then the known exploited ones (ADR-0168), then by rating, then by
-	// EPSS score (ADR-0240).
+	// EPSS score (ADR-0241).
 	Findings []FindingView `json:"findings,omitempty"`
 	// Outdated: direct packages with a newer release (11.3); nil when the agent does not ask the registries.
 	Outdated *int `json:"outdated"`
@@ -374,7 +374,7 @@ type FindingView struct {
 	KEVCVEs        []string `json:"kev_cves,omitempty"`
 	KEVAdded       string   `json:"kev_added,omitempty"`
 	KEVRansomware  bool     `json:"kev_ransomware,omitempty"`
-	// EPSS (ADR-0240): the highest score among the CVEs of the advisories, EPSSCVE the one it belongs to. All absent
+	// EPSS (ADR-0241): the highest score among the CVEs of the advisories, EPSSCVE the one it belongs to. All absent
 	// while the hub has no EPSS scores, and when none of the CVEs is scored.
 	EPSS           *float64 `json:"epss,omitempty"`
 	EPSSPercentile *float64 `json:"epss_percentile,omitempty"`
@@ -422,7 +422,7 @@ type KEVView struct {
 	Entries        int        `json:"entries,omitempty"` // CVEs listed
 }
 
-// EPSSView is the state of the hub's copy of the EPSS scores (ADR-0240), with the states and codes of KEVView.
+// EPSSView is the state of the hub's copy of the EPSS scores (ADR-0241), with the states and codes of KEVView.
 type EPSSView struct {
 	State        string     `json:"state"`
 	Code         string     `json:"code,omitempty"`
@@ -604,7 +604,7 @@ type HubView struct {
 	OSV []OSVView `json:"osv,omitempty"`
 	// KEV: the hub's KEV catalog (ADR-0168); absent without a kev section in hub.yaml.
 	KEV *KEVView `json:"kev,omitempty"`
-	// EPSS: absent without an epss section in hub.yaml (ADR-0240).
+	// EPSS: absent without an epss section in hub.yaml (ADR-0241).
 	EPSS *EPSSView `json:"epss,omitempty"`
 }
 

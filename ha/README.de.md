@@ -131,7 +131,7 @@ Host wurde geprüft und hat nichts zu aktualisieren, z. B. als Template-Bedingun
   von FIRST, dass sie in den nächsten 30 Tagen ausgenutzt wird): `epss`, `epss_percentile` und die CVE, zu der er
   gehört, `epss_cve`. Innerhalb einer Bewertung kommt der höhere Wert zuerst. `sensor.vordr_hub_vulnerability_data`
   zeigt den Zustand der Werte in `epss`. Die Werte ändern kein Problem und keinen Zeitpunkt
-  ([ADR-0240](../docs/adr/0240-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)).
+  ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)).
 - Ereignis `vordr_ai_explanation` mit der freiwilligen KI-Erklärung eines gescheiterten Laufs (siehe
   „KI-Erklärungen gescheiterter Läufe“).
 
