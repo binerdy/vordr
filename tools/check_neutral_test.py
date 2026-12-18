@@ -1,5 +1,7 @@
-"""Tests for the site-neutral check (ADR-0099, ADR-0134, ADR-0222): each rule stops what it is for and lets ordinary text pass.
+"""Tests for the site-neutral check (ADR-0099, ADR-0134, ADR-0222, ADR-0240): each rule stops what it is for and lets ordinary text pass.
 Run by build.sh: python3 -m unittest discover -s tools -p "check_neutral_test.py"."""
+import contextlib
+import io
 import os
 import re
 import subprocess
@@ -194,6 +196,111 @@ class Commits(unittest.TestCase):
         finally:
             cn.ROOT = root
             os.environ.update(saved)
+
+    def test_someone_elses_commit_keeps_its_identity(self):
+        signed = "Fix the parser\n\nSigned-off-by: Some One <DEV@private-domain.ch>\n"
+        people = (CONTRIBUTOR, CONTRIBUTOR)
+        self.assertEqual(cn.check_commit("commit x", people, signed, None, MODULE, own=False), [])
+        # The same commit as the maintainer's: author, committer and the address in the message are hits.
+        self.assertEqual(len(cn.check_commit("commit x", people, signed, None, MODULE, own=True)), 3)
+
+    def test_someone_elses_message_is_still_checked(self):
+        for message in ("Co-authored-by: Other <other@private-domain.ch>", "hub at 192.168.1.2"):
+            hits = cn.check_commit("commit x", (CONTRIBUTOR, CONTRIBUTOR), message, None, MODULE, own=False)
+            self.assertEqual(len(hits), 1, message)
+
+    def test_options_after_the_range(self):
+        self.assertEqual(cn.commit_options([]), (None, False))
+        self.assertEqual(cn.commit_options(["--by", "acct", "--push"]), ("acct", True))
+        self.assertEqual(cn.commit_options(["--push", "--by", "x"]), ("x", True))
+        for args in (["--by"], ["--by", ""], ["--by", "--push"], ["--by", "a", "--by", "b"], ["--push", "--push"],
+                     ["x"]):
+            self.assertIsNone(cn.commit_options(args), args)
+
+
+MODULE = "github.com/acct/vordr"
+MAINTAINER = f"acct <1+acct@{NOREPLY}>"
+CONTRIBUTOR = "Some One <dev@private-domain.ch>"
+GITHUB = "GitHub <noreply@github.com>"
+
+
+class CommitsOfARepository(unittest.TestCase):
+    """main() on a throwaway repository: whose commits they are decides whether author and committer are checked
+    (ADR-0240)."""
+
+    def setUp(self):
+        # GIT_DIR or GIT_WORK_TREE would send these commits into the real repository.
+        self.saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+        self.terms = os.environ.get("VORDR_SITE_TERMS")
+        os.environ["VORDR_SITE_TERMS"] = "none: test"
+        self.root = cn.ROOT
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = cn.ROOT = self.tmp.name
+        self.git("init", "-q", "-b", "main")
+        self.module("github.com/acct/vordr")
+
+    def tearDown(self):
+        cn.ROOT = self.root
+        self.tmp.cleanup()
+        os.environ.update(self.saved)
+        if self.terms is None:
+            os.environ.pop("VORDR_SITE_TERMS", None)
+        else:
+            os.environ["VORDR_SITE_TERMS"] = self.terms
+
+    def module(self, path):
+        with open(os.path.join(self.d, "go.mod"), "w", encoding="utf-8") as f:
+            f.write(f"module {path}\n")
+
+    def git(self, *args, author=MAINTAINER, committer=None):
+        env = dict(os.environ)
+        for role, person in (("AUTHOR", author), ("COMMITTER", committer or author)):
+            m = cn.IDENTITY.match(person)
+            env[f"GIT_{role}_NAME"], env[f"GIT_{role}_EMAIL"] = m.group("name"), m.group("address")
+        done = subprocess.run(["git", "-C", self.d, "-c", "commit.gpgsign=false", *args], check=True, env=env,
+                              capture_output=True, text=True)
+        return done.stdout.strip()
+
+    def commit(self, message="x", **people):
+        self.git("commit", "-q", "--allow-empty", "-m", message, **people)
+        return self.git("rev-parse", "HEAD")
+
+    def check(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cn.main(["--commits", *args])
+
+    def test_whose_commits_decides(self):
+        base = self.commit()
+        self.commit("Fix\n\nSigned-off-by: Some One <dev@private-domain.ch>", author=CONTRIBUTOR)
+        rev = f"{base}..HEAD"
+        self.assertEqual(self.check(rev, "--by", "someone-else"), 0)
+        self.assertEqual(self.check(rev, "--by", "ACCT"), 1)  # the publishing account, in any case
+        self.assertEqual(self.check(rev), 1)  # without --by: the maintainer's, as before a push
+
+    def test_a_push_checks_what_it_brought_itself(self):
+        base = self.commit()
+        self.git("switch", "-q", "-c", "contribution")
+        self.commit(author=CONTRIBUTOR)
+        self.git("switch", "-q", "main")
+        # A pull request merged on GitHub: the merge is on main's own line, the contribution behind it.
+        self.git("merge", "-q", "--no-ff", "--no-edit", "-m", "Merge pull request #1", "contribution",
+                 committer=GITHUB)
+        # A squash of a pull request: GitHub commits it, the contributor is its author.
+        self.commit(author=CONTRIBUTOR, committer=GITHUB)
+        rev = f"{base}..HEAD"
+        self.assertEqual(self.check(rev, "--by", "acct", "--push"), 0)
+        self.assertEqual(self.check(rev, "--by", "acct"), 1)  # as a pull request of the maintainer: hits
+        self.commit(author="acct <acct@private-domain.ch>")  # the maintainer pushes with a private address
+        self.assertEqual(self.check(rev, "--by", "acct", "--push"), 1)
+
+    def test_refusals(self):
+        base = self.commit()
+        self.commit()
+        rev = f"{base}..HEAD"
+        self.assertEqual(self.check(rev, "--by"), 2)  # options that do not parse
+        self.module("vordr")
+        self.assertEqual(self.check(rev, "--by", "acct"), 2)  # no publishing account: nobody's commits told apart
+        self.assertEqual(self.check(rev), 0)
 
 
 if __name__ == "__main__":
