@@ -143,3 +143,37 @@ func TestStorageIssues(t *testing.T) {
 		t.Errorf("without drive letters: %v", issues)
 	}
 }
+
+// remove_old lets a job delete the old files of a folder (ADR-0248); it needs the age that says which, and Windows.
+func TestRemoveOldNeedsAnAge(t *testing.T) {
+	on(t, "windows")
+	cfg, issues := Parse([]byte(`
+storage:
+  folders:
+    - {id: web-logs, path: 'C:\inetpub\logs\LogFiles', files: 'u_ex*.log', max_mb: 1024, older_than_days: 30, remove_old: true}
+    - {id: dumps, path: 'D:\Dumps', max_mb: 1, older_than_days: 3}
+`))
+	if len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	if _, folders := cfg.Storage.Read(); !folders[0].RemoveOld || folders[1].RemoveOld {
+		t.Errorf("folders: %+v", folders)
+	}
+	_, issues = Parse([]byte("storage:\n  folders:\n    - {id: dumps, path: 'D:\\Dumps', max_mb: 1, remove_old: true}\n"))
+	if len(issues) != 1 || issues[0].Field != "storage.folders[0].remove_old" {
+		t.Errorf("without an age: %v", issues)
+	}
+	if _, issues := Parse([]byte("install: {allowed_scopes: [security, 'old_files:web-logs']}\n")); len(issues) == 0 ||
+		issues[0].Field != "install.allowed_scopes" {
+		t.Errorf("as an install scope: %v", issues)
+	}
+}
+
+func TestRemoveOldIsForWindows(t *testing.T) {
+	on(t, "linux")
+	_, issues := Parse([]byte("storage:\n  folders:\n    - {id: app-logs, path: /var/log/example, max_mb: 1, " +
+		"older_than_days: 7, remove_old: true}\n"))
+	if len(issues) != 1 || issues[0].Field != "storage.folders[0].remove_old" {
+		t.Errorf("on Linux: %v", issues)
+	}
+}

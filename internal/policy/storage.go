@@ -31,6 +31,8 @@ type StorageFolder struct {
 	Files         string `yaml:"files"` // pattern of the file names that count; default: every file
 	MaxMB         int    `yaml:"max_mb"`
 	OlderThanDays *int   `yaml:"older_than_days"` // what counts as old; default: nothing does
+	// RemoveOld lets a job delete the old files, by button (ADR-0248). Windows only, and only with an age.
+	RemoveOld bool `yaml:"remove_old"`
 }
 
 // Read is the section as the reading takes it.
@@ -46,7 +48,7 @@ func (s Storage) Read() (volumes []readings.VolumeSpec, folders []readings.Folde
 	}
 	for _, f := range s.Folders {
 		folders = append(folders, readings.FolderSpec{ID: f.ID, Name: f.Name, Path: f.Path, Files: f.Files,
-			MaxMB: f.MaxMB, OlderThanDays: value(f.OlderThanDays)})
+			MaxMB: f.MaxMB, OlderThanDays: value(f.OlderThanDays), RemoveOld: f.RemoveOld})
 	}
 	return volumes, folders
 }
@@ -115,6 +117,12 @@ func (s Storage) validate() []Issue {
 		}
 		if n := d.OlderThanDays; n != nil && (*n < 1 || *n > protocol.MaxReadingsDays) {
 			add(f+".older_than_days", "must be between 1 and %d, or left out", protocol.MaxReadingsDays)
+		}
+		switch {
+		case d.RemoveOld && goos != "windows":
+			add(f+".remove_old", "only on Windows; logrotate and systemd-tmpfiles age files on Linux")
+		case d.RemoveOld && d.OlderThanDays == nil:
+			add(f+".remove_old", "needs older_than_days: it says which files are old enough to go")
 		}
 	}
 	if text > protocol.MaxStorageText {

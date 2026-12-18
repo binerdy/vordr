@@ -234,6 +234,7 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 		// Only shown: as a problem of a canary, a full data disk would hold back the installs of all later rings and a new
 		// agent release (ADR-0237).
 		v.Readings = s.Readings.View(e.Node)
+		v.Capabilities.RemoveOldFiles = s.oldFiles(e)
 	}
 	if len(reasons) > 0 {
 		v.Problem = &wire.ProblemView{Reason: reasons[0], Reasons: reasons, CheckFailedCode: failedCode}
@@ -333,6 +334,25 @@ func (s *Server) runnerVersions(e Entry) []string {
 		return nil
 	}
 	return s.Security.RunnerVersions(e.Node)
+}
+
+// oldFiles: the watched folders whose old files the host's agent may delete and whose last reading found some
+// (ADR-0248).
+func (s *Server) oldFiles(e Entry) []string {
+	if s.Readings == nil || !slices.Contains(e.Verbs, protocol.VerbRemove) {
+		return nil
+	}
+	r := s.Readings.View(e.Node)
+	if r == nil {
+		return nil
+	}
+	var ids []string
+	for _, f := range r.Folders {
+		if f.Removable && f.OldCount > 0 {
+			ids = append(ids, f.ID)
+		}
+	}
+	return ids
 }
 
 // older: the older copies of the host's last inventory, and which of them its agent may uninstall (ADR-0236).
@@ -481,6 +501,19 @@ func (s *Server) Resolve(node, cmd string) (protocol.Verb, string, AdminCode) {
 			return "", "", AdminVerbUnsupported
 		}
 		if !slices.Contains(s.runnerVersions(e), sc.Package) {
+			return "", "", AdminNotAllowed
+		}
+		return protocol.VerbRemove, sc.String(), AdminOK
+	case strings.HasPrefix(cmd, "remove_old_files:"):
+		// The old files of a watched folder whose last reading found some and which agent.yaml lets go (ADR-0248).
+		sc, ok := protocol.ParseScope("old_files:" + strings.TrimPrefix(cmd, "remove_old_files:"))
+		if !ok {
+			return "", "", AdminBadRequest
+		}
+		if !slices.Contains(e.Verbs, protocol.VerbRemove) {
+			return "", "", AdminVerbUnsupported
+		}
+		if !slices.Contains(s.oldFiles(e), sc.Package) {
 			return "", "", AdminNotAllowed
 		}
 		return protocol.VerbRemove, sc.String(), AdminOK

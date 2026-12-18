@@ -64,7 +64,7 @@ Leitstelle braucht keinen Weg zu HA. MQTT ist ganz entfallen (Abschnitt 8).
 - Ein freigegebener HA-Client darf:
   - den Zustand aller freigegebenen Hosts und die Liste wartender Hosts (Name, Fingerprint, OS) lesen,
   - Befehle aus der festen Liste anfragen (`check`, `install`, `install_security`, `install_app:<id>`,
-    `remove_dotnet:<paket>`, `remove_older:<paket>/<version>`, `remove_runner:<schlüssel>`, `reboot`, `agent_update`); die Leitstelle prüft sie wie heute gegen Verben und Richtlinie des Hosts und signiert erst dann,
+    `remove_dotnet:<paket>`, `remove_older:<paket>/<version>`, `remove_runner:<schlüssel>`, `remove_old_files:<ordner>`, `reboot`, `agent_update`); die Leitstelle prüft sie wie heute gegen Verben und Richtlinie des Hosts und signiert erst dann,
   - mit Rolle `admin`: die signierte Agent-Release holen, um einen neuen Host einzurichten (`agent_download`, 5b),
   - mit Rolle `admin`, wo `hub.yaml` `ha_approves_hosts` setzt: einen Host freigeben, der auf Freigabe wartet, mit dem
     Fingerprint, den die Leitstelle für ihn führt (`approve_host`, 5c).

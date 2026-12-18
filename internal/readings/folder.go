@@ -26,7 +26,8 @@ const (
 // no other volume and opens no file.
 func readFolder(ctx context.Context, h host, spec FolderSpec, now time.Time) LocalFolder {
 	out := LocalFolder{Folder: Folder{ID: spec.ID, Name: spec.Name, Path: spec.Path, Files: spec.Files,
-		Max: int64(spec.MaxMB) * mib, OlderThanDays: spec.OlderThanDays, State: StateUnknown},
+		Max: int64(spec.MaxMB) * mib, OlderThanDays: spec.OlderThanDays, State: StateUnknown,
+		Removable: spec.RemoveOld && spec.OlderThanDays > 0},
 		LargestSubfolders: []Subfolder{}}
 	if out.Name == "" {
 		out.Name = spec.ID
@@ -108,6 +109,8 @@ type walk struct {
 	f          *Folder
 	sub        map[string]int64
 	incomplete Reason
+	// old, when set, is handed each old file after it is counted, by its name relative to the root (RemoveOld).
+	old func(name string, size int64)
 }
 
 // miss: a part was not read. The end of the time outweighs a folder that could not be read: it says that more is
@@ -188,6 +191,9 @@ func (w *walk) file(name string, e fs.DirEntry) {
 	if !w.oldBefore.IsZero() && at.Before(w.oldBefore) {
 		w.f.OldSize += size
 		w.f.OldCount++
+		if w.old != nil {
+			w.old(name, size)
+		}
 	}
 	if w.f.Oldest == nil || at.Before(*w.f.Oldest) {
 		t := at.UTC()

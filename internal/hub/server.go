@@ -820,7 +820,7 @@ func (s *Server) startJob(node string, job protocol.Job, by string) (*SentJob, A
 		// The same for the agent's minimum interval since its last run that changed packages (ADR-0110).
 		return nil, AdminRateLimited
 	}
-	if changesPackages(job.Verb) && s.Backups != nil {
+	if changesPackages(job.Verb) && !oldFiles(job.Scope) && s.Backups != nil {
 		if group := s.Backups.FreshFor(node); group != "" {
 			return s.awaitBackup(node, job, by, group), AdminOK
 		}

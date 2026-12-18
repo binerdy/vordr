@@ -250,11 +250,31 @@ storage:
 
 `vordr-agent storage` prints at once what is measured and names the largest subfolders; `vordr-agent check-config` refuses
 an entry that could not be measured, such as a folder on a network drive or `/tmp`, of which the service has its own.
-Then restart the service. The agent only reads and deletes nothing; its pattern and age are there so that the repair in
-Home Assistant can say whether deleting the old files would be enough.
+Then restart the service. The reading deletes nothing; its pattern and age are there so that the repair in Home
+Assistant can say whether deleting the old files would be enough.
 
 Update the hub, the integration and the agent before you add the section: an older agent refuses the file, and an older
 hub gets no readings.
+
+### Deleting old files by button (ADR-0248)
+
+On Windows a folder's entry can allow a client to delete its old files: those that match `files` and are older than
+`older_than_days`. Folders stay.
+
+```yaml
+storage:
+  folders:
+    - {id: iis-logs, name: IIS logs, path: 'C:\inetpub\logs\LogFiles', files: 'u_ex*.log', max_mb: 1024, older_than_days: 30, remove_old: true}
+```
+
+- Choose the age so that what is older may go without asking: a client cannot lower it.
+- The agent needs an administrator's rights; without them it logs that deleting is off, and the hub offers nothing.
+- The hub offers command `remove_old_files:<id>` while the last reading counts old files. It runs in the install window,
+  or outside it with a reason; it does not wait for the minimum interval and needs no backup.
+- The result counts what was deleted and what stayed (a log the server still has open, for example). The run's log in
+  `<state_dir>\runs\<job id>.log` names the deleted files; they never leave the host.
+
+Update the agent before you add `remove_old`: an older agent refuses the file.
 ## Proxy agent for appliances (ADR-0089)
 
 A device without its own agent (NAS, firewall, …) gets an **instance** of the agent in the proxy agent's container,

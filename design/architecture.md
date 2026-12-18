@@ -544,8 +544,8 @@ the new version 10 min, the hub's wait 30 min (10.4). On Windows the same applie
 After every check the agent measures the free space of the host's volumes and the size of the folders `agent.yaml` names
 under `storage` (9)
 ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)). It reads in the
-background, one reading at a time and for at most five minutes; no check and no install waits for it. It only reads:
-Vördr deletes none of these files.
+background, one reading at a time and for at most five minutes; no check and no install waits for it. The reading
+deletes nothing; old files go only by button, where the folder's entry allows it (below).
 
 - **Volumes:** without an entry `system` (`/`, or the system drive), `boot` where `/boot` is a volume of its own, and on
   Windows `drive-<letter>` for every further local fixed drive. Others need an entry.
@@ -553,6 +553,13 @@ Vördr deletes none of these files.
   before an install (2 GiB on the Windows system drive, 100 MiB on `/boot`).
 - **Folders** are read with their subfolders. Links, junctions and other volumes mounted inside are not entered. `files`
   narrows it to the names that match a pattern; `older_than_days` says what counts as old, by the last modification.
+- **Deleting old files** (Windows): with `remove_old: true` a folder's entry lets a job of verb `remove` with scope
+  `old_files:<id>` delete its old files that match `files`, by the same walk; folders stay
+  ([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)). The
+  reading marks the folder `removable` where the agent runs with an administrator's rights, and the hub offers command
+  `remove_old_files:<id>` while the reading counts old files. The install window holds, with a reason outside it; the
+  minimum interval, the burst and a backup before it do not. The result counts what was deleted and what stayed (open,
+  or not deletable); the run's log on the host names the files.
 - A network file system is never touched: the mount table (Linux) or the drive type (Windows) says so beforehand.
 
 | Code | For | Meaning |
@@ -663,7 +670,7 @@ An `update` entity expects two versions; for a set of packages there is no singl
 
 Commands come as `command` over `/v1/ha` ([ha-integration.md](ha-integration.md), section 5): `check`, `install`
 (default scope), `install_security`, `install_app:<id>`, `remove_dotnet:<package>`,
-`remove_older:<winget package>/<version>`, `remove_runner:<key>`, `reboot`, `agent_update`, plus the commands for pip/npm locations and
+`remove_older:<winget package>/<version>`, `remove_runner:<key>`, `remove_old_files:<folder>`, `reboot`, `agent_update`, plus the commands for pip/npm locations and
 container images (11.4, 11.5). The hub checks each against the verbs and the reported policy of the host and against the
 client's role (12) before it signs a job; the agent checks it itself anyway.
 
@@ -743,7 +750,9 @@ Of `storage` it refuses what could not be measured or would mislead
 ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)): more than 32 volumes or
 folders, an id used twice, a path that is not absolute, is `/` or a drive itself, leads through a link or junction, or is
 not on a local disk; on Linux `/tmp` and `/var/tmp`, because the service has its own (`PrivateTmp`); and the section
-together with `target`. A folder that does not exist yet it only names.
+together with `target`. A folder that does not exist yet it only names. `remove_old` it refuses without
+`older_than_days` and on Linux
+([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)).
 
 ## 10. Flows
 

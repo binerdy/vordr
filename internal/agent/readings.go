@@ -48,6 +48,11 @@ func (c *Client) startReadings() {
 		if ctx.Err() != nil || !c.hubAccepts(wire.FeatureReadings) {
 			return
 		}
+		if c.OldFiles == nil {
+			for i := range r.Folders {
+				r.Folders[i].Removable = false // agent.yaml allows it, but this agent may not (ADR-0248)
+			}
+		}
 		if err := c.sendNow(wire.Readings{T: wire.TReadings, Readings: r}); err != nil {
 			c.Log.Printf("readings not sent: %v", err)
 		}

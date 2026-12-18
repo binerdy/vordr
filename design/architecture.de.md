@@ -571,8 +571,8 @@ durch die neue Version 10 min, Warten der Leitstelle 30 min (10.4). Unter Window
 Nach jeder Prüfung misst der Agent den freien Platz der Volumes des Hosts und die Grösse der Ordner, die `agent.yaml`
 unter `storage` nennt (9)
 ([ADR-0237](../docs/adr/0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md)). Er liest im Hintergrund,
-immer nur eine Messung auf einmal und höchstens fünf Minuten lang; keine Prüfung und kein Install wartet darauf. Er liest
-nur: Vördr löscht keine dieser Dateien.
+immer nur eine Messung auf einmal und höchstens fünf Minuten lang; keine Prüfung und kein Install wartet darauf. Die
+Messung löscht nichts; alte Dateien gehen nur per Knopf, wo der Eintrag des Ordners es erlaubt (unten).
 
 - **Volumes:** ohne Eintrag `system` (`/` oder das Systemlaufwerk), `boot`, wo `/boot` ein eigenes Volume ist, und unter
   Windows `drive-<buchstabe>` für jedes weitere lokale feste Laufwerk. Andere brauchen einen Eintrag.
@@ -581,6 +581,14 @@ nur: Vördr löscht keine dieser Dateien.
 - **Ordner** werden mit ihren Unterordnern gelesen. In Links, Junctions und andere Volumes, die darin eingehängt sind,
   geht der Agent nicht. `files` grenzt auf Namen ein, die zu einem Muster passen; `older_than_days` sagt, was als alt
   zählt, nach der letzten Änderung.
+- **Alte Dateien löschen** (Windows): Mit `remove_old: true` erlaubt der Eintrag eines Ordners einem Auftrag mit Verb
+  `remove` und Umfang `old_files:<id>`, seine alten Dateien zu löschen, die zu `files` passen, auf demselben Weg durch den
+  Ordner; Ordner bleiben
+  ([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)). Die
+  Messung markiert den Ordner `removable`, wo der Agent mit Administratorrechten läuft, und die Leitstelle bietet den
+  Befehl `remove_old_files:<id>` an, solange die Messung alte Dateien zählt. Das Installationsfenster gilt, ausserhalb mit
+  einem Grund; Mindestabstand, Burst und ein Backup davor gelten nicht. Das Ergebnis zählt, was gelöscht wurde und was
+  blieb (offen oder nicht löschbar); das Protokoll des Laufs auf dem Host nennt die Dateien.
 - Ein Netzwerk-Dateisystem wird nie berührt: Die Mount-Tabelle (Linux) oder die Art des Laufwerks (Windows) sagt es
   vorher.
 
@@ -693,7 +701,7 @@ Eine `update`-Entität erwartet zwei Versionen; für eine Paketmenge gibt es kei
 
 Befehle kommen als `command` über `/v1/ha` ([ha-integration.de.md](ha-integration.de.md), Abschnitt 5): `check`, `install`
 (Standardumfang), `install_security`, `install_app:<id>`, `remove_dotnet:<paket>`,
-`remove_older:<winget-paket>/<version>`, `remove_runner:<schlüssel>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte und
+`remove_older:<winget-paket>/<version>`, `remove_runner:<schlüssel>`, `remove_old_files:<ordner>`, `reboot`, `agent_update`, dazu die Befehle für pip/npm-Orte und
 Container-Images (11.4, 11.5). Die Leitstelle prüft jeden gegen die Verben und die gemeldete Richtlinie des Hosts und
 gegen die Rolle des Clients (12), bevor sie einen Auftrag signiert; der Agent prüft trotzdem selbst.
 
@@ -774,6 +782,8 @@ Bei `storage` lehnt es ab, was sich nicht messen liesse oder in die Irre führte
 Ordner, eine doppelte ID, einen Pfad, der nicht absolut ist, `/` oder ein Laufwerk selbst ist, über einen Link oder eine
 Junction führt oder nicht auf einer lokalen Platte liegt; unter Linux `/tmp` und `/var/tmp`, weil der Dienst eigene hat
 (`PrivateTmp`); und den Abschnitt zusammen mit `target`. Einen Ordner, den es noch nicht gibt, nennt es nur.
+`remove_old` lehnt es ohne `older_than_days` und unter Linux ab
+([ADR-0248](../docs/adr/0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md)).
 
 ## 10. Abläufe
 

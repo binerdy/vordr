@@ -623,7 +623,7 @@ func TestEveryFieldOfTheMessagesIsBounded(t *testing.T) {
 			oversize(reflect.ValueOf(&v).Elem(), "", target)
 			return boundVet(&v).whole()
 		}},
-		"readings": {reflect.TypeFor[readings.Readings](), []string{"checked_at", "folders[].oldest"}, func(target string) bool {
+		"readings": {reflect.TypeFor[readings.Readings](), []string{"checked_at", "folders[].oldest", "folders[].removable"}, func(target string) bool {
 			r := readingsAtTheBounds()
 			oversize(reflect.ValueOf(&r).Elem(), "", target)
 			return boundReadings(&r).whole()
