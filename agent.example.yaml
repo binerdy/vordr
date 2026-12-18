@@ -75,7 +75,8 @@ packages:
                                         # .NET applications (/opt/*, Program Files) for a hub with NuGet (ADR-0243),
                                         # Go programs (/usr/local/bin, /opt/*) for a hub with Go (ADR-0244), Rust
                                         # programs (also ~/.cargo/bin) for a hub with crates.io (ADR-0245), gem
-                                        # homes (/var/lib/gems/*, vendor/bundle) for a hub with RubyGems (ADR-0246)
+                                        # homes (/var/lib/gems/*, vendor/bundle) for a hub with RubyGems (ADR-0246),
+                                        # jar/war folders (/opt/*, Tomcat webapps) for a hub with Maven (ADR-0247)
   locations:                            # further places: a virtual environment, an npm folder, site-packages, or a
     - id: services                      # folder holding one of them (.venv, venv); "*" makes one location per match,
       path: /opt/*/venv                 # with the id "<id>-<what * matched>", e.g. services-web-app

@@ -1483,7 +1483,9 @@ prediction from the EPSS scores),
 programs),
 [ADR-0245](../docs/adr/0245-crates-of-rust-programs-are-read-from-their-cargo-auditable-section.md) (crates of Rust
 programs),
-[ADR-0246](../docs/adr/0246-installed-gems-are-read-from-their-specifications.md) (installed gems).
+[ADR-0246](../docs/adr/0246-installed-gems-are-read-from-their-specifications.md) (installed gems),
+[ADR-0247](../docs/adr/0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md) (Maven artifacts
+in Java archives).
 
 The parts:
 
@@ -1495,8 +1497,8 @@ The parts:
 | 11.5 | reporting container images (rebuilt, newer tag), rebuilds by button (ADR-0113, ADR-0119) |
 
 **Inventory (agent).** A *location* (`location`) is a place where a package manager has installed. It has a kind, an
-ecosystem (`PyPI`, `npm`, `NuGet`, `Go`, `crates.io` or `RubyGems`, as OSV writes them) and an id following the
-rules of the app ids:
+ecosystem (`PyPI`, `npm`, `NuGet`, `Go`, `crates.io`, `RubyGems` or `Maven`, as OSV writes them) and an id
+following the rules of the app ids:
 
 | Kind | What | Read from |
 |---|---|---|
@@ -1508,6 +1510,7 @@ rules of the app ids:
 | `go-binaries` | a folder of Go programs (ADR-0244); only for a hub that announces `ecosystem:Go`, never updated | the build information in each binary: its main module (direct), its modules and `stdlib` in the toolchain's release |
 | `rust-binaries` | a folder of Rust programs built with cargo-auditable (ADR-0245); only for a hub that announces `ecosystem:crates.io`, never updated | the `.dep-v0` section of each binary: the root crate (direct) and the crates from crates.io it runs with |
 | `gem-home` | a gem home (`GEM_HOME`, a Bundler path) (ADR-0246); only for a hub that announces `ecosystem:RubyGems`, never updated | `specifications/*.gemspec` and `specifications/default`, read as text; direct is what no other gem needs |
+| `java-archives` | a folder of jar and war files (ADR-0247); only for a hub that announces `ecosystem:Maven`, never updated | `META-INF/maven/*/*/pom.properties` of each archive and of the jars in its `BOOT-INF/lib`, `WEB-INF/lib`, `lib`; direct is the archive's own artifact |
 
 - **No package manager runs, nobody outside is asked.** The agent reads only the metadata that pip and npm leave
   behind. This works the same as root and as LocalSystem, also in other users' profiles, and costs little
@@ -1545,6 +1548,11 @@ rules of the app ids:
     `/home/*/.local/share/gem/ruby/*`, `/opt/*/vendor/bundle/ruby/*`; on Windows `C:\Ruby*\lib\ruby\gems\*` and
     `.gem\ruby\*` of each user. Only for a hub that names `ecosystem:RubyGems`. Not `/usr/lib/ruby` and
     `/usr/share/rubygems-integration`: apt keeps them.
+  - Java archives
+    ([ADR-0247](../docs/adr/0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md)): `/opt/*`,
+    `/opt/*/lib`, `/srv/*`, `webapps` and `webapps/*/WEB-INF/lib` of `/opt/*` and `/var/lib/tomcat*`; on Windows
+    `%ProgramFiles%\*`, `%ProgramFiles%\*\lib` and their `webapps`. Only for a hub that names `ecosystem:Maven`. Not
+    `/usr/share/java`: apt keeps it.
   - Empty folders are not a location; every Debian host has the empty `/usr/local/lib/python3.11/dist-packages`.
   - **Deliberately not:** `/usr/lib/python3/dist-packages`. apt manages that folder. Debian backports fixes
     without changing the upstream version, and OSV's PyPI ranges do not know this: There would be false findings. apt
@@ -1555,8 +1563,8 @@ rules of the app ids:
   `services` gives the location `services-router` for `/opt/router/venv`, `D:\projekte\*` with `projekte` gives the
   location `projekte-webapp` for a project `D:\projekte\webapp`. A match may be the environment itself or a project
   that has it in `.venv` or `venv`; if a project has Python and npm, two locations result (`-py`, `-npm`). A .NET
-  application or Go or Rust programs beside one of them become a location of their own, `-nuget`, `-go`, `-rust` or
-  `-gems` (a Bundler project: its `vendor/bundle/ruby/*`); the others keep their ids.
+  application or Go or Rust programs beside one of them become a location of their own, `-nuget`, `-go`, `-rust`,
+  `-java` or `-gems` (a Bundler project: its `vendor/bundle/ruby/*`); the others keep their ids.
 - **Per package:** name, version, `direct` (installed on its own: top level of `npm -g`, required in `package.json`,
   for Python no other distribution of the environment requires it, extras not counted) and `via` (for nested
   npm packages the top package it came with; updating that one helps).

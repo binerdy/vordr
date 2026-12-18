@@ -1542,7 +1542,9 @@ der Ausnutzung aus den EPSS-Werten),
 Go-Programmen),
 [ADR-0245](../docs/adr/0245-crates-of-rust-programs-are-read-from-their-cargo-auditable-section.md) (Crates von
 Rust-Programmen),
-[ADR-0246](../docs/adr/0246-installed-gems-are-read-from-their-specifications.md) (installierte Gems).
+[ADR-0246](../docs/adr/0246-installed-gems-are-read-from-their-specifications.md) (installierte Gems),
+[ADR-0247](../docs/adr/0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md) (Maven-Artefakte
+in Java-Archiven).
 
 Die Teile:
 
@@ -1554,8 +1556,8 @@ Die Teile:
 | 11.5 | Container-Images melden (neu gebaut, neuerer Tag), Neubauten per Knopf (ADR-0113, ADR-0119) |
 
 **Bestand (Agent).** Ein *Ort* (`location`) ist ein Platz, an dem ein Paketmanager installiert hat. Er hat eine Art,
-ein Ökosystem (`PyPI`, `npm`, `NuGet`, `Go`, `crates.io` oder `RubyGems`, wie OSV sie schreibt) und eine Kennung
-nach den Regeln der App-Kennungen:
+ein Ökosystem (`PyPI`, `npm`, `NuGet`, `Go`, `crates.io`, `RubyGems` oder `Maven`, wie OSV sie schreibt) und eine
+Kennung nach den Regeln der App-Kennungen:
 
 | Art | Was | Gelesen aus |
 |---|---|---|
@@ -1567,6 +1569,7 @@ nach den Regeln der App-Kennungen:
 | `go-binaries` | ein Ordner mit Go-Programmen (ADR-0244); nur für eine Leitstelle, die `ecosystem:Go` ankündigt, nie aktualisiert | die Build-Information jedes Programms: sein Hauptmodul (direkt), seine Module und `stdlib` im Release der Toolchain |
 | `rust-binaries` | ein Ordner mit Rust-Programmen, gebaut mit cargo-auditable (ADR-0245); nur für eine Leitstelle, die `ecosystem:crates.io` ankündigt, nie aktualisiert | der Abschnitt `.dep-v0` jedes Programms: das Wurzel-Crate (direkt) und die Crates von crates.io, mit denen es läuft |
 | `gem-home` | ein Gem-Verzeichnis (`GEM_HOME`, ein Bundler-Pfad) (ADR-0246); nur für eine Leitstelle, die `ecosystem:RubyGems` ankündigt, nie aktualisiert | `specifications/*.gemspec` und `specifications/default`, als Text gelesen; direkt ist, was kein anderes Gem braucht |
+| `java-archives` | ein Ordner mit jar- und war-Dateien (ADR-0247); nur für eine Leitstelle, die `ecosystem:Maven` ankündigt, nie aktualisiert | `META-INF/maven/*/*/pom.properties` jedes Archivs und der jars in seinem `BOOT-INF/lib`, `WEB-INF/lib`, `lib`; direkt ist das eigene Artefakt des Archivs |
 
 - **Kein Paketmanager läuft, niemand draussen wird gefragt.** Der Agent liest nur die Metadaten, die pip und npm
   hinterlassen. Das geht als root und als LocalSystem gleich, auch in fremden Benutzerprofilen, und kostet wenig
@@ -1606,6 +1609,11 @@ nach den Regeln der App-Kennungen:
     `/home/*/.local/share/gem/ruby/*`, `/opt/*/vendor/bundle/ruby/*`; unter Windows `C:\Ruby*\lib\ruby\gems\*` und
     `.gem\ruby\*` jedes Benutzers. Nur für eine Leitstelle, die `ecosystem:RubyGems` nennt. Nicht `/usr/lib/ruby` und
     `/usr/share/rubygems-integration`: die hält apt.
+  - Java-Archive
+    ([ADR-0247](../docs/adr/0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md)): `/opt/*`,
+    `/opt/*/lib`, `/srv/*`, `webapps` und `webapps/*/WEB-INF/lib` von `/opt/*` und `/var/lib/tomcat*`; unter Windows
+    `%ProgramFiles%\*`, `%ProgramFiles%\*\lib` und deren `webapps`. Nur für eine Leitstelle, die `ecosystem:Maven`
+    nennt. Nicht `/usr/share/java`: den hält apt.
   - Leere Ordner sind kein Ort; das leere `/usr/local/lib/python3.11/dist-packages` hat jeder Debian-Host.
   - **Bewusst nicht:** `/usr/lib/python3/dist-packages`. Den Ordner verwaltet apt. Debian portiert Korrekturen zurück,
     ohne die Upstream-Version zu ändern, und OSVs PyPI-Bereiche kennen das nicht: Es gäbe falsche Funde. apt meldet
@@ -1616,7 +1624,7 @@ nach den Regeln der App-Kennungen:
   `services` ergibt für `/opt/router/venv` den Ort `services-router`, `D:\projekte\*` mit `projekte` für ein Projekt
   `D:\projekte\webapp` den Ort `projekte-webapp`. Ein Treffer darf die Umgebung selbst sein oder ein Projekt, das sie
   in `.venv` oder `venv` hat; hat ein Projekt Python und npm, entstehen zwei Orte (`-py`, `-npm`). Eine .NET-Anwendung
-  oder Go- oder Rust-Programme daneben werden ein eigener Ort, `-nuget`, `-go`, `-rust` oder `-gems` (ein
+  oder Go- oder Rust-Programme daneben werden ein eigener Ort, `-nuget`, `-go`, `-rust`, `-java` oder `-gems` (ein
   Bundler-Projekt: sein `vendor/bundle/ruby/*`); die anderen behalten ihre Kennung.
 - **Je Paket:** Name, Version, `direct` (für sich installiert: oberste Ebene von `npm -g`, in `package.json` verlangt,
   bei Python keine andere Verteilung der Umgebung verlangt es, Extras nicht gezählt) und `via` (bei verschachtelten

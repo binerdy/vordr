@@ -24,10 +24,10 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
 - Auf Wunsch eine Backup-Prüfung vor jedem Install oder ein frisches Backup des Gastes direkt davor (erste Umsetzung:
   Proxmox VE mit Proxmox Backup Server).
 - Signiertes Selbst-Update der Agenten mit Rücksprung; signiert wird mit `vordr-release` beim Betreiber.
-- Pakete von pip, pipx und npm, NuGet-Pakete von .NET-Anwendungen, Go-Module und Rust-Crates von Programmen, Ruby-Gems
-  sowie Container-Images: Bestand, bekannte Schwachstellen und Schadsoftware aus den OSV-Daten, wahlweise markiert,
-  wenn der KEV-Katalog von CISA sie als ausgenutzt führt, und mit dem EPSS-Wert von FIRST bewertet, veraltete
-  Versionen, Aktualisieren per Knopf.
+- Pakete von pip, pipx und npm, NuGet-Pakete von .NET-Anwendungen, Go-Module und Rust-Crates von Programmen,
+  Ruby-Gems, Maven-Artefakte in Java-Archiven sowie Container-Images: Bestand, bekannte Schwachstellen und
+  Schadsoftware aus den OSV-Daten, wahlweise markiert, wenn der KEV-Katalog von CISA sie als ausgenutzt führt, und mit
+  dem EPSS-Wert von FIRST bewertet, veraltete Versionen, Aktualisieren per Knopf.
 - Unter Windows ein nur lesendes Sicherheitsinventar – Shared-.NET-Runtimes und wer sie braucht,
   OpenSSL-Bibliotheken mit Besitzer und Nutzern – und die Prüfung der Funde eines Schwachstellen-Scanners mit dem,
   was sie behebt, als Befehl am Host (`vordr-agent inventory`); der Agent schickt das Inventar an die Leitstelle, die

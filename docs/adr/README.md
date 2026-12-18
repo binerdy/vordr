@@ -280,4 +280,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0244](0244-go-modules-of-go-programs-are-read-from-their-build-information.md) | Go modules of Go programs are read from their build information | accepted | 2026-12-18 |
 | [0245](0245-crates-of-rust-programs-are-read-from-their-cargo-auditable-section.md) | Crates of Rust programs are read from their cargo-auditable section | accepted | 2026-12-18 |
 | [0246](0246-installed-gems-are-read-from-their-specifications.md) | Installed gems are read from their specifications | accepted | 2026-12-18 |
+| [0247](0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md) | Maven artifacts are read from the pom.properties in Java archives | accepted | 2026-12-18 |
 <!-- adr-index:end -->

@@ -24,8 +24,9 @@ an approved client and creates one device per host, with its update sources and 
   implementation: Proxmox VE with Proxmox Backup Server).
 - Signed self-update of the agents with rollback; releases are signed with `vordr-release` on the operator's machine.
 - Packages from pip, pipx and npm, NuGet packages of .NET applications, Go modules and Rust crates of programs, Ruby
-  gems, and container images: inventory, known vulnerabilities and malware from the OSV data, optionally marked when
-  CISA's KEV catalog lists them as exploited and scored with FIRST's EPSS, outdated versions, updates by button.
+  gems, Maven artifacts in Java archives, and container images: inventory, known vulnerabilities and malware from the
+  OSV data, optionally marked when CISA's KEV catalog lists them as exploited and scored with FIRST's EPSS, outdated
+  versions, updates by button.
 - On Windows, a read-only security inventory - shared .NET runtimes and who uses them, OpenSSL libraries with
   owner and users - and the check of a vulnerability scanner's findings with what fixes them, as a command on the
   host (`vordr-agent inventory`); the agent sends the inventory to the hub, which checks the findings list an approved
