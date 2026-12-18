@@ -20,6 +20,8 @@ const (
 	// CratesIO: the crates a Rust program was built with, from its cargo-auditable section (ADR-0245); read, never
 	// updated.
 	CratesIO Ecosystem = "crates.io"
+	// RubyGems: installed gems, from their specifications (ADR-0246); read, never updated.
+	RubyGems Ecosystem = "RubyGems"
 	// Debian and Alpine: OSV writes them with the release ("Debian:12", "Alpine:v3.20"); Base strips it.
 	Debian Ecosystem = "Debian"
 	Alpine Ecosystem = "Alpine"
@@ -36,7 +38,7 @@ func (e Ecosystem) Known() bool { return e == PyPI || e == Npm || e.Extra() }
 func (e Ecosystem) Extra() bool { return slices.Contains(Extras, e) }
 
 // Extras: the ecosystems Extra reports, in the order an agent asks for them.
-var Extras = []Ecosystem{NuGet, Go, CratesIO}
+var Extras = []Ecosystem{NuGet, Go, CratesIO, RubyGems}
 
 // semverOrdered: the ecosystems whose versions are semantic versions.
 func semverOrdered(e Ecosystem) bool { return e == Npm || e == Go || e == CratesIO }
@@ -76,6 +78,12 @@ func Compare(e Ecosystem, a, b string) (c int, ok bool) {
 		if okX && okY {
 			return CompareNuGet(x, y), true
 		}
+	case e == RubyGems:
+		x, okX := ParseGem(a)
+		y, okY := ParseGem(b)
+		if okX && okY {
+			return CompareGem(x, y), true
+		}
 	case Base(e) == Debian:
 		x, okX := ParseDpkg(a)
 		y, okY := ParseDpkg(b)
@@ -104,6 +112,9 @@ func Valid(e Ecosystem, v string) bool {
 	case e == NuGet:
 		_, ok := ParseNuGet(v)
 		return ok
+	case e == RubyGems:
+		_, ok := ParseGem(v)
+		return ok
 	case Base(e) == Debian:
 		_, ok := ParseDpkg(v)
 		return ok
@@ -128,6 +139,9 @@ func Prerelease(e Ecosystem, v string) (pre bool, ok bool) {
 	case e == NuGet:
 		n, ok := ParseNuGet(v)
 		return ok && n.IsPrerelease(), ok
+	case e == RubyGems:
+		g, ok := ParseGem(v)
+		return ok && g.IsPrerelease(), ok
 	case Base(e) == Debian, Base(e) == Alpine:
 		return false, Valid(e, v)
 	}
