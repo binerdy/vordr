@@ -39,7 +39,9 @@ nothing in it may point at the infrastructure of whoever runs it.
   `user.email`. The GitHub checks refuse any other author or committer address in the maintainer's pull requests and
   pushes (`python3 tools/check_neutral.py --commits <range>`, ADR-0222). Everyone else commits under the identity
   they chose, also in a `Signed-off-by:` line: the checks leave it to them
-  ([ADR-0240](docs/adr/0240-only-the-maintainers-commits-must-carry-a-no-reply-address.md)).
+  ([ADR-0240](docs/adr/0240-only-the-maintainers-commits-must-carry-a-no-reply-address.md)). A force-pushed branch is
+  checked for the commits it adds to `main`
+  ([ADR-0249](docs/adr/0249-a-new-or-rewritten-branch-is-checked-for-what-it-adds-to-the-default-branch.md)).
 - Examples and tests use placeholders: `*.example`, `*.invalid`, `*.test`, `example.org`, a placeholder user such as
   `<user>` or `someone` in user profiles, and the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
   `203.0.113.0/24`, `2001:db8::/32`, `3fff::/20`.

@@ -14,25 +14,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # the commits of the push or pull request, for their authors (ADR-0222)
+          # The commits of the push or pull request, for their authors (ADR-0222), and the default branch a new or
+          # rewritten branch is compared with (ADR-0249).
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - name: Commits of the push or pull request (message; author and committer of the maintainer's; ADR-0222, ADR-0240)
-        # A branch's first push has no earlier commit to start from; its commits are checked in the pull request.
-        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+      - name: Commits of the push or pull request (message; author and committer of the maintainer's; ADR-0222, ADR-0240, ADR-0249)
         env:
           VORDR_SITE_TERMS: "none: public CI; the site term list stays with the operator (ADR-0137)"
-          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TO: ${{ github.event.pull_request.head.sha || github.sha }}
+          FROM: ${{ github.event.pull_request.base.sha }}
+          TO: ${{ github.event.pull_request.head.sha }}
           # Whose commits they are: the author of the pull request, or the account that pushed (ADR-0240).
           BY: ${{ github.event.pull_request.user.login || github.actor }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then set -- --push; fi
-          python3 tools/check_neutral.py --commits "$FROM..$TO" --by "$BY" "$@"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            # From the push's old head; a new or rewritten branch has none in the history (ADR-0249).
+            python3 tools/check_neutral.py --push-event "$GITHUB_EVENT_PATH" --by "$BY"
+          else
+            python3 tools/check_neutral.py --commits "$FROM..$TO" --by "$BY"
+          fi
       - name: build.sh (ADR index, neutral check, documents, gofmt, vet, tests, binaries)
         env:
           VORDR_SITE_TERMS: "none: public CI; the site term list stays with the operator (ADR-0137)"

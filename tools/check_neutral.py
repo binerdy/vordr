@@ -6,6 +6,8 @@ infrastructure of whoever runs it.
     python3 tools/check_neutral.py --text FILE...  any text, e.g. a commit message or a PR description
     python3 tools/check_neutral.py --commits REV [--by ACCOUNT] [--push]
                                                    all commits in REV (e.g. a pull request's base..head)
+    python3 tools/check_neutral.py --push-event FILE [--by ACCOUNT]
+                                                   the commits a push brought, from GitHub's push event FILE
 
 A commit is checked by its message; the maintainer's also by its author and committer (ADR-0222, ADR-0240): their
 addresses must be GitHub no-reply addresses (<id>+<account>@users.noreply.github.com, a bot's, or GitHub's own for
@@ -14,7 +16,11 @@ request, the account that pushed): they are the maintainer's when it is the publ
 --by. Someone else's commits keep the identity their author chose, also where the message repeats its address
 (Signed-off-by:). --push takes REV as what a push brought: the branch's own line (git log --first-parent) without the
 commits GitHub committed itself (merge, squash or rebase of a pull request, an edit on the web); a merged pull
-request's commits were checked in it, under its author.
+request's commits were checked in it, under its author. --push-event takes the push from GitHub's event file (before,
+after, ref, repository.default_branch) and checks it as --push does, from its old head (ADR-0249). A branch that is
+new, or that a force-push rewrote, has no old head in the history: its commits are those it adds to the default branch
+(origin/<default>..<after>), the ones its pull request brings; the default branch itself is then checked on its
+whole line.
 
 Two kinds of rules:
 - Generic rules, here in the code: private and carrier-grade NAT addresses and global IPv6 addresses (examples use
@@ -44,11 +50,12 @@ Not matched: the module path from go.mod (the publishing location), its account 
 whole name of a commit's author or committer and in the copyright line of LICENSE; the names of supported products in
 SUPPORTED_PRODUCTS. Site terms only, no generic rules, for this file and its tests (their rules and cases name what they
 look for) and for internal/osv/testdata (public OSV records kept verbatim, with their reference links). Exit 0 clean,
-1 hits (file:line and what matched), 2 no site list, git cannot read the checkout or the commits, or --by without a
-publishing account.
+1 hits (file:line and what matched), 2 no site list, git cannot read the checkout or the commits, a push event that
+does not say what was pushed, or --by without a publishing account.
 """
 import glob
 import ipaddress
+import json
 import os
 import re
 import shutil
@@ -297,6 +304,51 @@ def commit_messages(rev, first_parent=False):
     return commits
 
 
+# A push as GitHub describes it (ADR-0249): the ref it moved, its old and new head, and the repository's default branch.
+# A branch that is new, or that a force-push rewrote, has no old head in the history (GitHub names none, or one that no
+# ref holds any more and a checkout does not fetch). Its commits are then those it adds to the default branch: the ones
+# its pull request brings. The default branch itself has nothing to be compared with; its whole line is checked.
+COMMIT_ID = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+def git_out(*args):
+    """git's output for args, or None when git exits with another code than 0."""
+    done = subprocess.run([shutil.which("git"), "-C", ROOT, *args], capture_output=True, text=True, encoding="utf-8")
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def push_revision(path):
+    """(rev, why) for the commits a push brought, read from GitHub's push event at path: rev is the revision for git
+    log, "" when the push brought no commit (a deleted ref), None when it cannot be told (why says what is missing)."""
+    if not os.path.isfile(path):
+        return None, f"no push event at {path!r}"
+    with open(path, encoding="utf-8") as f:
+        try:
+            event = json.load(f)
+        except ValueError:  # GitHub writes the file; whether it parses shows only by reading it
+            return None, f"the push event {path!r} is no JSON"
+    event = event if isinstance(event, dict) else {}
+    repository = event.get("repository") if isinstance(event.get("repository"), dict) else {}
+    before, after, ref, default = (event.get("before"), event.get("after"), event.get("ref"),
+                                   repository.get("default_branch"))
+    if not (all(isinstance(v, str) and COMMIT_ID.match(v) for v in (before, after))
+            and isinstance(ref, str) and ref.startswith("refs/") and isinstance(default, str) and default):
+        return None, f"the push event {path!r} does not name before, after, ref and repository.default_branch"
+    if not after.strip("0"):
+        return "", f"{ref} was deleted"
+    if git_out("cat-file", "-e", f"{after}^{{commit}}") is None:
+        return None, f"the pushed commit {after} is not in the history (check out with fetch-depth: 0)"
+    if before.strip("0") and git_out("cat-file", "-e", f"{before}^{{commit}}") is not None:
+        return f"{before}..{after}", "from its old head"
+    if ref == f"refs/heads/{default}":
+        return after, f"{default} is new or was rewritten: its whole line"
+    tracking = f"refs/remotes/origin/{default}"
+    if git_out("rev-parse", "--verify", "--quiet", f"{tracking}^{{commit}}") is None:
+        return None, (f"{ref} is new or was rewritten, and {tracking} is not in the history to compare it with"
+                      " (check out with fetch-depth: 0)")
+    return f"{tracking}..{after}", f"{ref} is new or was rewritten: what it adds to {default}"
+
+
 # A published commit names its author and committer. Only GitHub's no-reply addresses keep the maintainer's own
 # address (work, private domain) out of the history: the account's no-reply address, a bot's, and GitHub's own for
 # merges. Someone else's commits keep the identity their author chose (ADR-0240).
@@ -365,7 +417,8 @@ def main(argv):
         files = [(p, p) for p in argv[1:]]
         hits = [h for p, r in files for h in check(p, r, terms, modpath)]
         what = f"{len(files)} files"
-    elif argv[:1] == ["--commits"] and len(argv) >= 2 and (options := commit_options(argv[2:])) is not None:
+    elif (argv[:1] in (["--commits"], ["--push-event"]) and len(argv) >= 2
+          and (options := commit_options(argv[2:])) is not None):
         by, push = options
         account = publishing_account(modpath)
         if by is not None and not account:
@@ -373,9 +426,17 @@ def main(argv):
                   " github.com/<account>/... of go.mod; without it no commit can be told to be the maintainer's",
                   file=sys.stderr)
             return 2
-        commits = commit_messages(argv[1], first_parent=push)
+        rev = argv[1]
+        if argv[0] == "--push-event":  # what the push brought, on the branch's own line (ADR-0249)
+            rev, why = push_revision(argv[1])
+            if rev is None:
+                print(f"check_neutral: {why}", file=sys.stderr)
+                return 2
+            print(f"check_neutral: the push brought {rev or 'no commits'} ({why})")
+            push = True
+        commits = [] if rev == "" and argv[0] == "--push-event" else commit_messages(rev, first_parent=push)
         if commits is None:
-            print(f"check_neutral: git cannot list the commits {argv[1]!r}; name a revision range", file=sys.stderr)
+            print(f"check_neutral: git cannot list the commits {rev!r}; name a revision range", file=sys.stderr)
             return 2
         if push:  # GitHub's own commits: a merged pull request (checked in it, under its author) or an edit on the web
             commits = [c for c in commits if address_of(c[1][1]) != GITHUB_NOREPLY]
