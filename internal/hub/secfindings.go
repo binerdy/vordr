@@ -17,6 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/psewar/vordr/internal/epss"
+	"github.com/psewar/vordr/internal/kev"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/wire"
@@ -50,6 +52,8 @@ type SecurityFindings struct {
 
 	mu    sync.Mutex
 	hosts map[string]*securityHost
+	// marks: the KEV catalog and the EPSS scores the views mark their findings with (ADR-0242); nil until SetMarks.
+	marks func() (*kev.Catalog, *epss.Scores)
 }
 
 // securityHost is what the hub keeps of one host, as its file holds it; view is computed from it.
@@ -101,7 +105,7 @@ func NewSecurityFindings(stateDir string, now func() time.Time, logger *log.Logg
 			logger.Printf("security findings: stored list of %s out of bounds, left out: %s %s", node, field, why)
 			h.List, h.ListAt = nil, nil
 		}
-		h.view = securityView(&h, now())
+		h.view = securityView(&h, now(), nil, nil)
 		s.hosts[node] = &h
 	}
 	return s, nil
@@ -230,14 +234,54 @@ func (s *SecurityFindings) update(node string, change func(h *securityHost)) err
 		return err
 	}
 	err := saveList(path, h)
+	marks := s.marks
 	s.mu.Unlock()
-	view := securityView(&data, s.now()) // the inventory and the list are replaced, never changed in place
+	s.check(node, h, gen, data, marks)
+	return err
+}
+
+// check computes the view of data outside the lock and keeps it while data is still the host's newest change.
+func (s *SecurityFindings) check(node string, h *securityHost, gen uint64, data securityHost, marks func() (*kev.Catalog, *epss.Scores)) {
+	var cat *kev.Catalog
+	var scores *epss.Scores
+	if marks != nil {
+		cat, scores = marks()
+	}
+	view := securityView(&data, s.now(), cat, scores) // the inventory and the list are replaced, never changed in place
 	s.mu.Lock()
 	if s.hosts[node] == h && h.gen == gen {
 		h.view = view
 	}
 	s.mu.Unlock()
-	return err
+}
+
+// SetMarks gives the views the source of the KEV catalog and the EPSS scores, and marks every host's view with them.
+func (s *SecurityFindings) SetMarks(marks func() (*kev.Catalog, *epss.Scores)) {
+	s.mu.Lock()
+	s.marks = marks
+	s.mu.Unlock()
+	s.Remark()
+}
+
+// Remark checks every host's list again with the newest catalog and scores; a new catalog or new scores call it. A
+// host changed meanwhile keeps the view of its change.
+func (s *SecurityFindings) Remark() {
+	type job struct {
+		node string
+		h    *securityHost
+		gen  uint64
+		data securityHost
+	}
+	s.mu.Lock()
+	marks := s.marks
+	jobs := make([]job, 0, len(s.hosts))
+	for node, h := range s.hosts {
+		jobs = append(jobs, job{node, h, h.gen, *h})
+	}
+	s.mu.Unlock()
+	for _, j := range jobs {
+		s.check(j.node, j.h, j.gen, j.data, marks)
+	}
 }
 
 // Forget drops what the hub keeps of a host (the host was forgotten at the hub).
@@ -258,15 +302,16 @@ func (s *SecurityFindings) View(node string) *wire.SecurityFindingsView {
 	return nil
 }
 
-// securityView checks h's list against its inventory, as of now (the support of a .NET major version ends by date).
-func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
+// securityView checks h's list against its inventory, as of now (the support of a .NET major version ends by date), and
+// marks each finding from the CVEs of its list entry with cat and scores where they are not nil (ADR-0242).
+func securityView(h *securityHost, now time.Time, cat *kev.Catalog, scores *epss.Scores) *wire.SecurityFindingsView {
 	if h.Inventory == nil || h.List == nil {
 		return nil
 	}
 	v := &wire.SecurityFindingsView{ListAt: *h.ListAt, InventoryAt: *h.InventoryAt,
 		Findings: []wire.SecurityFindingView{}, Runtimes: []wire.SecurityRuntimeView{}, Packages: []wire.SecurityPackageView{},
 		UnreadableProcesses: firstOf(h.Inventory.Scan.UnreadableProcessNames, wire.MaxSecurityProcesses)}
-	for _, c := range matchFindings(*h.Inventory, h.List, now) {
+	for i, c := range matchFindings(*h.Inventory, h.List, now) {
 		switch c.Status {
 		case secinv.StatusPresent:
 			v.Counts.Present++
@@ -278,9 +323,11 @@ func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
 			v.Counts.Unknown++
 		}
 		if len(v.Findings) < wire.MaxSecurityFindings {
-			v.Findings = append(v.Findings, wire.SecurityFindingView{Software: c.Software, Vendor: c.Vendor,
+			fv := wire.SecurityFindingView{Software: c.Software, Vendor: c.Vendor,
 				Version: c.Version, CVECount: c.CVECount, TaskIDs: c.TaskIDs, Status: c.Status, Product: c.Product,
-				Remedy: c.Remedy, Packages: c.Packages})
+				Remedy: c.Remedy, Packages: c.Packages}
+			markSecurityFinding(&fv, cveIDs(h.List[i]), cat, scores)
+			v.Findings = append(v.Findings, fv)
 		}
 	}
 	for _, r := range h.Inventory.Dotnet.Runtimes {
@@ -303,6 +350,28 @@ func securityView(h *securityHost, now time.Time) *wire.SecurityFindingsView {
 	}
 	fitView(v)
 	return v
+}
+
+// cveIDs: the CVE ids of a list entry, as the scanner wrote them.
+func cveIDs(f secinv.Finding) []string {
+	ids := make([]string, 0, len(f.CVEs))
+	for _, c := range f.CVEs {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
+func markSecurityFinding(fv *wire.SecurityFindingView, cves []string, cat *kev.Catalog, scores *epss.Scores) {
+	if cat != nil {
+		if m := cat.Match(cves); m.Listed() {
+			fv.KnownExploited, fv.KEVCVEs, fv.KEVAdded, fv.KEVRansomware = true, m.CVEs, m.Added, m.Ransomware
+		}
+	}
+	if scores != nil {
+		if sc, ok := scores.Highest(cves); ok {
+			fv.EPSS, fv.EPSSPercentile, fv.EPSSCVE = &sc.EPSS, &sc.Percentile, sc.CVE
+		}
+	}
 }
 
 func packageView(p secinv.DotnetPackage, since map[string]time.Time) wire.SecurityPackageView {

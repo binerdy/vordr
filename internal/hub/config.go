@@ -45,11 +45,11 @@ type Config struct {
 	AutoInstall *AutoInstallConfig `yaml:"auto_install"`
 	// OSV: with it, the hub downloads the OSV data of PyPI and npm daily and matches the hosts' packages against it.
 	OSV *OSVConfig `yaml:"osv"`
-	// KEV: with it (and osv), the hub fetches the CISA catalog of known exploited vulnerabilities and marks the findings
-	// whose CVE it lists (ADR-0168).
+	// KEV: with it, the hub fetches the CISA catalog of known exploited vulnerabilities and marks the package findings
+	// (ADR-0168) and the security findings (ADR-0242) whose CVE it lists.
 	KEV *KEVConfig `yaml:"kev"`
-	// EPSS: with it (and osv), the hub fetches FIRST's daily EPSS scores and adds the score to each finding
-	// (ADR-0241).
+	// EPSS: with it, the hub fetches FIRST's daily EPSS scores and adds the score to each package finding (ADR-0241) and
+	// security finding (ADR-0242).
 	EPSS *EPSSConfig `yaml:"epss"`
 	// EventLog: with it, events.jsonl is rotated by size and the full files are kept up to a number (ADR-0172).
 	// Without it the event log only grows, as before.
@@ -212,11 +212,11 @@ func ParseConfig(raw []byte) (Config, []string) {
 	}
 	if k := cfg.KEV; k != nil {
 		k.applyDefaults()
-		issues = append(issues, k.check(cfg.OSV != nil)...)
+		issues = append(issues, k.check()...)
 	}
 	if e := cfg.EPSS; e != nil {
 		e.applyDefaults()
-		issues = append(issues, e.check(cfg.OSV != nil)...)
+		issues = append(issues, e.check()...)
 	}
 	if l := cfg.EventLog; l != nil {
 		l.applyDefaults()

@@ -1639,10 +1639,12 @@ not a hard limit; the hub is never killed for it. Rationale: [ADR-0073](../docs/
   same reason, HA reports again. Waiting findings are on the sensor, with `reach` and `held_by`.
 - The hub's event log keeps only numbers of the inventory, no package lists.
 
-**Known exploitation (KEV, hub).** With the section `kev:` in `hub.yaml` (it needs `osv:`), the hub marks every finding
-with a CVE that CISA's catalog of Known Exploited Vulnerabilities lists
-([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)). Without the
-section it fetches nothing and marks nothing; that is the default.
+**Known exploitation (KEV, hub).** With the section `kev:` in `hub.yaml`, the hub marks every finding with a CVE that
+CISA's catalog of Known Exploited Vulnerabilities lists
+([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)): the package
+findings below, and the security findings a client hands the hub (security-findings.md 6,
+[ADR-0242](../docs/adr/0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md)); it does not need `osv:`.
+Without the section it fetches nothing and marks nothing; that is the default.
 
 - **Source:** the JSON feed of the catalog (`url`, default
   `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, a mirror in the same format
@@ -1667,10 +1669,11 @@ section it fetches nothing and marks nothing; that is the default.
   delays and windows. Whether a known exploited finding should change them is decided separately. Not marked yet:
   findings inside images (11.5) and system updates.
 
-**Exploit prediction (EPSS, hub).** With the section `epss:` in `hub.yaml` (it needs `osv:`, not `kev:`), the hub gives
-every finding the EPSS score of its CVEs: the probability, published daily by FIRST, that a CVE is exploited in the
-next 30 days ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Without the
-section it fetches nothing and scores nothing; that is the default.
+**Exploit prediction (EPSS, hub).** With the section `epss:` in `hub.yaml` (it needs neither `osv:` nor `kev:`), the hub
+gives every finding the EPSS score of its CVEs: the probability, published daily by FIRST, that a CVE is exploited in
+the next 30 days ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)),
+for package findings and security findings alike (ADR-0242). Without the section it fetches nothing and scores
+nothing; that is the default.
 
 - **Source:** the daily file (`url`, default `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`, which
   redirects to the file of the day; a mirror in the same format works), free, attribution requested; gzip CSV of about

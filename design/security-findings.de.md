@@ -299,6 +299,12 @@ nicht an den Agenten; die Leitstelle gleicht ab.
   es (`cut`); die Zahlen bleiben vollständig. Der Umfang `app:<id>` einer Behebung nennt die App aus `agent.yaml`, ein
   Client schickt dafür `install_app:<id>`, und für `dotnet:<paket>` schickt er `remove_dotnet:<paket>`. Home Assistant
   zeigt es noch nicht (noch nicht gebaut).
+- **Bekannte Ausnutzung und Vorhersage:** Mit `kev:` oder `epss:` in `hub.yaml` (keiner braucht `osv:`) wird jeder
+  Fund der Sicht aus den CVEs seines eigenen Listeneintrags markiert, wie ein Paket-Fund (architecture.de.md 11.2):
+  `knownExploited`, `kevCves`, `kevAdded`, `kevRansomware`, und der höchste EPSS-Wert als `epss` mit `epssPercentile`
+  und `epssCve`; sie fehlen, wenn keine CVE gelistet oder bewertet ist. Ein neuer Katalog oder neue Werte markieren
+  die Sicht jedes Hosts neu
+  ([ADR-0242](../docs/adr/0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md)).
 
 ## 7. Entfernen: das Verb `remove`
 

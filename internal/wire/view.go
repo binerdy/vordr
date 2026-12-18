@@ -132,6 +132,16 @@ type SecurityFindingView struct {
 	Remedy   *secinv.Remedy  `json:"remedy"`
 	// Packages: the .NET packages (SecurityPackageView.ID) whose releases the finding is about.
 	Packages []string `json:"packages,omitempty"`
+	// KnownExploited, KEVCVEs, KEVAdded, KEVRansomware and EPSS, EPSSPercentile, EPSSCVE mark the finding from the CVEs
+	// of its list entry, as FindingView does for a package (ADR-0242); absent without a kev or epss section, and when
+	// the catalog lists none of them or no score exists.
+	KnownExploited bool     `json:"knownExploited,omitempty"`
+	KEVCVEs        []string `json:"kevCves,omitempty"`
+	KEVAdded       string   `json:"kevAdded,omitempty"`
+	KEVRansomware  bool     `json:"kevRansomware,omitempty"`
+	EPSS           *float64 `json:"epss,omitempty"`
+	EPSSPercentile *float64 `json:"epssPercentile,omitempty"`
+	EPSSCVE        string   `json:"epssCve,omitempty"`
 }
 
 // SecurityRuntimeView is secinv.Runtime without its path, installers and unhosted applications, with at most

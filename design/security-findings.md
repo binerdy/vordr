@@ -280,6 +280,11 @@ the list does not go to the agent; the hub matches.
   then the last packages, and says so (`cut`); the counts stay complete. A remedy's scope `app:<id>` names the app of
   `agent.yaml`, so a client sends `install_app:<id>` for it, and `remove_dotnet:<package>` for `dotnet:<package>`.
   Home Assistant does not show it yet (not built yet).
+- **Known exploitation and exploit prediction:** with `kev:` or `epss:` in `hub.yaml` (neither needs `osv:`), each
+  finding of the view is marked from the CVEs of its own list entry, as a package finding is (architecture.md 11.2):
+  `knownExploited`, `kevCves`, `kevAdded`, `kevRansomware`, and the highest EPSS score as `epss` with `epssPercentile`
+  and `epssCve`; absent when none is listed or scored. A new catalog or new scores mark every host's view anew
+  ([ADR-0242](../docs/adr/0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md)).
 
 ## 7. Removing: the verb `remove`
 

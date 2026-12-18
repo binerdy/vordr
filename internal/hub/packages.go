@@ -566,6 +566,22 @@ func (p *Packages) SetEPSS(e *EPSS) {
 	p.mu.Unlock()
 }
 
+// Marks: the KEV catalog and the EPSS scores in use, each nil without its section or before its first fetch.
+func (p *Packages) Marks() (*kev.Catalog, *epss.Scores) {
+	p.mu.Lock()
+	k, e := p.kevs, p.epssScores
+	p.mu.Unlock()
+	var cat *kev.Catalog
+	var scores *epss.Scores
+	if k != nil {
+		cat = k.Catalog()
+	}
+	if e != nil {
+		scores = e.Scores()
+	}
+	return cat, scores
+}
+
 // EPSSView: nil without an epss section.
 func (p *Packages) EPSSView() *wire.EPSSView {
 	p.mu.Lock()

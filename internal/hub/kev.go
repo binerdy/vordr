@@ -52,14 +52,8 @@ func (k *KEVConfig) applyDefaults() {
 	}
 }
 
-// check: osvOn says whether hub.yaml has an osv section; the catalog marks OSV findings, so without it there is nothing
-// to mark and the hub would fetch it for nothing.
-func (k *KEVConfig) check(osvOn bool) []string {
+func (k *KEVConfig) check() []string {
 	var out []string
-	if !osvOn {
-		out = append(out, "kev: needs the osv section - the catalog marks the findings of the OSV data, without it "+
-			"there is nothing to mark; add osv or delete kev")
-	}
 	if u, err := url.Parse(k.URL); err != nil || u.Scheme != "https" || u.Host == "" {
 		out = append(out, "kev.url: must be an https:// URL")
 	}

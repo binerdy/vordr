@@ -1698,10 +1698,12 @@ keine harte Grenze; die Leitstelle wird dafür nie beendet. Begründung: [ADR-00
   Paket dazu, meldet HA erneut. Wartende Funde stehen am Sensor, mit `reach` und `held_by`.
 - Das Ereignisprotokoll der Leitstelle hält vom Bestand nur Zahlen fest, keine Paketlisten.
 
-**Bekannte Ausnutzung (KEV, Leitstelle).** Mit dem Abschnitt `kev:` in `hub.yaml` (er braucht `osv:`) markiert die
-Leitstelle jeden Fund mit einer CVE, die der CISA-Katalog der Known Exploited Vulnerabilities führt
-([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)). Ohne den
-Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
+**Bekannte Ausnutzung (KEV, Leitstelle).** Mit dem Abschnitt `kev:` in `hub.yaml` markiert die Leitstelle jeden Fund
+mit einer CVE, die der CISA-Katalog der Known Exploited Vulnerabilities führt
+([ADR-0168](../docs/adr/0168-known-exploitation-comes-from-the-kev-catalog-fetched-whole-at-the-hub.md)): die
+Paket-Funde unten und die Sicherheitsfunde, die ein Client der Leitstelle gibt (security-findings.de.md 6,
+[ADR-0242](../docs/adr/0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md)); er braucht `osv:` nicht.
+Ohne den Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
 
 - **Quelle:** der JSON-Feed des Katalogs (`url`, Standard
   `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`, ein Spiegel im selben Format
@@ -1728,9 +1730,9 @@ Abschnitt holt sie nichts und markiert nichts; das ist der Standard.
   Ringverzögerungen und Fenster. Ob ein bekannt ausgenutzter Fund daran etwas ändern soll, wird eigens entschieden.
   Noch nicht markiert: Funde in Images (11.5) und Systemupdates.
 
-**Vorhersage der Ausnutzung (EPSS, Leitstelle).** Mit dem Abschnitt `epss:` in `hub.yaml` (er braucht `osv:`, nicht
-`kev:`) gibt die Leitstelle jedem Fund den EPSS-Wert seiner CVEs: die Wahrscheinlichkeit, die FIRST täglich
-veröffentlicht, dass eine CVE in den nächsten 30 Tagen ausgenutzt wird
+**Vorhersage der Ausnutzung (EPSS, Leitstelle).** Mit dem Abschnitt `epss:` in `hub.yaml` (er braucht weder `osv:`
+noch `kev:`) gibt die Leitstelle jedem Fund den EPSS-Wert seiner CVEs, Paket-Funden wie Sicherheitsfunden (ADR-0242):
+die Wahrscheinlichkeit, die FIRST täglich veröffentlicht, dass eine CVE in den nächsten 30 Tagen ausgenutzt wird
 ([ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md)). Ohne den
 Abschnitt holt sie nichts und bewertet nichts; das ist der Standard.
 
