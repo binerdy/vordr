@@ -273,4 +273,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0237](0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md) | The agent reports free space and the size of watched folders | accepted | 2026-12-17 |
 | [0238](0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md) | A runner's older version is removed once its links lead to a newer one | accepted | 2026-12-18 |
 | [0239](0239-the-inventory-says-where-it-searched-so-the-hub-knows-a-library-is-gone.md) | The inventory says where it searched, so the hub knows a library is gone | accepted | 2026-12-18 |
+| [0240](0240-only-the-maintainers-commits-must-carry-a-no-reply-address.md) | Only the maintainer's commits must carry a no-reply address | accepted | 2026-12-18 |
 <!-- adr-index:end -->
