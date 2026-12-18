@@ -2,7 +2,7 @@
 // for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications, the modules and crates of Go
 // and Rust programs - by reading what they installed: the metadata in site-packages, the package.json files under
 // node_modules, the *.deps.json of an application, the build information in a Go binary, the cargo-auditable section
-// of a Rust one, the specifications of installed gems. It starts no package manager and asks no registry;
+// of a Rust one, the specifications of installed gems, the pom.properties in Java archives. It starts no package manager and asks no registry;
 // the hub matches the result against its OSV data (design/architecture.md, section 11.2).
 package inventory
 
@@ -38,6 +38,9 @@ const (
 	// KindGemHome: a gem home (GEM_HOME, a Bundler path) with specifications, ecosystem RubyGems (ADR-0246). Gated and
 	// never updated like KindDotnetApp.
 	KindGemHome = "gem-home"
+	// KindJavaArchives: a folder of Java archives (jar, war), ecosystem Maven (ADR-0247). Gated and never updated like
+	// KindDotnetApp.
+	KindJavaArchives = "java-archives"
 	// KindContainer: the images of the running containers (ADR-0113, package images), ecosystem oci. Only reported
 	// to a hub that announces it (wire.FeatureContainers), and never updated by Vördr.
 	KindContainer = "container"
@@ -247,6 +250,8 @@ func read(id, kind, path string) Location {
 		readRust(&loc)
 	case KindGemHome:
 		readGems(&loc)
+	case KindJavaArchives:
+		readJava(&loc)
 	default:
 		readPython(&loc)
 	}
@@ -282,7 +287,7 @@ type kindAt struct{ kind, path, suffix string }
 // classify says what a configured folder holds: a virtual environment, a project with one (.venv, venv), an npm
 // folder, a site-packages folder, a .NET application. A project with both Python and npm packages yields two
 // locations, "-py" and "-npm"; a .NET application beside either is "-nuget", Go programs "-go", Rust programs
-// "-rust", a gem home "-gems", and the others keep their ids, whether the hub takes those ecosystems or not.
+// "-rust", a gem home "-gems", Java archives "-java", and the others keep their ids, whether the hub takes those ecosystems or not.
 func classify(dir string) []kindAt {
 	var out []kindAt
 	base := strings.ToLower(filepath.Base(dir))
@@ -317,6 +322,9 @@ func classify(dir string) []kindAt {
 	}
 	for _, home := range gemHomes(dir) {
 		out = append(out, kindAt{KindGemHome, home, "gems"})
+	}
+	if isJavaFolder(dir) {
+		out = append(out, kindAt{KindJavaArchives, dir, "java"})
 	}
 	if len(out) == 1 && known == 0 {
 		out[0].suffix = ""
@@ -363,6 +371,8 @@ var (
 	crateName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
 	// RubyGems: gem names as rubygems.org takes them.
 	gemName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
+	// Maven: "<groupId>:<artifactId>".
+	mavenName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,199}:[A-Za-z0-9_][A-Za-z0-9._-]{0,199}$`)
 )
 
 // validEntry: names and versions become arguments of pip and npm later (updates) and travel to the hub; anything
@@ -384,6 +394,8 @@ func validEntry(eco versions.Ecosystem, name, version string) bool {
 		return crateName.MatchString(name)
 	case versions.RubyGems:
 		return gemName.MatchString(name)
+	case versions.Maven:
+		return mavenName.MatchString(name)
 	}
 	return pypiName.MatchString(name)
 }

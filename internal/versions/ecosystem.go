@@ -22,6 +22,9 @@ const (
 	CratesIO Ecosystem = "crates.io"
 	// RubyGems: installed gems, from their specifications (ADR-0246); read, never updated.
 	RubyGems Ecosystem = "RubyGems"
+	// Maven: the artifacts in Java archives, from their pom.properties (ADR-0247), named "<groupId>:<artifactId>" as
+	// OSV writes them; read, never updated.
+	Maven Ecosystem = "Maven"
 	// Debian and Alpine: OSV writes them with the release ("Debian:12", "Alpine:v3.20"); Base strips it.
 	Debian Ecosystem = "Debian"
 	Alpine Ecosystem = "Alpine"
@@ -38,7 +41,7 @@ func (e Ecosystem) Known() bool { return e == PyPI || e == Npm || e.Extra() }
 func (e Ecosystem) Extra() bool { return slices.Contains(Extras, e) }
 
 // Extras: the ecosystems Extra reports, in the order an agent asks for them.
-var Extras = []Ecosystem{NuGet, Go, CratesIO, RubyGems}
+var Extras = []Ecosystem{NuGet, Go, CratesIO, RubyGems, Maven}
 
 // semverOrdered: the ecosystems whose versions are semantic versions.
 func semverOrdered(e Ecosystem) bool { return e == Npm || e == Go || e == CratesIO }
@@ -84,6 +87,12 @@ func Compare(e Ecosystem, a, b string) (c int, ok bool) {
 		if okX && okY {
 			return CompareGem(x, y), true
 		}
+	case e == Maven:
+		x, okX := ParseMaven(a)
+		y, okY := ParseMaven(b)
+		if okX && okY {
+			return CompareMaven(x, y), true
+		}
 	case Base(e) == Debian:
 		x, okX := ParseDpkg(a)
 		y, okY := ParseDpkg(b)
@@ -115,6 +124,9 @@ func Valid(e Ecosystem, v string) bool {
 	case e == RubyGems:
 		_, ok := ParseGem(v)
 		return ok
+	case e == Maven:
+		_, ok := ParseMaven(v)
+		return ok
 	case Base(e) == Debian:
 		_, ok := ParseDpkg(v)
 		return ok
@@ -142,6 +154,9 @@ func Prerelease(e Ecosystem, v string) (pre bool, ok bool) {
 	case e == RubyGems:
 		g, ok := ParseGem(v)
 		return ok && g.IsPrerelease(), ok
+	case e == Maven:
+		m, ok := ParseMaven(v)
+		return ok && m.IsPrerelease(), ok
 	case Base(e) == Debian, Base(e) == Alpine:
 		return false, Valid(e, v)
 	}

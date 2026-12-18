@@ -143,6 +143,8 @@ func EcosystemOf(kind string) versions.Ecosystem {
 		return versions.CratesIO
 	case KindGemHome:
 		return versions.RubyGems
+	case KindJavaArchives:
+		return versions.Maven
 	case KindContainer:
 		return versions.OCI
 	}
