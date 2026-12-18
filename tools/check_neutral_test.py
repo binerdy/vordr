@@ -1,7 +1,8 @@
-"""Tests for the site-neutral check (ADR-0099, ADR-0134, ADR-0222, ADR-0240): each rule stops what it is for and lets ordinary text pass.
+"""Tests for the site-neutral check (ADR-0099, ADR-0134, ADR-0222, ADR-0240, ADR-0249): each rule stops what it is for and lets ordinary text pass.
 Run by build.sh: python3 -m unittest discover -s tools -p "check_neutral_test.py"."""
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -222,6 +223,9 @@ MODULE = "github.com/acct/vordr"
 MAINTAINER = f"acct <1+acct@{NOREPLY}>"
 CONTRIBUTOR = "Some One <dev@private-domain.ch>"
 GITHUB = "GitHub <noreply@github.com>"
+PRIVATE = "acct <acct@private-domain.ch>"  # the maintainer with a private address
+NEW = "0" * 40  # GitHub's old head of a new ref, and the new head of a deleted one
+GONE = "f" * 40  # the old head of a force-push that no ref holds: a checkout does not have it
 
 
 class CommitsOfARepository(unittest.TestCase):
@@ -292,6 +296,73 @@ class CommitsOfARepository(unittest.TestCase):
         self.assertEqual(self.check(rev, "--by", "acct"), 1)  # as a pull request of the maintainer: hits
         self.commit(author="acct <acct@private-domain.ch>")  # the maintainer pushes with a private address
         self.assertEqual(self.check(rev, "--by", "acct", "--push"), 1)
+
+    def push(self, before, after, ref="refs/heads/feature", default="main", event=None):
+        """main() on a push as GitHub's event file describes it (ADR-0249), pushed by the maintainer."""
+        path = os.path.join(self.d, ".git", "push-event.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(event if event is not None else json.dumps(
+                {"before": before, "after": after, "ref": ref, "repository": {"default_branch": default}}))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cn.main(["--push-event", path, "--by", "acct"])
+
+    def test_a_push_is_checked_from_its_old_head(self):
+        base = self.commit()
+        self.commit(author=PRIVATE)
+        before = self.commit()
+        after = self.commit()
+        self.assertEqual(self.push(before, after), 0)  # only what this push brought
+        self.assertEqual(self.push(base, after), 1)
+
+    def test_a_new_or_rewritten_branch_is_checked_for_what_it_adds(self):
+        published = self.commit(author=PRIVATE)  # on the default branch already: not what the branch brings
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertEqual(self.push(NEW, published, ref="refs/tags/v1"), 0)  # a new tag on it brings none
+        self.git("switch", "-q", "-c", "feature")
+        self.commit()
+        after = self.commit()
+        for before in (NEW, GONE):
+            self.assertEqual(self.check(f"{before}..{after}", "--by", "acct", "--push"), 2)  # no old head to list from
+            self.assertEqual(self.push(before, after), 0)
+        self.git("switch", "-q", "main")  # the default branch moves on with a merged pull request
+        self.git("merge", "-q", "--no-ff", "--no-edit", "-m", "Merge pull request #1", "feature", committer=GITHUB)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "feature")
+        after = self.commit(author=PRIVATE)
+        self.assertEqual(self.push(GONE, after), 1)
+
+    def test_a_new_or_rewritten_default_branch_is_checked_on_its_whole_line(self):
+        self.commit()
+        self.git("switch", "-q", "-c", "contribution")
+        self.commit(author=CONTRIBUTOR)
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "-m", "Merge pull request #1", "contribution",
+                 committer=GITHUB)
+        after = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        for before in (NEW, GONE):
+            self.assertEqual(self.push(before, after, ref="refs/heads/main"), 0)  # GitHub's merge is left out
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        self.commit(author=PRIVATE)  # an old commit of the line, published before the rewrite
+        self.commit()
+        after = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertEqual(self.push(GONE, after, ref="refs/heads/main"), 1)
+
+    def test_a_deleted_ref_brings_no_commits(self):
+        self.assertEqual(self.push(self.commit(), NEW), 0)
+
+    def test_push_event_refusals(self):
+        after = self.commit()
+        self.assertEqual(self.push(NEW, after, event="{"), 2)  # no JSON
+        self.assertEqual(self.push(NEW, after, event=json.dumps({"before": NEW, "after": after})), 2)  # fields missing
+        self.assertEqual(self.push("--output=x", after), 2)  # no commit id
+        self.assertEqual(self.push(NEW, GONE), 2)  # the pushed commit is not in the history
+        self.assertEqual(self.push(NEW, after), 2)  # a new branch, no origin/main to compare it with
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertEqual(self.push(NEW, after), 0)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cn.main(["--push-event", os.path.join(self.d, "missing.json")]), 2)
 
     def test_refusals(self):
         base = self.commit()

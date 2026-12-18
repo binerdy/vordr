@@ -282,4 +282,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0246](0246-installed-gems-are-read-from-their-specifications.md) | Installed gems are read from their specifications | accepted | 2026-12-18 |
 | [0247](0247-maven-artifacts-are-read-from-the-pom-properties-in-java-archives.md) | Maven artifacts are read from the pom.properties in Java archives | accepted | 2026-12-18 |
 | [0248](0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md) | Old files of a watched folder are deleted by button where agent.yaml allows it | accepted | 2026-12-18 |
+| [0249](0249-a-new-or-rewritten-branch-is-checked-for-what-it-adds-to-the-default-branch.md) | A new or rewritten branch is checked for what it adds to the default branch | accepted | 2026-12-18 |
 <!-- adr-index:end -->
