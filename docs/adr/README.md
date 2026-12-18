@@ -278,4 +278,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0242](0242-security-findings-carry-kev-and-epss-and-neither-needs-osv.md) | Security findings carry KEV and EPSS, and neither needs osv | accepted | 2026-12-18 |
 | [0243](0243-nuget-packages-of-dotnet-applications-are-read-from-their-deps-json.md) | NuGet packages of .NET applications are read from their deps.json | accepted | 2026-12-18 |
 | [0244](0244-go-modules-of-go-programs-are-read-from-their-build-information.md) | Go modules of Go programs are read from their build information | accepted | 2026-12-18 |
+| [0245](0245-crates-of-rust-programs-are-read-from-their-cargo-auditable-section.md) | Crates of Rust programs are read from their cargo-auditable section | accepted | 2026-12-18 |
 <!-- adr-index:end -->
