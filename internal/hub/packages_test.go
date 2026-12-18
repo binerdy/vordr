@@ -557,7 +557,7 @@ func TestOSVConfigCheck(t *testing.T) {
 			t.Errorf("issue with defaults: %s", i)
 		}
 	}
-	_, issues = ParseConfig([]byte("tls_cert: x\ntls_key: y\nosv: {url: 'http://x', ecosystems: [PyPI, PyPI, Go], " +
+	_, issues = ParseConfig([]byte("tls_cert: x\ntls_key: y\nosv: {url: 'http://x', ecosystems: [PyPI, PyPI, Rust], " +
 		"refresh_hours: 200, stale_hours: 2}\n"))
 	n := 0
 	for _, i := range issues {

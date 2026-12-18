@@ -1,7 +1,7 @@
 // Package inventory finds the packages of language package managers on a host - pip, pipx and virtual environments
-// for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications - by reading what they
-// installed: the metadata in site-packages, the package.json files under node_modules, the *.deps.json of an
-// application. It starts no package manager and asks no registry;
+// for Python, npm for Node.js (global, Node-RED, projects), NuGet for .NET applications, Go modules of Go programs -
+// by reading what they installed: the metadata in site-packages, the package.json files under node_modules, the
+// *.deps.json of an application, the build information in a Go binary. It starts no package manager and asks no registry;
 // the hub matches the result against its OSV data (design/architecture.md, section 11.2).
 package inventory
 
@@ -28,6 +28,9 @@ const (
 	// KindDotnetApp: a .NET application folder with a *.deps.json, ecosystem NuGet (ADR-0243). Only read for a hub
 	// that announces NuGet (wire.FeatureEcosystem), and never updated by Vördr: the vendor or the build ships them.
 	KindDotnetApp = "dotnet-app"
+	// KindGoBinaries: a folder of Go programs, ecosystem Go (ADR-0244), read from their build information. Gated and
+	// never updated like KindDotnetApp.
+	KindGoBinaries = "go-binaries"
 	// KindContainer: the images of the running containers (ADR-0113, package images), ecosystem oci. Only reported
 	// to a hub that announces it (wire.FeatureContainers), and never updated by Vördr.
 	KindContainer = "container"
@@ -177,7 +180,7 @@ type Options struct {
 
 // Collect reads every location. Locations found twice (detected and configured) are read once, under the
 // configured id.
-func Collect(o Options) []Location { return collect(o, Detected) }
+func Collect(o Options) []Location { return collect(o, func() []Found { return Detected(o.Extra) }) }
 
 // collect is Collect with the well-known places as a parameter (tests).
 func collect(o Options, detected func() []Found) []Location {
@@ -231,6 +234,8 @@ func read(id, kind, path string) Location {
 		readNpm(&loc)
 	case KindDotnetApp:
 		readDotnet(&loc)
+	case KindGoBinaries:
+		readGo(&loc)
 	default:
 		readPython(&loc)
 	}
@@ -265,8 +270,8 @@ type kindAt struct{ kind, path, suffix string }
 
 // classify says what a configured folder holds: a virtual environment, a project with one (.venv, venv), an npm
 // folder, a site-packages folder, a .NET application. A project with both Python and npm packages yields two
-// locations, "-py" and "-npm"; a .NET application beside either is "-nuget", and the others keep their ids, whether
-// the hub takes NuGet or not.
+// locations, "-py" and "-npm"; a .NET application beside either is "-nuget", Go programs "-go", and the others keep
+// their ids, whether the hub takes NuGet and Go or not.
 func classify(dir string) []kindAt {
 	var out []kindAt
 	base := strings.ToLower(filepath.Base(dir))
@@ -289,12 +294,15 @@ func classify(dir string) []kindAt {
 	if len(out) == 2 {
 		out[0].suffix, out[1].suffix = "py", "npm"
 	}
+	known := len(out)
 	if isDotnetApp(dir) {
-		suffix := ""
-		if len(out) > 0 {
-			suffix = "nuget"
-		}
-		out = append(out, kindAt{KindDotnetApp, dir, suffix})
+		out = append(out, kindAt{KindDotnetApp, dir, "nuget"})
+	}
+	if isGoFolder(dir) {
+		out = append(out, kindAt{KindGoBinaries, dir, "go"})
+	}
+	if len(out) == 1 && known == 0 {
+		out[0].suffix = ""
 	}
 	return out
 }
@@ -332,6 +340,8 @@ var (
 	npmName  = regexp.MustCompile(`^(?:@[A-Za-z0-9][A-Za-z0-9-._~]{0,99}/)?[A-Za-z0-9][A-Za-z0-9-._~]{0,213}$`) // never a leading "-": no option
 	// NuGet: the gallery's package ids, at most 100 characters.
 	nugetName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
+	// Go: module paths as the go command allows them, and stdlib.
+	goModule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~+/-]{0,299}$`)
 )
 
 // validEntry: names and versions become arguments of pip and npm later (updates) and travel to the hub; anything
@@ -347,6 +357,8 @@ func validEntry(eco versions.Ecosystem, name, version string) bool {
 		return npmName.MatchString(name) && len(name) <= 214
 	case versions.NuGet:
 		return nugetName.MatchString(name)
+	case versions.Go:
+		return goModule.MatchString(name) && !strings.Contains(name, "..")
 	}
 	return pypiName.MatchString(name)
 }

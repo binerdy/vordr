@@ -1537,7 +1537,9 @@ Ausnutzung aus dem KEV-Katalog),
 [ADR-0241](../docs/adr/0241-exploit-prediction-comes-from-the-epss-scores-fetched-whole-at-the-hub.md) (Vorhersage
 der Ausnutzung aus den EPSS-Werten),
 [ADR-0243](../docs/adr/0243-nuget-packages-of-dotnet-applications-are-read-from-their-deps-json.md) (NuGet-Pakete von
-.NET-Anwendungen).
+.NET-Anwendungen),
+[ADR-0244](../docs/adr/0244-go-modules-of-go-programs-are-read-from-their-build-information.md) (Go-Module von
+Go-Programmen).
 
 Die Teile:
 
@@ -1549,7 +1551,7 @@ Die Teile:
 | 11.5 | Container-Images melden (neu gebaut, neuerer Tag), Neubauten per Knopf (ADR-0113, ADR-0119) |
 
 **Bestand (Agent).** Ein *Ort* (`location`) ist ein Platz, an dem ein Paketmanager installiert hat. Er hat eine Art,
-ein Ökosystem (`PyPI`, `npm` oder `NuGet`, wie OSV sie schreibt) und eine Kennung nach den Regeln der App-Kennungen:
+ein Ökosystem (`PyPI`, `npm`, `NuGet` oder `Go`, wie OSV sie schreibt) und eine Kennung nach den Regeln der App-Kennungen:
 
 | Art | Was | Gelesen aus |
 |---|---|---|
@@ -1558,6 +1560,7 @@ ein Ökosystem (`PyPI`, `npm` oder `NuGet`, wie OSV sie schreibt) und eine Kennu
 | `pip-site` | `site-packages` eines Interpreters (pip systemweit oder `--user`) | `*.dist-info/METADATA`, `*.egg-info` |
 | `venv` | eine virtuelle Umgebung (`pyvenv.cfg`), auch die Apps von pipx | wie oben |
 | `dotnet-app` | ein Ordner einer .NET-Anwendung (ADR-0243); nur für eine Leitstelle, die `ecosystem:NuGet` ankündigt, nie aktualisiert | `*.deps.json`: die Bibliotheken vom Typ `package`; direkt ist, wovon die eigenen Projekte der Anwendung abhängen |
+| `go-binaries` | ein Ordner mit Go-Programmen (ADR-0244); nur für eine Leitstelle, die `ecosystem:Go` ankündigt, nie aktualisiert | die Build-Information jedes Programms: sein Hauptmodul (direkt), seine Module und `stdlib` im Release der Toolchain |
 
 - **Kein Paketmanager läuft, niemand draussen wird gefragt.** Der Agent liest nur die Metadaten, die pip und npm
   hinterlassen. Das geht als root und als LocalSystem gleich, auch in fremden Benutzerprofilen, und kostet wenig
@@ -1583,6 +1586,11 @@ ein Ökosystem (`PyPI`, `npm` oder `NuGet`, wie OSV sie schreibt) und eine Kennu
     trafen>`. Nur für eine Leitstelle, deren `status` `ecosystem:NuGet` nennt, was sie mit `NuGet` in `osv.ecosystems`
     tut: eine andere zeigte die Zahlen als unbekannt. Vördr aktualisiert sie nicht und fragt keine Registry; eine
     Korrektur ist `by_hand`.
+  - Go-Programme ([ADR-0244](../docs/adr/0244-go-modules-of-go-programs-are-read-from-their-build-information.md)),
+    ein Ordner mit einem Go-Programm: unter Linux `/usr/local/bin`, `/opt/*`, `/opt/*/bin`, `go/bin` von root und
+    `/home/*`; unter Windows `%ProgramFiles%\*`, `%ProgramFiles%\*\bin`, `go\bin` jedes Benutzers. Nur für eine
+    Leitstelle, die `ecosystem:Go` nennt; Orte eines Ökosystems, das sie nicht nimmt, werden gar nicht geöffnet. Nicht
+    `/usr/bin`: den hält apt.
   - Leere Ordner sind kein Ort; das leere `/usr/local/lib/python3.11/dist-packages` hat jeder Debian-Host.
   - **Bewusst nicht:** `/usr/lib/python3/dist-packages`. Den Ordner verwaltet apt. Debian portiert Korrekturen zurück,
     ohne die Upstream-Version zu ändern, und OSVs PyPI-Bereiche kennen das nicht: Es gäbe falsche Funde. apt meldet
@@ -1593,7 +1601,8 @@ ein Ökosystem (`PyPI`, `npm` oder `NuGet`, wie OSV sie schreibt) und eine Kennu
   `services` ergibt für `/opt/router/venv` den Ort `services-router`, `D:\projekte\*` mit `projekte` für ein Projekt
   `D:\projekte\webapp` den Ort `projekte-webapp`. Ein Treffer darf die Umgebung selbst sein oder ein Projekt, das sie
   in `.venv` oder `venv` hat; hat ein Projekt Python und npm, entstehen zwei Orte (`-py`, `-npm`). Eine
-  .NET-Anwendung daneben wird ein eigener Ort, `-nuget`; die anderen behalten ihre Kennung.
+  .NET-Anwendung oder Go-Programme daneben werden ein eigener Ort, `-nuget` oder `-go`; die anderen behalten ihre
+  Kennung.
 - **Je Paket:** Name, Version, `direct` (für sich installiert: oberste Ebene von `npm -g`, in `package.json` verlangt,
   bei Python keine andere Verteilung der Umgebung verlangt es, Extras nicht gezählt) und `via` (bei verschachtelten
   npm-Paketen das oberste Paket, mit dem es kam; das zu aktualisieren hilft).

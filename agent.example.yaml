@@ -72,7 +72,8 @@ health:
 packages:
   inventory: true                       # false: report none
   detect: true                          # global npm, pip outside the distribution, pip --user, pipx, Node-RED folders;
-                                        # .NET applications (/opt/*, Program Files) for a hub with NuGet (ADR-0243)
+                                        # .NET applications (/opt/*, Program Files) for a hub with NuGet (ADR-0243),
+                                        # Go programs (/usr/local/bin, /opt/*) for a hub with Go (ADR-0244)
   locations:                            # further places: a virtual environment, an npm folder, site-packages, or a
     - id: services                      # folder holding one of them (.venv, venv); "*" makes one location per match,
       path: /opt/*/venv                 # with the id "<id>-<what * matched>", e.g. services-web-app
