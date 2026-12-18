@@ -141,6 +141,8 @@ func EcosystemOf(kind string) versions.Ecosystem {
 		return versions.Go
 	case KindRustBinaries:
 		return versions.CratesIO
+	case KindGemHome:
+		return versions.RubyGems
 	case KindContainer:
 		return versions.OCI
 	}

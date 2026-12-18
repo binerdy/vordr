@@ -79,8 +79,8 @@ osv:
   # Alpine about 10 MB; it checks the disk first). Its indexes stay on disk and are matched one at a time.
   # ecosystems: [PyPI, npm, Debian, Alpine]
   # Add NuGet to match the packages of .NET applications (*.deps.json, ADR-0243), Go for the modules of Go programs
-  # (build information, ADR-0244), crates.io for the crates of Rust programs built with cargo-auditable (ADR-0245):
-  # the hub then asks agents for them.
+  # (build information, ADR-0244), crates.io for the crates of Rust programs built with cargo-auditable (ADR-0245),
+  # RubyGems for installed gems (ADR-0246): the hub then asks agents for them.
   refresh_hours: 24                     # an unchanged dump costs one request (ETag)
   stale_hours: 72                       # older data shows as stale in Home Assistant
 
