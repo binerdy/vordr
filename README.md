@@ -67,13 +67,14 @@ Every document except the ADRs and `AGENTS.md` also exists in German, as `*.de.m
 ./dist/vordr-agent-linux-amd64 check --no-refresh   # report as JSON; refreshes package lists only as root
 ```
 
-`build.sh` also checks that the repository stays site-neutral (ADR-0099, ADR-0134, ADR-0222,
+`build.sh` also checks that the repository stays site-neutral (ADR-0099, ADR-0134, ADR-0222, ADR-0240,
 `tools/check_neutral.py`): no private addresses, no real domains, no e-mail addresses, no paths outside the repository
 or of a real user, no names of people, no terms of the own site and no wording of an operations log. The site terms
 are not in the repository but in text files (one term per line, may be empty): every `*.txt` in `~/.config/neutral/`
 and `~/.config/vordr/site-terms.txt`, or the files and directories `VORDR_SITE_TERMS` names. The GitHub checks also
-check the author and committer of every commit: only GitHub no-reply addresses pass. Without a list the build stops
-and says how to go on. If you do
+check the author and committer of the maintainer's commits, those of a pull request or push by the account in the
+module path of `go.mod`: only GitHub no-reply addresses pass. Other contributors' commits keep the identity they chose.
+Without a list the build stops and says how to go on. If you do
 not need a list of your own, build with `VORDR_SITE_TERMS="none: <reason>" ./build.sh`; then the generic rules run
 alone, and the check prints the reason on every run.
 

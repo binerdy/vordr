@@ -35,8 +35,11 @@ nothing in it may point at the infrastructure of whoever runs it.
   comments, tests, examples, documentation, ADRs, commit messages or pull request texts. Decisions name a role
   (`decision-makers: maintainer`), never a person
   ([ADR-0222](docs/adr/0222-people-are-never-named-and-commit-identities-are-checked.md)).
-- Commit with the account's GitHub no-reply address as `user.email`. The GitHub checks refuse any other author or
-  committer address (`python3 tools/check_neutral.py --commits <range>`, ADR-0222).
+- The maintainer, the account in the module path of `go.mod`, commits with the account's GitHub no-reply address as
+  `user.email`. The GitHub checks refuse any other author or committer address in the maintainer's pull requests and
+  pushes (`python3 tools/check_neutral.py --commits <range>`, ADR-0222). Everyone else commits under the identity
+  they chose, also in a `Signed-off-by:` line: the checks leave it to them
+  ([ADR-0240](docs/adr/0240-only-the-maintainers-commits-must-carry-a-no-reply-address.md)).
 - Examples and tests use placeholders: `*.example`, `*.invalid`, `*.test`, `example.org`, a placeholder user such as
   `<user>` or `someone` in user profiles, and the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
   `203.0.113.0/24`, `2001:db8::/32`, `3fff::/20`.

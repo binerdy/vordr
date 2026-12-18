@@ -69,13 +69,15 @@ Mitarbeit (englisch): [AGENTS.md](AGENTS.md). Sicherheitslücken: [SECURITY.de.m
 ./dist/vordr-agent-linux-amd64 check --no-refresh   # Bericht als JSON; Paketlisten frischt er nur als root auf
 ```
 
-`build.sh` prüft auch, dass das Repo standort-neutral bleibt (ADR-0099, ADR-0134, ADR-0222,
+`build.sh` prüft auch, dass das Repo standort-neutral bleibt (ADR-0099, ADR-0134, ADR-0222, ADR-0240,
 `tools/check_neutral.py`): keine privaten Adressen, keine echten Domains, keine E-Mail-Adressen, keine Pfade ausserhalb
 des Repos oder eines echten Benutzers, keine Namen von Personen, keine Begriffe des eigenen Standorts und keine
 Formulierungen eines Betriebsprotokolls. Die Standortbegriffe stehen nicht im Repo, sondern in Textdateien (ein
 Begriff je Zeile, darf leer sein): jede `*.txt` in `~/.config/neutral/` und `~/.config/vordr/site-terms.txt`, oder die
-Dateien und Ordner, die `VORDR_SITE_TERMS` nennt. Die Prüfungen auf GitHub prüfen auch Autor und Committer jedes
-Commits: nur no-reply-Adressen von GitHub kommen durch. Ohne Liste bricht der Build ab und sagt, wie es weitergeht. Wer keine eigene Liste braucht, baut mit
+Dateien und Ordner, die `VORDR_SITE_TERMS` nennt. Die Prüfungen auf GitHub prüfen auch Autor und Committer der
+Commits des Maintainers, also eines Pull Requests oder Pushs des Kontos im Modulpfad von `go.mod`: nur
+no-reply-Adressen von GitHub kommen durch. Commits anderer Beitragender behalten die Identität, die sie gewählt haben.
+Ohne Liste bricht der Build ab und sagt, wie es weitergeht. Wer keine eigene Liste braucht, baut mit
 `VORDR_SITE_TERMS="none: <grund>" ./build.sh`; dann laufen die allgemeinen Regeln allein, und die Prüfung nennt bei
 jedem Lauf den Grund.
 
