@@ -58,11 +58,13 @@ type Config struct {
 
 // Remove: UnusedDotnet lets the hub ask for the removal of one of Microsoft's .NET packages that the agent finds unused
 // right before (verb remove, ADR-0228), OlderCopies for the uninstall of an older copy of a program whose newest version
-// is installed beside it (ADR-0236). Windows only; inside install.window or with a reason, and not more often than
+// is installed beside it (ADR-0236), OlderRunnerVersions for taking away a version a self-updating runner's update left
+// beside the one it runs (ADR-0238). Windows only; inside install.window or with a reason, and not more often than
 // install.min_interval_h.
 type Remove struct {
-	UnusedDotnet bool `yaml:"unused_dotnet"`
-	OlderCopies  bool `yaml:"older_copies"`
+	UnusedDotnet        bool `yaml:"unused_dotnet"`
+	OlderCopies         bool `yaml:"older_copies"`
+	OlderRunnerVersions bool `yaml:"older_runner_versions"`
 }
 
 // SecurityInventory: Roots are further folders with applications the inventory searches with their subfolders,
@@ -652,6 +654,9 @@ func (c *Config) Validate() []Issue {
 			add("install.allowed_scopes", "%q: a .NET package is removed, not installed; remove.unused_dotnet allows it", s)
 		case sc.Kind == protocol.ScopeOlder:
 			add("install.allowed_scopes", "%q: an older copy is removed, not installed; remove.older_copies allows it", s)
+		case sc.Kind == protocol.ScopeRunner:
+			add("install.allowed_scopes", "%q: a runner's older version is removed, not installed; "+
+				"remove.older_runner_versions allows it", s)
 		}
 	}
 	switch {
@@ -791,6 +796,9 @@ func (c *Config) Validate() []Issue {
 	}
 	if c.Remove.OlderCopies && goos != "windows" {
 		add("remove.older_copies", "only on Windows, where winget tells the copies of a program apart")
+	}
+	if c.Remove.OlderRunnerVersions && goos != "windows" {
+		add("remove.older_runner_versions", "only on Windows, where the security inventory finds the runners")
 	}
 	out = append(out, c.Storage.validate()...)
 	for field, raw := range map[string]string{"packages.registries.pypi": c.Packages.Registries.PyPI,

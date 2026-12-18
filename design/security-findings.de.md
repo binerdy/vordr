@@ -26,7 +26,7 @@ Menschen, mit Grund.
 | `microsoft-update` | ein Update von Windows oder einem anderen Microsoft-Produkt | gebaut: `install` mit `security` oder `all`, per Knopf; welches Update ihn hat: noch nicht gebaut (5.7) |
 | `application-update` | das Update des Werkzeugs oder der Applikation, die ihn mitbringt | gebaut, wenn der Besitzer ein winget-Paket ist; sonst dessen eigener Weg, Vördr nennt ihn (5.5) |
 | `dotnet-remove` | ein .NET-Paket deinstallieren, das niemand braucht | gebaut: `remove` mit `dotnet:<paket>`, per Knopf (5.3, 7.1) |
-| `remove-candidate` | eine Datei ohne Besitzer und Nutzer wegräumen | `remove` mit `file:<id>`, noch nicht gebaut (5.6, 7.3) |
+| `remove-candidate` | eine Version wegräumen, die das Update eines Runners liess, oder eine Datei ohne Besitzer und Nutzer | gebaut für die Version eines Runners: `remove` mit `runner:<schlüssel>`, per Knopf (5.6, 7.3); eine einzelne Datei: noch nicht gebaut (7.4) |
 | `dotnet-migrate` | ein Build der Applikation auf einem unterstützten .NET | bewusst nicht: Vördr nennt die Applikationen (5.4) |
 | `vendor-update-missing` | noch nichts: der Hersteller hat kein neueres Release | bewusst nicht: Vördr sagt es (5.8) |
 | `manual` | ein Mensch | der Grund als Code (5.8) |
@@ -76,9 +76,14 @@ In Go gelesen, ohne etwas zu starten, das es findet
   ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Produkte:** die Deinstallationsliste (64 und 32 Bit) und die Liste der installierten Pakete von winget mit den
   Versionen, die es anbietet.
-- **Wo:** Programmordner, ProgramData und `inetpub` mit Unterordnern, die Ordner der Starter, die Ordner von
-  `security_inventory.roots` im `agent.yaml` und von `--root` (jeder auf einer lokalen festen Platte), und ohne
-  Unterordner `System32`, `SysWOW64` und die Ordner der Pfade eines Funds. Keine Junctions, keine
+- **Runner** der kontinuierlichen Integration, die sich selbst aktualisieren, gefunden über ihren Dienst
+  (`AgentService.exe` oder `RunnerService.exe` in einem Ordner `bin`): die Version, auf die die Junctions `bin` und
+  `externals` zeigen, und jede Version daneben samt der Angabe, ob sie wegkann (7.3,
+  [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md)). Eine Bibliothek
+  in einer Version neben der aktuellen gehört nicht zum Dienst des Runners.
+- **Wo:** Programmordner, ProgramData und `inetpub` mit Unterordnern, die Ordner der Starter, die Versionsordner der
+  Runner, die Ordner von `security_inventory.roots` im `agent.yaml` und von `--root` (jeder auf einer lokalen festen
+  Platte), und ohne Unterordner `System32`, `SysWOW64` und die Ordner der Pfade eines Funds. Keine Junctions, keine
   Benutzerprofile, ausser ein Starter liegt dort.
 - **Überall:** `security_inventory.all_drives` im `agent.yaml` oder `--all-drives` durchsucht stattdessen jede lokale
   feste Platte samt den Benutzerprofilen. Der Ordner von Windows selbst bleibt draussen, ausser den Profilen der
@@ -144,6 +149,10 @@ lokalen festen Platte liegt, ohne `..`, Stream, Platzhalter, Steuerzeichen, Ger�
 mit Endung) oder einen Namen, der auf Punkt oder Leerzeichen endet, und nur für Metadaten; Registry-Pfade nur gegen
 die Deinstallationsliste. Freigaben, Geräte- und Pipe-Namen werden nie geöffnet: Eine Freigabe brächte den Agenten
 dazu, sich als Maschinenkonto zu verbinden. Gründe: ADR-0216.
+
+Unter `bin` oder `externals` eines Runners steht ein Pfad für dieselbe Datei in der Version, auf die sie zeigen. Ein
+Pfad in einem Versionsordner eines Runners, den das Inventar nicht aufführt, ist weg, auch an der Leitstelle
+(ADR-0238).
 
 ## 5. Die Arten der Behebung einzeln
 
@@ -214,7 +223,11 @@ ohne andere Programme in ihrem Ordner: typischerweise OpenSSL-Kopien, die ein In
 `System32` liess. Aus `System32` kann jedes Programm sie laden; dass es keines tut, muss ein Mensch prüfen.
 Identische Kopien anderswo werden genannt. Dateien von Windows selbst sind keine Kandidaten, nur Bibliotheken, die
 das Inventar kennt und die dorthin kopiert wurden. Entfernen: das Verb `remove`, durch Verschieben in eine
-Quarantäne (Abschnitt 7, noch nicht gebaut).
+Quarantäne (7.4, noch nicht gebaut).
+
+Auch eine Datei in einer Version, die das Update eines Runners neben der laufenden liess, ist ein Kandidat, mit dem Scope
+`runner:<schlüssel>`: Die ganze Version geht (7.3). Wo sie nicht kann, ist der Grund `still_needed` mit den Gründen aus
+7.3; wo die Richtlinie des Hosts es nicht erlaubt, `remove_not_allowed`.
 
 ### 5.7 `microsoft-update`
 
@@ -342,7 +355,41 @@ remove:
 - **Nicht geprüft:** Einstellungen. Eine Umgebungsvariable, ein Skript oder eine Konfigurationsdatei kann den Ordner der
   alten Version noch nennen; der Client sagt das, bevor jemand bestätigt.
 
-### 7.3 Verwaiste Dateien
+### 7.3 Ältere Versionen eines Runners
+
+Gebaut; entschieden in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md).
+
+```yaml
+remove:
+  older_runner_versions: true   # standardmässig aus; nur Windows
+```
+
+- **Im Inventar beurteilt:** `runners` hat pro Runner seinen Ordner, seinen Dienst, die Version, auf die `bin` und
+  `externals` zeigen (`current`), und jede Version daneben (`beside`) mit ihren Ordnern, `removable`, den Gründen
+  dagegen und dem, was sie nutzt. Eine kann weg, wenn sie älter als die aktuelle ist und nichts sie nutzt.
+
+  | Grund | Bedeutung |
+  |---|---|
+  | `current_unclear` | `bin` und `externals` sind keine Junctions oder zeigen nicht auf die Ordner einer Version daneben |
+  | `not_older` | nicht älter als die aktuelle Version: Das Update des Runners läuft |
+  | `in_use` | ein Dienst, eine Aufgabe oder eine Site startet aus ihren Ordnern, oder ein Prozess hat ihre Dateien geladen |
+  | `not_elevated`, `iis_config_unreadable`, `tasks_unreadable` | die Prüfung ist unvollständig |
+
+- **Angebot:** wie bei den .NET-Paketen, mit `capabilities.remove_runner`, dem Befehl `remove_runner:<schlüssel>` und dem
+  Scope `runner:<schlüssel>`. Der Schlüssel sind zwölf Hexadezimalziffern eines Hashs des Runner-Ordners und die
+  Version, etwa `runner:0123456789ab/4.273.0`; ein Fund in dieser Version nennt ihn als Scope seiner Behebung.
+- **Direkt davor:** Der Agent liest die Runner neu und beurteilt die Version noch einmal. Eine Junction oder ein Link
+  darin ist `rejected_changed`, ein offenes Programm oder eine offene Bibliothek `rejected_in_use`.
+- **Das Entfernen:** Jeder Ordner der Version wird beiseitegeschoben (`<ordner>.vordr-removing`) und danach gelöscht.
+  Lässt sich einer nicht verschieben, weil Windows einen Ordner mit offener Datei an seinem Platz hält, kommen die
+  anderen zurück, und das Ergebnis ist `rejected_in_use`. Es hält keinen Dienst an und startet den Host nie neu. Das
+  Protokoll des Laufs nennt jeden Schritt.
+- **Danach** darf kein Ordner der Version übrig sein, sonst `failed_verification`. Das nächste Inventar zeigt die Funde
+  darauf als behoben.
+- **Kein Weg zurück:** Kein Runner kehrt zu einer Version zurück, die er verlassen hat, und sein nächstes Update löscht
+  sie ohnehin.
+
+### 7.4 Verwaiste Dateien
 
 Noch nicht gebaut; vorgeschlagen in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
 
@@ -361,9 +408,10 @@ Host.
 | `/v1/ha` `findings` / `findings_result` | ein Client gibt der Leitstelle die Liste eines Hosts | 3, gebaut |
 | `HostView.security_findings` | Zahlen pro Status, Funde mit Behebung, Runtimes, .NET-Pakete | 3, gebaut |
 | `HostView.older_beside` | pro älterer Kopie `removable`, `blocked`, `used_by` | 4, gebaut |
-| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies` (4, gebaut); `remove.files` | 3, 4 |
-| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete und ältere Kopien |
-| `HostView.capabilities` | `remove_dotnet`, `remove_older` (gebaut); `remove_file` | 4 |
+| `system_inventory` `runners` | pro Runner seine aktuelle Version und die Versionen daneben mit `removable`, `blocked`, `usedBy` | 4, gebaut |
+| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, gebaut); `remove.files` | 3, 4 |
+| Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete, ältere Kopien und Versionen von Runnern |
+| `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (gebaut); `remove_file` | 4 |
 
 ## 9. Bedrohungsmodell
 
@@ -374,8 +422,8 @@ Ergänzungen zu architecture.de.md 5:
 | eine Fundliste (Stufe 1, am Host) | das Inventar Metadaten lokaler Dateien auf festen Platten lesen und ihre Ordner auflisten lassen | eine Freigabe, ein Gerät oder eine Pipe öffnen; den Agenten etwas ändern, starten oder sich verbinden lassen |
 | die Leitstelle übernommen (Stufe 3) | lesen, welcher Host welchen Fund hat, und Funde in den Sichten als behoben zeigen | einen Agenten einen Pfad lesen, auf eine Liste handeln oder über die Richtlinien hinaus installieren lassen |
 | einen freigegebenen Client mit Rolle `operate` (Stufe 3) | der Leitstelle eine Liste geben, die nur die Sichten ändert | mehr als heute mit Rolle `operate` |
-| einen freigegebenen Client mit Rolle `operate` (Stufe 4, `remove`) | ein .NET-Paket entfernen lassen, das das Inventar des Hosts anbietet und der Agent direkt davor ungebraucht findet | einen Pfad, einen Befehl oder ein Paket nennen, das der Host nicht gemeldet hat; den Host neu starten |
-| die Leitstelle übernommen (Stufe 4, `remove`) | entfernen, was `agent.yaml` erlaubt und die eigene Prüfung des Agenten ungebraucht findet – was eine Applikation brechen kann, von der niemand wusste | sonst etwas entfernen, eine Datei löschen, die Quarantäne leeren |
+| einen freigegebenen Client mit Rolle `operate` (Stufe 4, `remove`) | ein .NET-Paket, eine ältere Kopie oder die ältere Version eines Runners entfernen lassen, die das Inventar des Hosts anbietet und der Agent direkt davor ungebraucht findet | einen Pfad, einen Befehl oder ein Paket nennen, das der Host nicht gemeldet hat; die Version nehmen, die ein Runner ausführt; den Host neu starten |
+| die Leitstelle übernommen (Stufe 4, `remove`) | entfernen, was `agent.yaml` erlaubt und die eigene Prüfung des Agenten ungebraucht findet – was eine Applikation brechen kann, von der niemand wusste | sonst etwas entfernen, eine Datei ausserhalb der älteren Version eines Runners löschen, die Quarantäne leeren |
 
 ## 10. Stufen
 
@@ -384,7 +432,7 @@ Ergänzungen zu architecture.de.md 5:
 | 1 | Inventar und Prüfung einer Liste als Befehl am Host (ADR-0215, ADR-0216, ADR-0217) | gebaut |
 | 2 | Windows Update nennt die CVEs ausstehender Updates und den Update-Dienst (ADR-0219) | noch nicht gebaut |
 | 3 | Inventar an die Leitstelle, Liste von einem Client, Abgleich an der Leitstelle, Host-Sicht (ADR-0216) | gebaut; Anzeige in Home Assistant: noch nicht gebaut |
-| 4 | das Verb `remove`: .NET-Pakete, die niemand braucht (ADR-0228); verwaiste Dateien mit Quarantäne und Weg zurück (ADR-0218) | .NET-Pakete: gebaut; Dateien: noch nicht gebaut |
+| 4 | das Verb `remove`: .NET-Pakete, die niemand braucht (ADR-0228), ältere Kopien (ADR-0236), ältere Versionen von Runnern (ADR-0238); verwaiste Dateien mit Quarantäne und Weg zurück (ADR-0218) | gebaut, ausser Dateien |
 
 Stufe 2 kommt zuerst: Sie ist klein und macht die häufigsten Funde (.NET-Patches) genau. Stufe 3 braucht die
 Leitstelle vor den Agenten, wie jede neue Nachricht.
@@ -408,5 +456,5 @@ Leitstelle vor den Agenten, wie jede neue Nachricht.
   kann die Zuordnung ein Produkt mit anderem Namen verfehlen.
 - An der Leitstelle wird ein Pfad, den das Inventar nicht abdeckt (ein Programm wie `chrome.exe`), nicht gelesen: Sein
   Fund ist `present`, solange das Produkt die gemeldete Version hat, und `unknown`, sobald es neuer ist – `fixed` nur am
-  Host. Funde zu .NET-Runtimes, OpenSSL-Bibliotheken, Deinstallationseinträgen und Funde ohne Pfade bekommen die
-  Antwort des Hosts.
+  Host. Funde zu .NET-Runtimes, OpenSSL-Bibliotheken, Deinstallationseinträgen, den Versionen eines Runners und Funde
+  ohne Pfade bekommen die Antwort des Hosts.

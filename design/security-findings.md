@@ -24,7 +24,7 @@ names what fixes it. Where its principles allow, a button fixes it; the rest it 
 | `microsoft-update` | an update of Windows or another Microsoft product | built: `install` with `security` or `all`, by button; which update has it: not built yet (5.7) |
 | `application-update` | the update of the tool or application that brings it | built when the owner is a winget package; otherwise its own way, Vördr names it (5.5) |
 | `dotnet-remove` | uninstalling a .NET package nothing needs | built: `remove` with `dotnet:<package>`, by button (5.3, 7.1) |
-| `remove-candidate` | moving away a file without owner and user | `remove` with `file:<id>`, not built yet (5.6, 7.3) |
+| `remove-candidate` | taking away a version a runner's update left, or a file without owner and user | built for a runner's version: `remove` with `runner:<key>`, by button (5.6, 7.3); a single file: not built yet (7.4) |
 | `dotnet-migrate` | a build of the application on a supported .NET | deliberately not: Vördr names the applications (5.4) |
 | `vendor-update-missing` | nothing yet: the vendor has no newer release | deliberately not: Vördr says so (5.8) |
 | `manual` | a person | the reason as a code (5.8) |
@@ -72,10 +72,14 @@ Read in Go, without starting anything it finds
   own folder ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Products:** the uninstall list (64- and 32-bit), and winget's list of installed packages with the versions it
   offers.
-- **Where:** program folders, ProgramData and `inetpub` with subfolders, the starters' folders, the folders of
-  `security_inventory.roots` in `agent.yaml` and of `--root` (each on a local fixed disk), and without subfolders
-  `System32`, `SysWOW64` and the folders of a finding's paths. No junctions, no user profiles unless a starter lies
-  there.
+- **Runners** of continuous integration that update themselves, found by their service (`AgentService.exe` or
+  `RunnerService.exe` in a folder `bin`): the version the junctions `bin` and `externals` lead to, and every version
+  beside it with whether it can go (7.3, [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md)).
+  A library in a version beside the current one does not belong to the runner's service.
+- **Where:** program folders, ProgramData and `inetpub` with subfolders, the starters' folders, the runners' version
+  folders, the folders of `security_inventory.roots` in `agent.yaml` and of `--root` (each on a local fixed disk), and
+  without subfolders `System32`, `SysWOW64` and the folders of a finding's paths. No junctions, no user profiles unless
+  a starter lies there.
 - **Everywhere:** `security_inventory.all_drives` in `agent.yaml`, or `--all-drives`, searches every local fixed disk
   with the user profiles instead. Windows' own folder stays out, except the profiles of the accounts services run as
   ([ADR-0232](../docs/adr/0232-the-agent-searches-all-drives-where-agent-yaml-says-so.md)). `scan.method` says which it was:
@@ -136,6 +140,9 @@ without `..`, a stream, a wildcard, a control character, a device name (`CON`, `
 extension) or a name ending in a dot or a space, and only for metadata; registry paths only against the uninstall
 list. Shares, device and pipe names are never opened: a share would make the agent connect as the machine account.
 Reasons: ADR-0216.
+
+Below a runner's `bin` or `externals`, a path stands for the same file in the version they lead to. A path in a version
+folder of a runner that the inventory does not list is gone, at the hub too (ADR-0238).
 
 ## 5. The remedy kinds one by one
 
@@ -202,7 +209,11 @@ A file without owner, outside every starter and application folder, not loaded, 
 programs in its folder: typically OpenSSL copies an installer left in its folder or in `System32`. In `System32` any
 program may load them, so a person has to check that none does. Identical copies elsewhere are named. Files of
 Windows itself are no candidates; only libraries the inventory knows that were copied there. Removing: the verb
-`remove`, by moving into a quarantine (section 7, not built yet).
+`remove`, by moving into a quarantine (7.4, not built yet).
+
+A file in a version a runner's update left beside the one it runs is a candidate as well, with the scope
+`runner:<key>`: the whole version goes (7.3). Where it cannot, the reason is `still_needed` with the reasons of 7.3;
+where the host's policy does not allow it, `remove_not_allowed`.
 
 ### 5.7 `microsoft-update`
 
@@ -323,7 +334,39 @@ remove:
 - **Not checked:** settings. An environment variable, a script or a configuration file may still name the folder of the
   old version; the client says so before the person confirms.
 
-### 7.3 Orphaned files
+### 7.3 Older versions of a runner
+
+Built; decided in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md).
+
+```yaml
+remove:
+  older_runner_versions: true   # off by default; Windows only
+```
+
+- **Judged in the inventory:** `runners` has per runner its folder, its service, the version `bin` and `externals` lead
+  to (`current`) and every version beside it (`beside`) with its folders, `removable`, the reasons against it and what
+  uses it. One can go when it is older than the current one and nothing uses it.
+
+  | Reason | Meaning |
+  |---|---|
+  | `current_unclear` | `bin` and `externals` are no junctions, or do not lead to the folders of one version beside them |
+  | `not_older` | not older than the current version: the runner's update is under way |
+  | `in_use` | a service, task or site starts from its folders, or a process has its files loaded |
+  | `not_elevated`, `iis_config_unreadable`, `tasks_unreadable` | the check is incomplete |
+
+- **Offer:** as for .NET packages, with `capabilities.remove_runner`, the command `remove_runner:<key>` and the scope
+  `runner:<key>`. The key is twelve hexadecimal digits of a hash of the runner's folder and the version, for example
+  `runner:0123456789ab/4.273.0`; a finding in that version names it as its remedy's scope.
+- **Right before:** the agent reads the runners anew and judges the version again. A junction or a link inside is
+  `rejected_changed`, an open program or library `rejected_in_use`.
+- **The removal:** every folder of the version is moved aside (`<folder>.vordr-removing`), then deleted. When one does not
+  move, because Windows keeps a folder with an open file in place, the others go back and the result is
+  `rejected_in_use`. It stops no service and never restarts the host. The run log names every step.
+- **Afterwards** no folder of the version may be left, else `failed_verification`. The next inventory shows the findings
+  on it as fixed.
+- **No way back:** no runner goes back to a version it left, and its next update deletes that version anyway.
+
+### 7.4 Orphaned files
 
 Not built yet; proposed in [ADR-0218](../docs/adr/0218-a-remove-verb-for-unused-runtimes-and-orphaned-files-allowed-in-agent-yaml.md).
 
@@ -341,9 +384,10 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 | `/v1/ha` `findings` / `findings_result` | a client hands the hub a host's list | 3, built |
 | `HostView.security_findings` | counts per status, findings with remedy, runtimes, .NET packages | 3, built |
 | `HostView.older_beside` | per older copy `removable`, `blocked`, `used_by` | 4, built |
-| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies` (4, built); `remove.files` | 3, 4 |
-| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages and older copies |
-| `HostView.capabilities` | `remove_dotnet`, `remove_older` (built); `remove_file` | 4 |
+| `system_inventory` `runners` | per runner its current version and the versions beside it with `removable`, `blocked`, `usedBy` | 4, built |
+| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, built); `remove.files` | 3, 4 |
+| verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages, older copies and runners' versions |
+| `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (built); `remove_file` | 4 |
 
 ## 9. Threat model
 
@@ -354,8 +398,8 @@ Additions to architecture.md 5:
 | a findings list (stage 1, on the host) | make the inventory read metadata of local files on fixed disks and list their folders | open a share, a device or a pipe; make the agent change, start or connect to anything |
 | taken over the hub (stage 3) | read which host has which finding, and mark findings fixed in the views | make an agent read a path, act on a list or install beyond the policies |
 | an approved client with role `operate` (stage 3) | hand the hub a list, which only changes the views | more than with role `operate` today |
-| an approved client with role `operate` (stage 4, `remove`) | have a .NET package removed that the host's inventory offers and the agent finds unused right before | name a path, a command or a package the host did not report; restart the host |
-| taken over the hub (stage 4, `remove`) | remove what `agent.yaml` allows and the agent's own check finds unused - which may break an application nobody knew of | remove anything else, delete a file, empty the quarantine |
+| an approved client with role `operate` (stage 4, `remove`) | have a .NET package, an older copy or a runner's older version removed that the host's inventory offers and the agent finds unused right before | name a path, a command or a package the host did not report; take the version a runner runs; restart the host |
+| taken over the hub (stage 4, `remove`) | remove what `agent.yaml` allows and the agent's own check finds unused - which may break an application nobody knew of | remove anything else, delete a file outside a runner's older version, empty the quarantine |
 
 ## 10. Stages
 
@@ -364,7 +408,7 @@ Additions to architecture.md 5:
 | 1 | inventory and check of a list as a command on the host (ADR-0215, ADR-0216, ADR-0217) | built |
 | 2 | Windows Update names the CVEs of pending updates and the update service (ADR-0219) | not built yet |
 | 3 | inventory to the hub, list from a client, matching at the hub, host view (ADR-0216) | built; showing it in Home Assistant: not built yet |
-| 4 | the verb `remove`: .NET packages nothing needs (ADR-0228); orphaned files with quarantine and the way back (ADR-0218) | .NET packages: built; files: not built yet |
+| 4 | the verb `remove`: .NET packages nothing needs (ADR-0228), older copies (ADR-0236), runners' older versions (ADR-0238); orphaned files with quarantine and the way back (ADR-0218) | built, except files |
 
 Stage 2 comes first: it is small and makes the most common findings (.NET patches) precise. Stage 3 needs the hub
 before the agents, as every new message.
@@ -386,4 +430,5 @@ before the agents, as every new message.
   miss a product with another name.
 - At the hub, a path the inventory does not cover (a program such as `chrome.exe`) is not read: its finding is
   `present` when the product still has the reported version, and `unknown` once it is newer - `fixed` only on the host.
-  Findings on .NET runtimes, OpenSSL libraries, uninstall entries and findings without paths get the host's answer.
+  Findings on .NET runtimes, OpenSSL libraries, uninstall entries, a runner's versions and findings without paths get the
+  host's answer.

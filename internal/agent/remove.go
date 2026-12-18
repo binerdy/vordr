@@ -79,7 +79,7 @@ const (
 	pctRemoveUninstalled = 70
 )
 
-// removal is what a remove job takes away: a .NET package or an older copy of a program.
+// removal is what a remove job takes away: a .NET package, an older copy of a program, or a runner's older version.
 type removal interface {
 	// check looks the job's package up on the host right before, and refuses with a code when it is not there (any
 	// more), something needs it, or it cannot be told. name is what the run and its log call it.
@@ -96,8 +96,11 @@ func (c *Client) removalOf(j protocol.Job) (removal, protocol.Code) {
 	scope, _ := protocol.ParseScope(j.Scope) // VerifyJob accepts remove only with a scope that names what goes
 	switch {
 	case scope.Kind == protocol.ScopeOlder && !c.Cfg.Remove.OlderCopies,
-		scope.Kind == protocol.ScopeDotnet && !c.Cfg.Remove.UnusedDotnet:
+		scope.Kind == protocol.ScopeDotnet && !c.Cfg.Remove.UnusedDotnet,
+		scope.Kind == protocol.ScopeRunner && !c.Cfg.Remove.OlderRunnerVersions:
 		return nil, protocol.CodeRejectedNotAllowed
+	case scope.Kind == protocol.ScopeRunner && c.RunnerRemover != nil:
+		return &runnerRemoval{r: c.RunnerRemover, key: scope.Package}, ""
 	case scope.Kind == protocol.ScopeOlder && c.OlderRemover != nil:
 		return &olderRemoval{r: c.OlderRemover, key: scope.Package}, ""
 	case scope.Kind == protocol.ScopeDotnet && c.Remover != nil:

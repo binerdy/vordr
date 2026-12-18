@@ -18,6 +18,8 @@ type System interface {
 	ReadDir(dir string) ([]Entry, error)
 	// Stat follows links; a missing file is an error that wraps fs.ErrNotExist.
 	Stat(path string) (FileInfo, error)
+	// Readlink: where a junction or a link leads, as it holds it.
+	Readlink(path string) (string, error)
 	// Open opens a file for reading.
 	Open(path string) (io.ReadCloser, error)
 	// FixedDrive reports whether the drive of an absolute path is a local fixed disk (not removable, not a network

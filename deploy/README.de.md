@@ -218,6 +218,20 @@ auf dem Host; `vordr-hub show` und die Clients nennen den Grund, zum Beispiel `o
 das sie installiert hat, und sie dort deinstallieren. Einstellungen wie Umgebungsvariablen prüft er nicht: Sieh nach, ob
 `PATH` oder ein Skript noch den Ordner der alten Version nennt. Es gelten Fenster, Mindestabstand und `burst` wie oben.
 
+Ältere Versionen eines CI-Runners (ADR-0238): Der Azure-Pipelines-Agent und der GitHub-Actions-Runner behalten die
+Version vor ihrem letzten Update neben der laufenden, und mit ihr die Schwachstellen ihrer Dateien. Mit diesem Schalter
+kann ein Client sie vom Agenten wegräumen lassen:
+
+```yaml
+remove:
+  older_runner_versions: true
+```
+
+Der Agent räumt nur eine Version weg, die älter ist als die, auf die `bin` und `externals` zeigen, und nur, wenn nichts
+aus ihr startet oder ihre Dateien offen hat. Er schiebt alle ihre Ordner beiseite, bevor er sie löscht, oder keinen, und
+hält keinen Dienst an. Das Update des Runners selbst fragt er nicht an: Das geschieht weiterhin im CI-System. Es gelten
+Fenster, Mindestabstand und `burst` wie oben.
+
 ## Freier Platz und beobachtete Ordner (ADR-0237)
 
 Jeder Agent meldet nach jeder Prüfung den freien Platz der eigenen Volumes des Hosts, ohne Eintrag: `/` und `/boot`, unter

@@ -256,6 +256,26 @@ func TestRemoveOlderCopiesIsForWindows(t *testing.T) {
 	}
 }
 
+// remove.older_runner_versions (ADR-0238) is off unless agent.yaml says so, only for Windows, and no install scope.
+func TestRemoveOlderRunnerVersionsIsForWindows(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	for system, want := range map[string]int{"linux": 1, "windows": 0} {
+		goos = system
+		cfg, issues := Parse([]byte("remove: {older_runner_versions: true}\n"))
+		if !cfg.Remove.OlderRunnerVersions || cfg.Remove.OlderCopies || cfg.Remove.UnusedDotnet || len(issues) != want ||
+			want == 1 && issues[0].Field != "remove.older_runner_versions" {
+			t.Errorf("%s: %v, issues = %v", system, cfg.Remove, issues)
+		}
+		if cfg, _ := Parse([]byte("remove: {older_copies: true}\n")); cfg.Remove.OlderRunnerVersions {
+			t.Errorf("%s: on without the key", system)
+		}
+	}
+	if _, issues := Parse([]byte("install: {allowed_scopes: [security, 'runner:0123456789ab/4.273.0']}\n")); len(issues) == 0 ||
+		issues[0].Field != "install.allowed_scopes" {
+		t.Errorf("as an install scope: %v", issues)
+	}
+}
+
 // The scope programs is winget's (ADR-0227): valid on Windows, also as the install button's scope and next to the
 // others, and refused where there is no winget. It is never what runs automatically.
 func TestProgramsScopeIsForWindows(t *testing.T) {

@@ -24,8 +24,11 @@ type Inventory struct {
 	WingetPackages []WingetPackage    `json:"wingetPackages"`
 	// OlderCopies: the packages of them that stand beside their newest version, and which of them can go (ADR-0236).
 	OlderCopies []OlderCopy `json:"olderCopies,omitempty"`
-	Folders     Folders     `json:"folders"`
-	Scopes      Scopes      `json:"scopes"`
+	// Runners: the folders of self-updating runners with the version their links point to and the versions beside it,
+	// and which of those can go (ADR-0238).
+	Runners []Runner `json:"runners,omitempty"`
+	Folders Folders  `json:"folders"`
+	Scopes  Scopes   `json:"scopes"`
 }
 
 // Folders: where the inventory found Windows and the .NET installations.
@@ -43,10 +46,11 @@ type DotnetRoot struct {
 // Match checks findings against an inventory the host reported, with the rules of Run, but without reading anything:
 // a path the inventory does not cover is not_checked, and its finding unknown rather than guessed (ADR-0216). The
 // inventory lists every release below a .NET installation's shared folder, so a path in a release folder it does not
-// list is gone, as on the host. Scopes are the host's own, from the inventory.
+// list is gone, as on the host; so is a path in a version folder of a runner that it does not list (ADR-0238). Scopes
+// are the host's own, from the inventory.
 func Match(in Inventory, findings []Finding, now time.Time) []FindingCheck {
 	inv := &inventory{remote: true, env: environment{windows: in.Folders.Windows}, products: in.Products,
-		winget: WingetList{State: in.Winget.State, Packages: in.WingetPackages}}
+		winget: WingetList{State: in.Winget.State, Packages: in.WingetPackages}, runners: in.Runners}
 	for _, r := range in.Folders.Dotnet {
 		inv.roots = append(inv.roots, dotnetRoot{Path: r.Path, Arch: r.Architecture})
 	}

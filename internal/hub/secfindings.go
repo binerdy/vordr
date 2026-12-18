@@ -174,6 +174,26 @@ func (s *SecurityFindings) Older(node string) (copies []secinv.OlderCopy, remova
 
 // SetList keeps a host's findings list, replacing the last one, and checks it against the host's inventory; an empty
 // list drops the host's list.
+// RunnerVersions: the versions a runner's update left that the host's last inventory finds removable, when its policy
+// lets a job take them away (ADR-0238).
+func (s *SecurityFindings) RunnerVersions(node string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.hosts[node]
+	if h == nil || h.Inventory == nil || !h.Inventory.Scopes.RemoveRunner {
+		return nil
+	}
+	var out []string
+	for _, r := range h.Inventory.Runners {
+		for _, v := range r.Beside {
+			if len(out) < wire.MaxRunnerVersions && v.Removable && protocol.ValidRunnerVersion(v.Key) && !slices.Contains(out, v.Key) {
+				out = append(out, v.Key)
+			}
+		}
+	}
+	return out
+}
+
 func (s *SecurityFindings) SetList(node string, list []secinv.Finding) error {
 	at := s.now().UTC()
 	return s.update(node, func(h *securityHost) {

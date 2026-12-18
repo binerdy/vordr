@@ -70,6 +70,8 @@ func (*windowsSystem) Stat(path string) (FileInfo, error) {
 
 func (*windowsSystem) Open(path string) (io.ReadCloser, error) { return os.Open(path) }
 
+func (*windowsSystem) Readlink(path string) (string, error) { return os.Readlink(path) }
+
 func (*windowsSystem) FixedDrive(path string) bool {
 	if len(path) < 3 || path[1] != ':' {
 		return false

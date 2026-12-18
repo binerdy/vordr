@@ -81,11 +81,13 @@ type Client struct {
 	// backup is not announced.
 	Backups *GuestBackups
 	// Remover: takes away a .NET package nothing needs (remove.unused_dotnet, ADR-0228). OlderRemover: uninstalls an older
-	// copy beside the newest version (remove.older_copies, ADR-0236). nil elsewhere; without both, remove is not announced.
-	Remover      *DotnetRemover
-	OlderRemover *OlderRemover
-	Log          *log.Logger
-	Now          func() time.Time
+	// copy beside the newest version (remove.older_copies, ADR-0236). RunnerRemover: takes away a version a runner's update
+	// left (remove.older_runner_versions, ADR-0238). nil elsewhere; without any, remove is not announced.
+	Remover       *DotnetRemover
+	OlderRemover  *OlderRemover
+	RunnerRemover *RunnerRemover
+	Log           *log.Logger
+	Now           func() time.Time
 
 	CheckInterval time.Duration
 
@@ -522,7 +524,7 @@ func (c *Client) Verbs() []protocol.Verb {
 	if c.Backups != nil {
 		verbs = append(verbs, protocol.VerbBackup)
 	}
-	if c.Remover != nil || c.OlderRemover != nil {
+	if c.Remover != nil || c.OlderRemover != nil || c.RunnerRemover != nil {
 		verbs = append(verbs, protocol.VerbRemove)
 	}
 	return verbs

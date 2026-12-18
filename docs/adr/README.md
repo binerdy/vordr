@@ -271,4 +271,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0235](0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md) | An older copy beside the newest version is no pending update | accepted | 2026-12-17 |
 | [0236](0236-an-older-copy-is-uninstalled-where-windows-installer-says-what-goes.md) | An older copy is uninstalled where Windows Installer says what goes | accepted | 2026-12-17 |
 | [0237](0237-the-agent-reports-free-space-and-the-size-of-watched-folders.md) | The agent reports free space and the size of watched folders | accepted | 2026-12-17 |
+| [0238](0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md) | A runner's older version is removed once its links lead to a newer one | accepted | 2026-12-18 |
 <!-- adr-index:end -->
