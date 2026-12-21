@@ -54,7 +54,15 @@ type Config struct {
 	// EventLog: with it, events.jsonl is rotated by size and the full files are kept up to a number (ADR-0172).
 	// Without it the event log only grows, as before.
 	EventLog *EventLogConfig `yaml:"event_log"`
+	// Detection: with it, the hub evaluates Sigma rules on the Windows events the agents send (ADR-0251).
+	Detection *DetectionConfig `yaml:"detection"`
+	// Investigate: with it, the hub offers the investigate jobs agent.yaml allows (ADR-0252).
+	Investigate *InvestigateConfig `yaml:"investigate"`
 }
+
+// InvestigateConfig is the investigate section of hub.yaml. It has no keys yet: the agent decides what runs, how and
+// how long.
+type InvestigateConfig struct{}
 
 // EventLogConfig is the section event_log of hub.yaml.
 type EventLogConfig struct {
@@ -221,6 +229,10 @@ func ParseConfig(raw []byte) (Config, []string) {
 	if l := cfg.EventLog; l != nil {
 		l.applyDefaults()
 		issues = append(issues, l.check()...)
+	}
+	if d := cfg.Detection; d != nil {
+		d.applyDefaults()
+		issues = append(issues, d.check()...)
 	}
 	return cfg, issues
 }

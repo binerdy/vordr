@@ -1,0 +1,129 @@
+# Vördr – live detection and investigations
+
+English · [Deutsch](security-monitoring.de.md)
+
+> **Status:** Built. Decisions:
+> [ADR-0251](../docs/adr/0251-the-hub-evaluates-sigma-rules-on-windows-events-the-agents-forward.md) (live detection)
+> and [ADR-0252](../docs/adr/0252-the-investigate-verb-runs-pinned-tools-on-request.md) (investigations). The rest of
+> the design: [architecture.md](architecture.md).
+
+## 1. Overview
+
+Two additions tell an operator whether a host is under attack and what happened on it:
+
+- **Live detection** (Windows): the agent forwards a fixed catalog of Windows events, the hub evaluates Sigma rules on
+  them and keeps only the matches.
+- **Investigations** on request: a button at the hub runs a tool `agent.yaml` pins - a webshell scan, a review of the
+  saved event logs, a collection of traces - at low priority, and the hub shows the result.
+
+Both are off until `agent.yaml` and `hub.yaml` turn them on. Neither embeds the tools or rule sets in Vördr: the
+operator installs them and updates them.
+
+## 2. Live detection
+
+### 2.1 On the host
+
+`agent.yaml`:
+
+```yaml
+detection:
+  enabled: true                       # Windows only; check-config refuses it elsewhere
+  max_events_per_minute: 600          # 1..10000, all channels together
+```
+
+The agent subscribes to each channel of `internal/detection.Catalog` with an XPath filter on the catalog's event ids,
+so that Windows drops every other event. It reads only events that arrive after its start. Over the budget in a
+minute, events are not rendered but counted as dropped; at most 1000 wait for the next batch. Every 30 seconds, while
+connected to a hub that announced `detection`, it sends an `events` message: the events (at most 500, each with at
+most 64 fields of at most 4096 bytes), the number dropped, and the state of each channel (`ok`, `missing`, `denied`,
+`failed`). A batch that would exceed 2 MiB is halved until it fits; the rest counts as dropped.
+
+The agent service reads Security only with the rights it has as a service; Sysmon is read where it is installed.
+
+### 2.2 At the hub
+
+`hub.yaml`:
+
+```yaml
+detection:
+  rules: /etc/vordr-hub/sigma         # a folder of Sigma rules, read with its subfolders
+  min_level: medium
+  keep_days: 30
+  reload_hours: 24
+```
+
+The hub loads the rules at start and every `reload_hours`. Rules it cannot evaluate exactly - aggregations,
+correlations, unknown modifiers, a regular expression Go does not take, a log source outside the catalog - are left out
+and counted by reason in the hub view (`detection.skipped`). An `events` message out of its bounds is refused whole
+and logged as `events_refused`.
+
+For every match the hub keeps, per host and rule: title, level, the `attack.*` tags, author and path of the rule, the
+count, the first and last time, and of the last matching event only the fields the rule looks at, cut to 512 bytes.
+At most 100 rules per host, newest first; a rule whose last match is older than `keep_days` is gone. The event log gets
+one `detection` line per batch with rule ids, levels and counts.
+
+### 2.3 Views
+
+The host view carries `detection`: `last_events`, `channels`, `dropped_at` and `dropped` (last 24 hours), and
+`matches`. The hub view carries `detection` with the number of rules, when they were loaded, and `skipped`. Detection
+is shown, not a problem of the host's updates: the hub cannot tell an attack from an administrator at work. A client
+decides which levels it raises.
+
+## 3. Investigations
+
+### 3.1 On the host
+
+`agent.yaml` names one section per kind and a tool with its SHA-256; see `agent.example.yaml`:
+
+| Kind | Scope | Tool | What it does |
+|---|---|---|---|
+| `webshells` | `webshells` | YARA-X (`yr`) with webshell rules | scans the new and changed files of the folders, and those that matched before |
+| `eventlogs` | `eventlogs:<1..720>` | Chainsaw with Sigma rules (Windows) | hunts the saved event logs of the last hours |
+| `traces` | `traces` | the Velociraptor offline collector, or UAC on Linux | packs the host's traces into one archive |
+
+Before a run the agent checks, in this order: the kind is named, possible on this system, the job id is usable, the
+free space on `output` is at least `min_free_mb`, and the tool's file has its pinned SHA-256. Each job gets
+`<output>/investigate-<job id>` with the tool's output and `tool.log`; folders older than `keep_days` go. One
+investigation runs at a time; a second gets `rejected_busy`.
+
+### 3.2 Low priority
+
+- Windows: the tool starts suspended at below-normal priority, inside a job object with a hard CPU cap of
+  `cpu_percent` that ends the whole tree when it closes; only then does it run.
+- Linux: `nice -n 19 ionice -c 3`, in its own process group.
+- After `max_minutes` the tool and its children are stopped: `timeout`. A tool that fails or writes nothing readable:
+  `failed_tool`.
+
+### 3.3 Result and view
+
+The job's status carries `investigation`: kind, start and end, output folder, the tool's SHA-256, and per kind the
+files with their rules (at most 100, up to 10 rules each), the detections (at most 200, with rule, level, authors,
+count, first and last), or the archive's path, size and SHA-256. More is cut and marked `truncated`.
+
+The hub keeps the last result of each kind per host in `<state_dir>/investigations`. The host view carries
+`investigations` (with `running` while one runs) and `capabilities.investigate`, the kinds `agent.yaml` allows. A
+client starts one with the command `investigate:<scope>` (role `operate` or `admin`); the hub refuses a kind the host
+did not name.
+
+## 4. Load on the hosts
+
+| Feature | When | Ceiling |
+|---|---|---|
+| live detection | always, while enabled | the budget per minute, 1000 buffered events, one message every 30 s |
+| webshell scan | by button | CPU cap, `max_minutes`, only new and changed files after the first run |
+| event log review | by button | CPU cap, `max_minutes`, only the hours asked for |
+| traces | by button | CPU cap, `max_minutes`, `min_free_mb` before it starts |
+
+Roll live detection out like an agent release: a canary host first, then the rest.
+
+## 5. Tools and licences
+
+Vördr runs the tools as separate programs and links none of them.
+
+| Tool | Licence |
+|---|---|
+| YARA-X | BSD-3-Clause |
+| Chainsaw | GPL-3.0 |
+| Velociraptor | AGPL-3.0 |
+| UAC | Apache-2.0 |
+| Sigma rules (SigmaHQ) | Detection Rule License 1.1: the authors stay named, as the hub's views do |

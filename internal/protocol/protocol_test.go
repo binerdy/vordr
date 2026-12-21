@@ -302,8 +302,8 @@ func TestCodes(t *testing.T) {
 		}
 		seen[c] = true
 	}
-	if len(seen) != 34 {
-		t.Errorf("%d codes, design table has 34", len(seen))
+	if len(seen) != 35 {
+		t.Errorf("%d codes, design table has 35", len(seen))
 	}
 	for c, want := range map[Code]bool{CodeOK: false, CodeRejectedOutsideWindow: false, CodeRejectedInvalidJob: true,
 		CodeRejectedNotIdle: false, CodeRejectedLastRebootFailed: true, CodeRejectedInUse: false, CodeRejectedChanged: false,

@@ -365,6 +365,10 @@ func boundJobStatus(st *wire.JobStatus) *outOfBounds {
 		o.drop("progress", rangeBound(*st.Progress, maxProgress), func() { st.Progress = nil })
 	}
 	o.drop("item", nameText(st.Item), func() { st.Item = "" })
+	if st.Investigation != nil {
+		// Dropped whole: a list cut short would read as all the tool found.
+		o.drop("investigation", investigationBound(st.Investigation), func() { st.Investigation = nil })
+	}
 	s := st.Summary
 	if s == nil {
 		return o

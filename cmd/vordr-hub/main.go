@@ -379,6 +379,17 @@ func run(cfg hub.Config) int {
 	if srv.Readings, err = hub.NewHostReadings(cfg.StateDir, logger); err != nil {
 		return fail("readings", err)
 	}
+	if cfg.Detection != nil {
+		if srv.Detection, err = hub.NewDetection(cfg.StateDir, *cfg.Detection, time.Now, logger); err != nil {
+			return fail("detection", err)
+		}
+		go srv.Detection.Run(context.Background(), srv.ViewsChanged)
+	}
+	if cfg.Investigate != nil {
+		if srv.Investigations, err = hub.NewHostInvestigations(cfg.StateDir, logger); err != nil {
+			return fail("investigations", err)
+		}
+	}
 	// Deletes old files where agent.yaml asks for it (auto_remove, ADR-0250); no section of hub.yaml: the host decides.
 	srv.AutoRemove = hub.NewAutoRemove()
 	go srv.RunAutoRemove(context.Background())

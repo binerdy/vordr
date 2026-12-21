@@ -139,3 +139,32 @@ storage:
 #   auto_remove: false                  # with remove_old and install.window: the hub also starts that deletion itself,
 #                                       # once a day in the install window (ADR-0250)
 
+# Live detection (ADR-0251), Windows only: the agent reads a fixed catalog of Windows events (logons, new services and
+# tasks, PowerShell script blocks, Defender, Sysmon where installed) and sends them every 30 s to a hub with a
+# detection section, which evaluates its Sigma rules and keeps only the matches. Windows filters by event id before the
+# agent sees an event; what comes beyond the budget in a minute is not read but counted. Off by default.
+detection:
+  enabled: false
+  max_events_per_minute: 600            # 1..10000
+# Investigations on request (ADR-0252): a button at the hub runs one of these tools once, at low priority, and sends
+# back what it found. Each tool is pinned by its SHA-256; a changed file is not started. Only the kinds named here can
+# be asked for; without this section every investigate job is refused.
+# investigate:
+#   output: 'D:\vordr\investigate'      # one folder per job below it, kept keep_days; Linux: /var/lib/vordr/investigate
+#   keep_days: 14
+#   max_minutes: 60                     # a tool still running after this is stopped (1..720)
+#   cpu_percent: 25                     # Windows: hard CPU cap of the tool; Linux: nice 19 and idle I/O instead
+#   min_free_mb: 2048                   # below this free space on the output volume nothing starts
+#   webshells:                          # YARA-X over web roots: new and changed files, and those that matched before
+#     yara: {path: 'C:\Tools\yr.exe', sha256: <64 hex digits>}
+#     rules: 'C:\Tools\rules\webshells.yar'
+#     folders: ['C:\inetpub\wwwroot']
+#     extensions: [.aspx, .asp, .ashx, .asmx, .php, .jsp, .cshtml]   # default
+#     max_file_mb: 5
+#   eventlogs:                          # Windows: Chainsaw with Sigma rules over the saved event logs of the last hours
+#     chainsaw: {path: 'C:\Tools\chainsaw\chainsaw.exe', sha256: <64 hex digits>}
+#     sigma: 'C:\Tools\sigma\rules\windows'
+#     mapping: 'C:\Tools\chainsaw\mappings\sigma-event-logs-all.yml'
+#   traces:                             # a collector that packs the traces of the host into one archive
+#     collector: {path: 'C:\Tools\collector.exe', sha256: <64 hex digits>}   # Linux: UAC's uac, with profile
+#     profile: ir_triage                # UAC only

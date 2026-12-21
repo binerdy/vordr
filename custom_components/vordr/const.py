@@ -86,6 +86,7 @@ CODES: Final = (
     "failed_target_hostkey",  # proxy instance over SSH: the appliance does not offer the pinned host key
     "failed_config_backup",  # proxy instance: the configuration backup failed
     "failed_backup",  # the backup right before the install did not come about; nothing was installed
+    "failed_tool",  # investigate job: the tool failed or wrote nothing readable (ADR-0252)
     "timeout",
     "aborted",
     "interrupted",

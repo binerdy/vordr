@@ -105,3 +105,18 @@ epss:
   url: https://epss.empiricalsecurity.com/epss_scores-current.csv.gz  # default; or a mirror
   refresh_hours: 24                     # an unchanged file costs one request (ETag, Last-Modified)
   stale_hours: 72                       # scores not confirmed for longer show as stale in Home Assistant
+
+# Optional: evaluate Sigma rules on the Windows events of agents with detection.enabled (ADR-0251). The hub reads the
+# rules folder (for example a copy of the Windows rules of the SigmaHQ repository, Detection Rule License 1.1: keep the
+# authors) and keeps per host only the matches, one entry per rule with the fields the rule looks at. Rules the hub
+# cannot evaluate exactly are left out and counted by reason. Without this section agents send no events.
+# detection:
+#   rules: /etc/vordr-hub/sigma         # read with its subfolders
+#   min_level: medium                   # informational, low, medium, high or critical
+#   keep_days: 30                       # a rule whose last match is older is gone from the view
+#   reload_hours: 24
+
+# Optional: offer the investigations agent.yaml allows on a host (ADR-0252) - a webshell scan, a review of the event
+# logs, a collection of traces. The agent decides which tools, how and how long; the hub keeps the last result of each
+# kind. No keys yet: `investigate: {}`.
+# investigate: {}

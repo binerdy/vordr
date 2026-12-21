@@ -20,7 +20,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/psewar/vordr/internal/detection"
 	"github.com/psewar/vordr/internal/hybrid"
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source/winget"
@@ -54,6 +56,18 @@ type Config struct {
 	Remove Remove `yaml:"remove"`
 	// Storage: what the host reports about its space besides the volumes it reports anyway (ADR-0237).
 	Storage Storage `yaml:"storage"`
+	// Detection: the agent reads the Windows events of the detection catalog and sends them to a hub that evaluates
+	// Sigma rules on them (ADR-0251). Off by default.
+	Detection Detection `yaml:"detection"`
+	// Investigate: the tools an investigate job may run (ADR-0252). Without it the agent refuses every investigate job.
+	Investigate *investigate.Config `yaml:"investigate"`
+}
+
+// Detection: Enabled turns the reading on (Windows only). MaxEventsPerMinute is the budget: what comes beyond it in a
+// minute is not read but counted as dropped, so that a flood of events costs the host no more than that.
+type Detection struct {
+	Enabled            bool `yaml:"enabled"`
+	MaxEventsPerMinute int  `yaml:"max_events_per_minute"`
 }
 
 // Remove: UnusedDotnet lets the hub ask for the removal of one of Microsoft's .NET packages that the agent finds unused
@@ -527,6 +541,12 @@ func (c *Config) applyDefaults() {
 	if p.Registries.Npm == "" {
 		p.Registries.Npm = DefaultNpmRegistry
 	}
+	if c.Detection.MaxEventsPerMinute == 0 {
+		c.Detection.MaxEventsPerMinute = detection.DefaultEventsPerMinute
+	}
+	if c.Investigate != nil {
+		c.Investigate.ApplyDefaults()
+	}
 	if c.GuestBackup != nil && c.GuestBackup.TimeoutMin == 0 {
 		c.GuestBackup.TimeoutMin = defaultTimeoutMin
 	}
@@ -802,6 +822,20 @@ func (c *Config) Validate() []Issue {
 	}
 	if c.Remove.OlderRunnerVersions && goos != "windows" {
 		add("remove.older_runner_versions", "only on Windows, where the security inventory finds the runners")
+	}
+	if c.Detection.Enabled && goos != "windows" {
+		add("detection.enabled", "only on Windows, where the agent reads the event log")
+	}
+	if n := c.Detection.MaxEventsPerMinute; n < 1 || n > detection.MaxEventsPerMinute {
+		add("detection.max_events_per_minute", "%d is not between 1 and %d", n, detection.MaxEventsPerMinute)
+	}
+	if c.Investigate != nil {
+		if c.Target != nil {
+			add("investigate", "not for an instance that speaks for an appliance: the tools would run on the instance")
+		}
+		for _, i := range c.Investigate.Validate(goos) {
+			add("investigate."+i.Field, "%s", i.Message)
+		}
 	}
 	out = append(out, c.Storage.validate()...)
 	for i, f := range c.Storage.Folders {

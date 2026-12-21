@@ -3,7 +3,9 @@ package wire
 import (
 	"time"
 
+	"github.com/psewar/vordr/internal/detection"
 	"github.com/psewar/vordr/internal/inventory"
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
@@ -88,6 +90,59 @@ type HostView struct {
 	// Readings: free space and the size of watched folders as the agent last measured them (ADR-0237); nil from an
 	// agent that sends none. Their states are no Problem: a full disk on one host holds nothing back on another.
 	Readings *readings.Readings `json:"readings,omitempty"`
+	// Detection: what the hub's Sigma rules found in the host's events (ADR-0251); nil while the host sent none.
+	Detection *DetectionView `json:"detection,omitempty"`
+	// Investigations: the last result of each kind of investigate job (ADR-0252), in the order of investigate.Kinds;
+	// absent before the first.
+	Investigations []InvestigationView `json:"investigations,omitempty"`
+}
+
+// DetectionView is a host's live detection (ADR-0251). Matches holds one entry per rule, the newest last match
+// first, at most MaxDetectionMatches; a rule whose last match is older than detection.keep_days of hub.yaml is gone.
+type DetectionView struct {
+	// LastEvents: when the host last sent events.
+	LastEvents time.Time `json:"last_events"`
+	// Channels: the catalog channels the agent can and cannot read, as it last said.
+	Channels []detection.Channel `json:"channels,omitempty"`
+	// DroppedAt and Dropped: the last time the host's budget dropped events, and how many in the last 24 hours. While
+	// it drops, a match can be missing: a flood of events is itself worth a look.
+	DroppedAt *time.Time           `json:"dropped_at,omitempty"`
+	Dropped   int                  `json:"dropped,omitempty"`
+	Matches   []DetectionMatchView `json:"matches,omitempty"`
+}
+
+// DetectionMatchView is one rule that matched a host's events: how often, first and last, and the fields of the last
+// matching event that the rule looks at - nothing else of the event is kept. Author and Rule name the rule as the
+// Detection Rule License of the Sigma rules asks.
+type DetectionMatchView struct {
+	Rule    string            `json:"rule"` // the rule's id, or its path below the rule folder when it has none
+	Title   string            `json:"title"`
+	Level   string            `json:"level"`
+	Tags    []string          `json:"tags,omitempty"` // attack.* only
+	Author  string            `json:"author,omitempty"`
+	Path    string            `json:"path"`
+	Channel string            `json:"channel"`
+	EventID int               `json:"event_id"`
+	Count   int               `json:"count"`
+	First   time.Time         `json:"first"`
+	Last    time.Time         `json:"last"`
+	Fields  map[string]string `json:"fields,omitempty"`
+}
+
+// MaxDetectionMatches bounds DetectionView.Matches.
+const MaxDetectionMatches = 100
+
+// InvestigationView is the last investigate job of one kind on a host (ADR-0252): who started it, its code, and with a
+// result, what the tool found. Running is true while the job runs; Code is then empty.
+type InvestigationView struct {
+	Kind    investigate.Kind    `json:"kind"`
+	Scope   string              `json:"scope"`
+	JobID   string              `json:"job_id"`
+	By      string              `json:"by,omitempty"`
+	Started time.Time           `json:"started"`
+	Running bool                `json:"running,omitempty"`
+	Code    protocol.Code       `json:"code,omitempty"`
+	Result  *investigate.Result `json:"result,omitempty"`
 }
 
 // SecurityFindingsView is the hub's check of a host's findings list against its security inventory
@@ -601,6 +656,9 @@ type Capabilities struct {
 	// RemoveOldFiles: the watched folders whose old files the host may delete and has some of (readings.Folder.ID,
 	// ADR-0248): command remove_old_files:<id>.
 	RemoveOldFiles []string `json:"remove_old_files,omitempty"`
+	// Investigate: the kinds of investigate job the host's agent.yaml configures (ADR-0252): command
+	// investigate:<scope>, e.g. investigate:eventlogs:72.
+	Investigate []investigate.Kind `json:"investigate,omitempty"`
 	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
 	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`
@@ -619,6 +677,16 @@ type HubView struct {
 	KEV *KEVView `json:"kev,omitempty"`
 	// EPSS: absent without an epss section in hub.yaml (ADR-0241).
 	EPSS *EPSSView `json:"epss,omitempty"`
+	// Detection: the hub's Sigma rules (ADR-0251); absent without a detection section in hub.yaml.
+	Detection *DetectionRulesView `json:"detection,omitempty"`
+}
+
+// DetectionRulesView: how many rules the hub evaluates, when it loaded them, and how many it left out by reason
+// (sigma skip codes), so that a rule folder that brings little is visible.
+type DetectionRulesView struct {
+	Rules    int            `json:"rules"`
+	LoadedAt time.Time      `json:"loaded_at"`
+	Skipped  map[string]int `json:"skipped,omitempty"`
 }
 
 // LimitsView: the thresholds after which a host counts as having a problem, in the units of hub.yaml.

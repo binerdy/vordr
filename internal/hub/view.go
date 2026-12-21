@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
@@ -236,6 +237,17 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 		v.Readings = s.Readings.View(e.Node)
 		v.Capabilities.RemoveOldFiles = s.oldFiles(e)
 	}
+	if s.Detection != nil {
+		v.Detection = s.Detection.View(e.Node) // only shown: the hub cannot tell an attack from an administrator
+	}
+	if s.Investigations != nil && slices.Contains(e.Verbs, protocol.VerbInvestigate) {
+		var running *Run
+		if r := e.LastRun; r != nil && r.Verb == protocol.VerbInvestigate && r.Finished == nil {
+			running = r
+		}
+		v.Investigations = s.Investigations.View(e.Node, running)
+		v.Capabilities.Investigate = slices.Clone(e.Policy.Investigate)
+	}
 	if len(reasons) > 0 {
 		v.Problem = &wire.ProblemView{Reason: reasons[0], Reasons: reasons, CheckFailedCode: failedCode}
 	}
@@ -401,6 +413,9 @@ func (s *Server) HubView(entries []Entry) wire.HubView {
 	if s.Packages != nil {
 		v.OSV, v.KEV, v.EPSS = s.Packages.HubView(), s.Packages.KEVView(), s.Packages.EPSSView()
 	}
+	if s.Detection != nil {
+		v.Detection = s.Detection.RulesView()
+	}
 	for _, e := range entries {
 		switch e.State {
 		case wire.StatePendingApproval:
@@ -517,6 +532,19 @@ func (s *Server) Resolve(node, cmd string) (protocol.Verb, string, AdminCode) {
 			return "", "", AdminNotAllowed
 		}
 		return protocol.VerbRemove, sc.String(), AdminOK
+	case strings.HasPrefix(cmd, "investigate:"):
+		// An investigation of the host (ADR-0252): only a kind its agent.yaml names.
+		sc, ok := investigate.ParseScope(strings.TrimPrefix(cmd, "investigate:"))
+		if !ok {
+			return "", "", AdminBadRequest
+		}
+		if s.Investigations == nil || !slices.Contains(e.Verbs, protocol.VerbInvestigate) {
+			return "", "", AdminVerbUnsupported
+		}
+		if !slices.Contains(e.Policy.Investigate, sc.Kind) {
+			return "", "", AdminNotAllowed
+		}
+		return protocol.VerbInvestigate, sc.String(), AdminOK
 	case cmd == "install_images" || strings.HasPrefix(cmd, "install_image:"):
 		// Container images (ADR-0119): a Compose service the host reported as updatable, or all of them; the agent
 		// picks those that have a rebuild old enough.

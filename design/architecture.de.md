@@ -193,6 +193,7 @@ Die Verbmenge ist geschlossen. Was hier nicht steht, gibt es nicht
 | `agent_update` | signiertes Manifest, Einmal-Token | Agent tauscht sich selbst | `agent_update.enabled`; Manifest vom Betreiber signiert |
 | `cancel` | `job_id` | Lauf abbrechen; **nicht gebaut** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): im Protokoll festgelegt, die Leitstelle sendet es nicht, und ein Agent beantwortet es mit `rejected_unsupported` | gälte nur bis zum Beginn der Paketinstallation; danach läuft der Paketmanager zu Ende, sonst bliebe das System halb aktualisiert |
 | `backup` | `guest`: `vm/<id>` oder `ct/<id>` | nur der Agent des Hypervisors: ein Backup dieses Gastes nach PBS, direkt vor dessen Install (10.2) | `guest_backup` in der `agent.yaml`; der Gast liegt auf diesem Host; höchstens ein Backup je Gast in 10 min |
+| `investigate` | `scope`: `webshells`, `eventlogs:<1..720>` oder `traces` | das Werkzeug, das `agent.yaml` für die Art festlegt, mit niedriger Priorität starten und zurückgeben, was es fand ([security-monitoring.de.md](security-monitoring.de.md) 3) | der Abschnitt der Art in `investigate`, die SHA-256 des Werkzeugs, freier Platz, eine Untersuchung zur Zeit |
 
 `app:<id>` verweist auf einen Eintrag der App-Liste, die der Agent selbst aus seiner Konfiguration meldet. Paketnamen
 kommen nie vom Hub. `dotnet:<paket>` nennt ein Paket, das der Agent selbst als ungebraucht gemeldet hat, und er schlägt
@@ -215,6 +216,7 @@ Pakete entfernen, beliebige Dienste neu starten.
 | `heartbeat` | lebt, alle 30 s. Der Hub antwortet mit einem Heartbeat; 90 s Stille heisst auf beiden Seiten: Verbindung tot |
 | `inventory` | Pakete von pip, pipx und npm je Ort (11.2), nach jeder Prüfung; nur an einen Hub, dessen `status` das Merkmal `inventory` nennt |
 | `system_inventory` | das Sicherheitsinventar eines Windows-Hosts – .NET-Runtimes und ihre Nutzung, OpenSSL-Bibliotheken, die Deinstallationsliste, die Pakete von winget ([security-findings.de.md](security-findings.de.md) 6) – nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `system_inventory` nennt || `readings` | freier Platz der Volumes und Grösse der Ordner, die `agent.yaml` nennt, je mit Code (7.7), nach jeder Prüfung, die den Hub erreicht hat, im Hintergrund gelesen; nur an einen Hub, dessen `status` das Merkmal `readings` nennt |
+| `events` | Windows-Ereignisse des Erkennungskatalogs, die Zahl der über dem Budget verworfenen und der Zustand jedes Kanals ([security-monitoring.de.md](security-monitoring.de.md) 2), alle 30 s; nur an eine Leitstelle, deren `status` das Merkmal `detection` nennt |
 
 Der Hub antwortet auf `hello` mit `status` (`pending_approval`, `approved` oder `rejected` mit Grund `bad_hello`,
 `key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) und schickt `status` erneut, sobald sich der Zustand ändert. Aufträge
@@ -490,6 +492,7 @@ Ergebnisse (`problem` = setzt `binary_sensor.<node>_problem`):
 | `failed_target_hostkey` | Stellvertreter über SSH: das Gerät bietet nicht den festgenagelten Host-Schlüssel ([ADR-0094](../docs/adr/0094-ssh-drivers-use-the-system-openssh-client.md)) | Host-Schlüssel prüfen (`ssh-keyscan`); gewollt neu → `target.host_key` anpassen, sonst sitzt vielleicht jemand dazwischen | ja |
 | `failed_config_backup` | Stellvertreter: Konfigurationssicherung gescheitert oder unbrauchbar ([ADR-0090](../docs/adr/0090-appliance-installs-need-a-fresh-config-backup.md)) | Log der Instanz ansehen; ohne frische Sicherung kein Firmware-Update | ja |
 | `failed_backup` | das Backup direkt vor dem Install kam nicht zustande (vzdump scheiterte, PBS hat es nicht, der Hypervisor ist weg); installiert wurde nichts ([ADR-0096](../docs/adr/0096-fresh-backup-right-before-the-install.md)). Auch der Agent des Hypervisors beendet einen gescheiterten `backup`-Auftrag damit | Detail des Laufs und Backup-Log des Hypervisors ansehen | ja |
+| `failed_tool` | Untersuchung: das Werkzeug endete mit einem Fehler oder schrieb nichts Lesbares ([ADR-0252](../docs/adr/0252-the-investigate-verb-runs-pinned-tools-on-request.md)) | `tool.log` im Ordner des Laufs auf dem Host ansehen | ja |
 | `timeout` | Lauf dauerte länger als `install.timeout_min` | Host prüfen | ja |
 | `aborted` | per `cancel` abgebrochen, vor der Installation; nicht gebaut, wie `cancel` ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)) | – | nein |
 | `interrupted` | Agent oder Host während des Laufs beendet; beim nächsten Start aus dem Laufjournal erkannt. Bei der Leitstelle auch vorläufig nach einem Tunnelabbruch, bis das nächste Hello sagt, ob der Lauf weitergeht (10.2, ADR-0114) | Paketdatenbank prüfen | ja |

@@ -1,0 +1,112 @@
+package winevents
+
+import (
+	"encoding/xml"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/psewar/vordr/internal/detection"
+)
+
+type renderedEvent struct {
+	System struct {
+		Provider struct {
+			Name string `xml:"Name,attr"`
+		} `xml:"Provider"`
+		EventID     string `xml:"EventID"`
+		TimeCreated struct {
+			SystemTime string `xml:"SystemTime,attr"`
+		} `xml:"TimeCreated"`
+		EventRecordID string `xml:"EventRecordID"`
+	} `xml:"System"`
+	EventData *struct {
+		Data []struct {
+			Name  string `xml:"Name,attr"`
+			Value string `xml:",chardata"`
+		} `xml:"Data"`
+	} `xml:"EventData"`
+	UserData *struct {
+		Elements []element `xml:",any"`
+	} `xml:"UserData"`
+}
+
+type element struct {
+	XMLName  xml.Name
+	Text     string    `xml:",chardata"`
+	Children []element `xml:",any"`
+}
+
+// parseEvent turns the XML that EvtRender gives for one event into the event the agent forwards. It refuses XML that
+// does not parse or lacks the event id, the record number or the time.
+func parseEvent(channel string, raw []byte) (detection.Event, bool) {
+	var r renderedEvent
+	if xml.Unmarshal(raw, &r) != nil {
+		return detection.Event{}, false
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(r.System.EventID))
+	if err != nil || id < 0 {
+		return detection.Event{}, false
+	}
+	record, err := strconv.ParseUint(strings.TrimSpace(r.System.EventRecordID), 10, 64)
+	if err != nil {
+		return detection.Event{}, false
+	}
+	created, err := time.Parse(time.RFC3339Nano, r.System.TimeCreated.SystemTime)
+	if err != nil {
+		return detection.Event{}, false
+	}
+	ev := detection.Event{
+		Channel:  channel,
+		ID:       id,
+		Record:   record,
+		Time:     created.UTC(),
+		Provider: cut(r.System.Provider.Name, detection.MaxFieldLen),
+	}
+	f := fields{}
+	if r.EventData != nil {
+		unnamed := 0
+		for _, d := range r.EventData.Data {
+			name := d.Name
+			if name == "" {
+				unnamed++
+				name = "Data" + strconv.Itoa(unnamed)
+			}
+			f.add(name, d.Value)
+		}
+	}
+	if r.UserData != nil && len(r.UserData.Elements) > 0 {
+		for _, c := range r.UserData.Elements[0].Children {
+			f.add(c.XMLName.Local, strings.TrimSpace(c.Text))
+		}
+	}
+	if len(f) > 0 {
+		ev.Fields = f
+	}
+	return ev, true
+}
+
+type fields map[string]string
+
+func (f fields) add(name, value string) {
+	name = cut(name, detection.MaxFieldNameLen)
+	if len(f) >= detection.MaxFields || name == "" {
+		return
+	}
+	if _, seen := f[name]; seen {
+		return
+	}
+	f[name] = cut(value, detection.MaxFieldLen)
+}
+
+// cut shortens s to at most n bytes without splitting a character.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}

@@ -19,13 +19,18 @@
 //	                                                 (design/security-findings.md 6, ADR-0216)
 //	agent -> hub    readings    {volumes, folders}   free space and the size of watched folders after every check; only
 //	                                                 to a hub whose status announced FeatureReadings (ADR-0237)
+//	agent -> hub    events      {events, dropped, channels}  the catalog's Windows events since the last one, every
+//	                                                 EventsInterval; only to a hub whose status announced
+//	                                                 FeatureDetection (ADR-0251)
 package wire
 
 import (
 	"time"
 
+	"github.com/psewar/vordr/internal/detection"
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/inventory"
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
@@ -61,6 +66,8 @@ const (
 	TSystemInventory = "system_inventory"
 	// TReadings: agent -> hub, what a host measures besides its updates (Readings).
 	TReadings = "readings"
+	// TEvents: agent -> hub, the Windows events of the detection catalog (Events, ADR-0251).
+	TEvents = "events"
 )
 
 // Vet asks the hub to vouch for the plan of a running pip/npm update (job_id), dependencies included.
@@ -117,6 +124,12 @@ const (
 	// refuses a hello whose key is not Ed25519 alone. From then on it signs this agent's jobs, vet answers and
 	// release signatures hybrid.
 	FeatureHybrid = "hybrid_signatures"
+	// FeatureDetection: the hub evaluates Sigma rules on the events of its hosts (ADR-0251). An agent whose agent.yaml
+	// turns detection on reads and sends events only to a hub that announced it, so that nothing is read for nobody.
+	FeatureDetection = "detection"
+	// FeatureInvestigate: the hub takes PolicySummary.Investigate in the hello and investigate jobs' results
+	// (ADR-0252). Announced in the challenge, like FeatureAck: an older hub refuses a hello with fields it does not know.
+	FeatureInvestigate = "investigate"
 )
 
 // FeatureEcosystem: the hub matches the packages of ecosystem e, one beyond PyPI and npm (versions.Ecosystem.Extra),
@@ -150,6 +163,20 @@ type Readings struct {
 // (protocol.MaxStorageText). Every host view carries the readings to every client, and a snapshot of all hosts must stay
 // within MaxMessage.
 const MaxReadings = 64 << 10
+
+// Events carries a host's detection batch (ADR-0251). The hub refuses it whole when it is larger than MaxEvents or a
+// field is out of its bound (internal/hub/detection.go); an agent fills a message only up to that size.
+type Events struct {
+	T string `json:"t"`
+	detection.Batch
+}
+
+// MaxEvents bounds one events message, below MaxMessage.
+const MaxEvents = 2 << 20
+
+// EventsInterval: how often an agent with detection on sends what it read. Short enough that an attack shows within a
+// minute, long enough that a quiet host sends one small message.
+const EventsInterval = 30 * time.Second
 
 // Runs is what the agent knows about its runs, in the hello to a hub that announced FeatureAck in its challenge
 // (ADR-0114). The hub takes it as the fact and stops guessing from the disconnect. Absent: an agent before ADR-0114,
@@ -253,6 +280,9 @@ type PolicySummary struct {
 	// InstallBurst: install.burst, how many such runs the agent takes in a row before MinIntervalH holds (ADR-0230).
 	// Only above 1 and only to a hub that announced FeatureInstallBurst; absent it is 1.
 	InstallBurst int `json:"install_burst,omitempty"`
+	// Investigate: the kinds of investigate job agent.yaml configures (ADR-0252), so that clients offer only those.
+	// Only to a hub that announced FeatureInvestigate.
+	Investigate []investigate.Kind `json:"investigate,omitempty"`
 }
 
 // WindowInfo is install.window of agent.yaml: days mon..sun, start and end HH:MM (end before start: over midnight).
@@ -374,6 +404,8 @@ type JobStatus struct {
 	// NextInstall: beside InstallStarted from an agent with install.burst above 1, from when it takes an install again
 	// (ADR-0230). A hub before it ignores the field and counts the plain interval.
 	NextInstall *time.Time `json:"next_install,omitempty"`
+	// Investigation: with the final status of an investigate job that ran its tool, what it found (ADR-0252).
+	Investigation *investigate.Result `json:"investigation,omitempty"`
 }
 
 // MaxSummaryPackages caps RunSummary.Packages; PackageCount is always the whole count, the run log on the host has all.

@@ -303,6 +303,7 @@
               "failed_target_hostkey": "SSH-Schlüssel des Geräts passt nicht",
               "failed_config_backup": "Konfigurationssicherung gescheitert",
               "failed_backup": "Backup vor der Installation gescheitert",
+              "failed_tool": "Untersuchungswerkzeug fehlgeschlagen",
               "timeout": "Zeitüberschreitung",
               "aborted": "Abgebrochen",
               "interrupted": "Unterbrochen"
@@ -348,6 +349,7 @@
               "failed_target_hostkey": "SSH-Host-Schlüssel des Geräts prüfen (ssh-keyscan); ist er gewollt neu, target.host_key anpassen – sonst könnte jemand dazwischen sitzen",
               "failed_config_backup": "Log der Stellvertreter-Instanz ansehen; ohne frische Sicherung beginnt kein Firmware-Update",
               "failed_backup": "Detail des Laufs und Backup-Log des Hypervisors ansehen; installiert wurde nichts",
+              "failed_tool": "tool.log im Ordner des Laufs auf dem Host ansehen",
               "timeout": "Host prüfen",
               "aborted": "Den Lauf bei Bedarf neu starten",
               "interrupted": "Paketdatenbank prüfen",
@@ -394,6 +396,7 @@
               "failed_target_hostkey": "SSH-Schlüssel des Geräts passt nicht",
               "failed_config_backup": "Konfigurationssicherung gescheitert",
               "failed_backup": "Backup vor der Installation gescheitert",
+              "failed_tool": "Untersuchungswerkzeug fehlgeschlagen",
               "timeout": "Zeitüberschreitung",
               "aborted": "Abgebrochen",
               "interrupted": "Unterbrochen"
@@ -480,6 +483,7 @@
           "failed_target_hostkey": "SSH-Schlüssel des Geräts passt nicht",
           "failed_config_backup": "Konfigurationssicherung gescheitert",
           "failed_backup": "Backup vor der Installation gescheitert",
+          "failed_tool": "Untersuchungswerkzeug fehlgeschlagen",
           "timeout": "Zeitüberschreitung",
           "aborted": "Abgebrochen",
           "interrupted": "Unterbrochen"
@@ -1097,6 +1101,10 @@
     "problem_failed_backup": {
       "title": "Vördr: Update-Problem auf {node}",
       "description": "Backup vor der Installation gescheitert.\n\nNächster Schritt: Detail des Laufs und Backup-Log des Hypervisors ansehen; installiert wurde nichts."
+    },
+    "problem_failed_tool": {
+      "title": "Vördr: Update-Problem auf {node}",
+      "description": "Untersuchungswerkzeug fehlgeschlagen.\n\nNächster Schritt: tool.log im Ordner des Laufs auf dem Host ansehen"
     },
     "problem_timeout": {
       "title": "Vördr: Update-Problem auf {node}",
