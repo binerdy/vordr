@@ -287,4 +287,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0251](0251-the-hub-evaluates-sigma-rules-on-windows-events-the-agents-forward.md) | The hub evaluates Sigma rules on Windows events the agents forward | accepted | 2026-12-21 |
 | [0252](0252-the-investigate-verb-runs-pinned-tools-on-request.md) | The investigate verb runs pinned tools on request | accepted | 2026-12-21 |
 | [0253](0253-the-inventory-lists-a-products-version-folders-so-the-hub-knows-an-old-one-is-gone.md) | The inventory lists a product's version folders, so the hub knows an old one is gone | accepted | 2026-12-22 |
+| [0254](0254-the-integrations-tests-run-on-the-framework-home-assistant-publishes.md) | The integration's tests run on the framework Home Assistant publishes | accepted | 2026-12-22 |
 <!-- adr-index:end -->

@@ -18,7 +18,7 @@ from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vordr import agent_install as ai, agent_installer, config_flow, ssh
 from custom_components.vordr.diagnostics import async_get_config_entry_diagnostics

@@ -730,7 +730,7 @@ right away (`ha/README.md`).
 - Hub (Go): approval of the client, client cannot approve hosts unless the hub allows it and it has role `admin` (5c:
   every code, the feature with switch and role and again after a role change), snapshot and push, commands with all
   reasons for refusal, revocation disconnects; mutation test on the rights check.
-- Integration (Python): `pytest-homeassistant-custom-component` under Linux, with the HA version that
+- Integration (Python): `pytest-homeassistant` under Linux, with the HA version that
   `ha/requirements_test.txt` fixes. Config flow including waiting for approval, all entities, `None` → unknown,
   availability, buttons → commands, entity IDs, repair issues. The install over SSH (6d) against a fake hub and a real
   SSH server whose commands run the integration's scripts in a sandbox (`ha/tests/fake_ssh_host.py`). Installing

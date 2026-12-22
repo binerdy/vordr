@@ -22,7 +22,7 @@ from homeassistant.helpers.json import json_bytes
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import json_loads
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 import voluptuous as vol
 
 from custom_components.vordr.const import DOMAIN, EVENT_PROBLEM, EVENT_RUN_FINISHED
