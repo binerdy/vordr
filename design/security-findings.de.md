@@ -385,11 +385,13 @@ remove:
 
 ### 7.3 Ältere Versionen eines Runners
 
-Gebaut; entschieden in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md).
+Gebaut; entschieden in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md) und
+[ADR-0255](../docs/adr/0255-a-runners-own-service-is-restarted-when-it-still-runs-from-the-version-to-remove.md).
 
 ```yaml
 remove:
-  older_runner_versions: true   # standardmässig aus; nur Windows
+  older_runner_versions: true    # standardmässig aus; nur Windows
+  restart_runner_service: true   # standardmässig aus; nur mit older_runner_versions
 ```
 
 - **Im Inventar beurteilt:** `runners` hat pro Runner seinen Ordner, seinen Dienst, die Version, auf die `bin` und
@@ -408,10 +410,16 @@ remove:
   Version, etwa `runner:0123456789ab/4.273.0`; ein Fund in dieser Version nennt ihn als Scope seiner Behebung.
 - **Direkt davor:** Der Agent liest die Runner neu und beurteilt die Version noch einmal. Eine Junction oder ein Link
   darin ist `rejected_changed`, ein offenes Programm oder eine offene Bibliothek `rejected_in_use`.
+- **Der Dienst des Runners:** Das Update eines Runners ersetzt, was sein Dienst startet, aber der Prozess des Dienstes
+  selbst läuft bis zu dessen Neustart aus der Version davor. Mit `restart_runner_service` startet der Agent zuerst diesen
+  einen Dienst neu, wenn dessen Prozess aus einem Ordner der Version läuft und der Runner an keinem Job arbeitet; nach
+  einem Job fragt er direkt vor dem Anhalten noch einmal. Danach sucht er wieder nach offenen Programmen und
+  Bibliotheken. Was noch offen ist, ist `rejected_in_use`, ein Dienst, der nicht wieder läuft, `failed_health`; in beiden
+  Fällen wurde nichts entfernt. Ohne den Schlüssel nennt ihn die Ablehnung.
 - **Das Entfernen:** Jeder Ordner der Version wird beiseitegeschoben (`<ordner>.vordr-removing`) und danach gelöscht.
   Lässt sich einer nicht verschieben, weil Windows einen Ordner mit offener Datei an seinem Platz hält, kommen die
-  anderen zurück, und das Ergebnis ist `rejected_in_use`. Es hält keinen Dienst an und startet den Host nie neu. Das
-  Protokoll des Laufs nennt jeden Schritt.
+  anderen zurück, und das Ergebnis ist `rejected_in_use`. Es hält keinen Dienst an
+  ausser dem des Runners und startet den Host nie neu. Das Protokoll des Laufs nennt jeden Schritt.
 - **Danach** darf kein Ordner der Version übrig sein, sonst `failed_verification`. Das nächste Inventar zeigt die Funde
   darauf als behoben.
 - **Kein Weg zurück:** Kein Runner kehrt zu einer Version zurück, die er verlassen hat, und sein nächstes Update löscht
@@ -439,7 +447,7 @@ Host.
 | `system_inventory` `runners` | pro Runner seine aktuelle Version und die Versionen daneben mit `removable`, `blocked`, `usedBy` | 4, gebaut |
 | `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | wo die Suche war und was sie ausliess | 3, gebaut |
 | `system_inventory` `products[].versionFolders` | die Versionsordner im Installationsordner eines Produkts | 3, gebaut |
-| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, gebaut); `remove.files` | 3, 4 |
+| `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions`, `remove.restart_runner_service` (4, gebaut); `remove.files` | 3, 4 |
 | Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete, ältere Kopien und Versionen von Runnern |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (gebaut); `remove_file` | 4 |
 

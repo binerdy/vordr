@@ -23,6 +23,11 @@ type fakeRunner struct {
 	link    string
 	asked   []string // the folders asked about before the removal
 	rename  func(from, to string) error
+
+	program   string       // what the runner's service runs
+	jobs      []string     // per question whether a job runs; none after the last
+	restarts  []string     // the services restarted
+	onRestart func() error // what a restart does
 }
 
 func newFakeRunner(t *testing.T) *fakeRunner {
@@ -36,7 +41,7 @@ func newFakeRunner(t *testing.T) *fakeRunner {
 			t.Fatal(err)
 		}
 	}
-	return &fakeRunner{dir: dir, rename: os.Rename, runners: []secinv.Runner{{Dir: dir, Current: "5.282.0",
+	return &fakeRunner{dir: dir, rename: os.Rename, runners: []secinv.Runner{{Dir: dir, Service: "runner-a", Current: "5.282.0",
 		Beside: []secinv.RunnerVersion{{Key: secinv.RunnerKey(dir, "4.273.0"), Version: "4.273.0",
 			Folders: []string{"bin.4.273.0", "externals.4.273.0"}, Removable: true}}}}}
 }
@@ -50,11 +55,38 @@ func (f *fakeRunner) remover() *RunnerRemover {
 			f.asked = append(f.asked, dir)
 			return f.open, nil
 		},
-		Link:      func(context.Context, string) (string, error) { return f.link, nil },
-		Rename:    func(from, to string) error { return f.rename(from, to) },
-		RemoveAll: os.RemoveAll,
-		Exists:    func(path string) bool { _, err := os.Lstat(path); return err == nil },
+		Link:           func(context.Context, string) (string, error) { return f.link, nil },
+		Rename:         func(from, to string) error { return f.rename(from, to) },
+		RemoveAll:      os.RemoveAll,
+		Exists:         func(path string) bool { _, err := os.Lstat(path); return err == nil },
+		ServiceProgram: func(string) (string, error) { return f.program, nil },
+		Job: func(string) (string, error) {
+			if len(f.jobs) == 0 {
+				return "", nil
+			}
+			job := f.jobs[0]
+			f.jobs = f.jobs[1:]
+			return job, nil
+		},
+		Restart: func(_ context.Context, service string) error {
+			f.restarts = append(f.restarts, service)
+			return f.onRestart()
+		},
 	}
+}
+
+// updatedRunner is a runner after its update: its service's own process still runs from the version before, and lets go
+// of it with a restart (ADR-0255).
+func updatedRunner(t *testing.T) *fakeRunner {
+	t.Helper()
+	f := newFakeRunner(t)
+	f.program = filepath.Join(f.dir, "bin.4.273.0", "AgentService.exe")
+	f.open = f.program
+	f.onRestart = func() error {
+		f.program, f.open = filepath.Join(f.dir, "bin.5.282.0", "AgentService.exe"), ""
+		return nil
+	}
+	return f
 }
 
 func (f *fakeRunner) there(names ...string) bool {
@@ -130,6 +162,84 @@ func TestRemoveRefusesARunnersVersion(t *testing.T) {
 			cl.change(runnerJob(key), out.send, cl.removeRun)
 			if st := out.final(); st.Code != c.want || st.InstallStarted != nil {
 				t.Errorf("%+v, want %s", st, c.want)
+			}
+			if !f.there("bin.4.273.0", "externals.4.273.0", "bin.5.282.0", "externals.5.282.0") {
+				t.Error("something was taken away")
+			}
+		})
+	}
+}
+
+// The runner's service still runs from the version its update left: it is restarted once, then the version goes.
+func TestRemoveRestartsTheRunnersServiceFirst(t *testing.T) {
+	f := updatedRunner(t)
+	c, out := runnerClient(t, f)
+	c.change(runnerJob(f.key()), out.send, c.removeRun)
+	st := out.final()
+	if st.Code != protocol.CodeOK || !slices.Equal(f.restarts, []string{"runner-a"}) {
+		t.Fatalf("%+v, restarted %q", st, f.restarts)
+	}
+	if f.there("bin.4.273.0") || f.there("externals.4.273.0") || !f.there("bin.5.282.0", "externals.5.282.0") {
+		t.Error("what is left is not as it should be")
+	}
+	raw, err := os.ReadFile(st.Summary.LogFile)
+	if err != nil || !strings.Contains(string(raw), "service runner-a runs again") {
+		t.Errorf("log: %q %v", raw, err)
+	}
+}
+
+// A version nothing holds goes without a restart.
+func TestRemoveLeavesTheRunnersServiceAlone(t *testing.T) {
+	f := updatedRunner(t)
+	f.open = ""
+	c, out := runnerClient(t, f)
+	c.change(runnerJob(f.key()), out.send, c.removeRun)
+	if st := out.final(); st.Code != protocol.CodeOK || len(f.restarts) != 0 {
+		t.Errorf("%+v, restarted %q", st, f.restarts)
+	}
+}
+
+// What keeps the version and its service as they are, or leaves the version in place after the restart.
+func TestARunnersVersionStaysWithItsService(t *testing.T) {
+	for name, c := range map[string]struct {
+		change   func(f *fakeRunner, r *RunnerRemover)
+		want     protocol.Code
+		detail   string
+		restarts int
+	}{
+		"not allowed in agent.yaml": {func(_ *fakeRunner, r *RunnerRemover) { r.Restart = nil },
+			protocol.CodeRejectedInUse, "remove.restart_runner_service", 0},
+		"another program has it open": {func(f *fakeRunner, _ *RunnerRemover) {
+			f.program = filepath.Join(f.dir, "bin.5.282.0", "AgentService.exe")
+		}, protocol.CodeRejectedInUse, "not the runner's service", 0},
+		"the service does not run": {func(f *fakeRunner, _ *RunnerRemover) { f.program = "" },
+			protocol.CodeRejectedInUse, "not the runner's service", 0},
+		"a folder whose name only begins alike": {func(f *fakeRunner, _ *RunnerRemover) {
+			f.program = filepath.Join(f.dir, "bin.4.273.01", "AgentService.exe")
+		}, protocol.CodeRejectedInUse, "not the runner's service", 0},
+		"it cannot be told what the service runs": {func(_ *fakeRunner, r *RunnerRemover) {
+			r.ServiceProgram = func(string) (string, error) { return "", errors.New("denied") }
+		}, protocol.CodeRejectedInUse, "denied", 0},
+		"it cannot be told whether a job runs": {func(_ *fakeRunner, r *RunnerRemover) {
+			r.Job = func(string) (string, error) { return "", errors.New("denied") }
+		}, protocol.CodeRejectedInUse, "denied", 0},
+		"a job runs": {func(f *fakeRunner, _ *RunnerRemover) { f.jobs = []string{"Agent.Worker.exe, PID 7"} },
+			protocol.CodeRejectedInUse, "works on a job", 0},
+		"a job began after the check": {func(f *fakeRunner, _ *RunnerRemover) { f.jobs = []string{"", "Agent.Worker.exe, PID 7"} },
+			protocol.CodeRejectedInUse, "works on a job", 0},
+		"something else holds it as well": {func(f *fakeRunner, _ *RunnerRemover) { f.onRestart = func() error { return nil } },
+			protocol.CodeRejectedInUse, "also after the restart", 1},
+		"the service does not come back": {func(f *fakeRunner, _ *RunnerRemover) {
+			f.onRestart = func() error { return errors.New("it does not run again") }
+		}, protocol.CodeFailedHealth, "runner-a: it does not run again", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := updatedRunner(t)
+			cl, out := runnerClient(t, f)
+			c.change(f, cl.RunnerRemover)
+			cl.change(runnerJob(f.key()), out.send, cl.removeRun)
+			if st := out.final(); st.Code != c.want || !strings.Contains(st.Detail, c.detail) || len(f.restarts) != c.restarts {
+				t.Errorf("%+v, restarted %q", st, f.restarts)
 			}
 			if !f.there("bin.4.273.0", "externals.4.273.0", "bin.5.282.0", "externals.5.282.0") {
 				t.Error("something was taken away")

@@ -73,12 +73,15 @@ type Detection struct {
 // Remove: UnusedDotnet lets the hub ask for the removal of one of Microsoft's .NET packages that the agent finds unused
 // right before (verb remove, ADR-0228), OlderCopies for the uninstall of an older copy of a program whose newest version
 // is installed beside it (ADR-0236), OlderRunnerVersions for taking away a version a self-updating runner's update left
-// beside the one it runs (ADR-0238). Windows only; inside install.window or with a reason, and not more often than
+// beside the one it runs (ADR-0238), RestartRunnerService for restarting that runner's service first when it still runs
+// from that version (ADR-0255). Windows only; inside install.window or with a reason, and not more often than
 // install.min_interval_h.
 type Remove struct {
 	UnusedDotnet        bool `yaml:"unused_dotnet"`
 	OlderCopies         bool `yaml:"older_copies"`
 	OlderRunnerVersions bool `yaml:"older_runner_versions"`
+
+	RestartRunnerService bool `yaml:"restart_runner_service"`
 }
 
 // SecurityInventory: Roots are further folders with applications the inventory searches with their subfolders,
@@ -822,6 +825,9 @@ func (c *Config) Validate() []Issue {
 	}
 	if c.Remove.OlderRunnerVersions && goos != "windows" {
 		add("remove.older_runner_versions", "only on Windows, where the security inventory finds the runners")
+	}
+	if c.Remove.RestartRunnerService && !c.Remove.OlderRunnerVersions {
+		add("remove.restart_runner_service", "only with remove.older_runner_versions, whose removal it serves")
 	}
 	if c.Detection.Enabled && goos != "windows" {
 		add("detection.enabled", "only on Windows, where the agent reads the event log")
