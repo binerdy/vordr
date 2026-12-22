@@ -36,6 +36,11 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   Reparaturhinweis, wenn eines knapp wird oder über seiner Grenze liegt. Unter Windows löscht ein Knopf die alten Dateien
   eines Ordners, dessen Eintrag es erlaubt, und wo der Eintrag es verlangt, tut es die Leitstelle selbst einmal am Tag im
   Installationsfenster.
+- Unter Windows eine Live-Erkennung, wo `agent.yaml` sie einschaltet: Der Agent leitet einen festen Katalog von
+  Windows-Ereignissen innerhalb eines Budgets weiter, die Leitstelle wertet Sigma-Regeln darauf aus und behält nur die
+  Treffer. Und Untersuchungen per Knopf, mit Werkzeugen, die `agent.yaml` über ihre Prüfsumme festlegt und mit
+  niedriger Priorität startet: ein Webshell-Scan, eine Durchsicht der Ereignisprotokolle der letzten Stunden, eine
+  Sammlung von Spuren.
 - Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
 - In Home Assistant je Host ein Gerät mit Update-Entitäten, Sensoren und Knöpfen; Probleme als Reparaturhinweis und als
   Ereignis für Automationen.
@@ -53,7 +58,8 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
 
 Entwürfe: [design/architecture.de.md](design/architecture.de.md),
 [design/ha-integration.de.md](design/ha-integration.de.md), [design/proxy-agent.de.md](design/proxy-agent.de.md),
-[design/security-findings.de.md](design/security-findings.de.md).
+[design/security-findings.de.md](design/security-findings.de.md),
+[design/security-monitoring.de.md](design/security-monitoring.de.md).
 Entscheidungen (englisch): [docs/adr](docs/adr/README.md). Einrichten: [deploy/README.de.md](deploy/README.de.md).
 Mitarbeit (englisch): [AGENTS.md](AGENTS.md). Sicherheitslücken: [SECURITY.de.md](SECURITY.de.md).
 

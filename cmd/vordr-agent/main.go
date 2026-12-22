@@ -11,14 +11,17 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/psewar/vordr/internal/agent"
+	"github.com/psewar/vordr/internal/detection"
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/identity"
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
@@ -26,6 +29,7 @@ import (
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source"
 	"github.com/psewar/vordr/internal/target"
+	"github.com/psewar/vordr/internal/winevents"
 	"github.com/psewar/vordr/internal/wire"
 )
 
@@ -698,6 +702,15 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 	if client.OldFiles == nil && slices.ContainsFunc(cfg.Storage.Folders, func(f policy.StorageFolder) bool { return f.RemoveOld }) {
 		logger.Printf("deleting old files off: the agent runs without administrator rights")
 	}
+	// Investigations and detection run only where agent.yaml turns them on (ADR-0252, ADR-0251).
+	if cfg.Investigate != nil {
+		client.Investigations = agent.NewInvestigations(cfg.Investigate,
+			&investigate.Runner{Config: cfg.Investigate, StateDir: cfg.StateDir, GOOS: runtime.GOOS, Now: time.Now, Log: logger})
+	}
+	client.Detection = agent.NewDetection(cfg.Detection.Enabled && winevents.Supported(),
+		func(ctx context.Context) agent.EventSource {
+			return winevents.Start(ctx, detection.Catalog, cfg.Detection.MaxEventsPerMinute, time.Now)
+		})
 	updater, why := agent.NewSelfUpdate(cfg, path)
 	client.Updater = updater
 	if updater == nil && cfg.AgentUpdate.Enabled {

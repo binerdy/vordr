@@ -89,8 +89,12 @@ type Client struct {
 	OlderRemover  *OlderRemover
 	RunnerRemover *RunnerRemover
 	OldFiles      *OldFilesRemover
-	Log           *log.Logger
-	Now           func() time.Time
+	// Investigations: investigate jobs (ADR-0252); nil without an investigate section, then investigate is not
+	// announced. Detection: the forwarding of Windows events (ADR-0251); nil when off.
+	Investigations *Investigations
+	Detection      *Detection
+	Log            *log.Logger
+	Now            func() time.Time
 
 	CheckInterval time.Duration
 
@@ -120,6 +124,13 @@ type Client struct {
 	readingsRunning bool
 	// installsUsed: the runs of install.burst in use right after lastInstall (journal, allowance); under stateMu.
 	installsUsed float64
+}
+
+// startEvents forwards events on an approved session whose hub evaluates them (ADR-0251).
+func (c *Client) startEvents(ctx context.Context, send func(any) error) {
+	if c.Detection != nil && c.hubAccepts(wire.FeatureDetection) {
+		go c.forwardEvents(ctx, send)
+	}
 }
 
 // setFeatures keeps what the hub announced in its status; a hub that announces nothing gets no newer messages.
@@ -262,6 +273,7 @@ func (c *Client) session(ctx context.Context) sessionEnd {
 	if approved {
 		c.approvedSession(conn.Send)
 		go c.checkAndReport(sctx, conn)
+		c.startEvents(sctx, conn.Send)
 	}
 	ticker := time.NewTicker(c.CheckInterval)
 	defer ticker.Stop()
@@ -295,6 +307,7 @@ func (c *Client) session(ctx context.Context) sessionEnd {
 					approved = true
 					c.approvedSession(conn.Send)
 					go c.checkAndReport(sctx, conn)
+					c.startEvents(sctx, conn.Send)
 				}
 			case wire.TJob:
 				var jm wire.JobMsg
@@ -517,6 +530,8 @@ func (c *Client) handleJob(ctx context.Context, sj protocol.SignedJob, send func
 		c.rebootHost(j, send)
 	case protocol.VerbBackup:
 		c.backupGuest(j, send)
+	case protocol.VerbInvestigate:
+		c.investigateJob(j, send)
 	default:
 		c.Log.Printf("job %s %s: %s", j.ID, j.Verb, protocol.CodeRejectedUnsupported)
 		_ = send(wire.JobStatus{T: wire.TJobStatus, JobID: j.ID, Code: protocol.CodeRejectedUnsupported})
@@ -540,6 +555,9 @@ func (c *Client) Verbs() []protocol.Verb {
 	}
 	if c.Remover != nil || c.OlderRemover != nil || c.RunnerRemover != nil || c.OldFiles != nil {
 		verbs = append(verbs, protocol.VerbRemove)
+	}
+	if c.Investigations != nil {
+		verbs = append(verbs, protocol.VerbInvestigate)
 	}
 	return verbs
 }
@@ -811,6 +829,9 @@ func Summary(cfg policy.Config, features ...string) wire.PolicySummary {
 	}
 	if s.Window != nil || s.RebootWindow != nil {
 		s.TZ = zoneName()
+	}
+	if slices.Contains(features, wire.FeatureInvestigate) {
+		s.Investigate = cfg.Investigate.Allowed()
 	}
 	return s
 }

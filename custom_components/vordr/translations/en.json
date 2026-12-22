@@ -303,6 +303,7 @@
               "failed_target_hostkey": "Device SSH host key does not match",
               "failed_config_backup": "Configuration backup failed",
               "failed_backup": "Backup before the install failed",
+              "failed_tool": "Investigation tool failed",
               "timeout": "Timed out",
               "aborted": "Aborted",
               "interrupted": "Interrupted"
@@ -348,6 +349,7 @@
               "failed_target_hostkey": "Check the device's SSH host key (ssh-keyscan); if it changed on purpose, update target.host_key - otherwise someone may be in between",
               "failed_config_backup": "Look at the proxy instance's log; without a fresh backup no firmware update starts",
               "failed_backup": "Read the run's detail and the hypervisor's backup log; nothing was installed",
+              "failed_tool": "Look at tool.log in the run's folder on the host",
               "timeout": "Check the host",
               "aborted": "Start the run again if needed",
               "interrupted": "Check the package database",
@@ -394,6 +396,7 @@
               "failed_target_hostkey": "Device SSH host key does not match",
               "failed_config_backup": "Configuration backup failed",
               "failed_backup": "Backup before the install failed",
+              "failed_tool": "Investigation tool failed",
               "timeout": "Timed out",
               "aborted": "Aborted",
               "interrupted": "Interrupted"
@@ -480,6 +483,7 @@
           "failed_target_hostkey": "Device SSH host key does not match",
           "failed_config_backup": "Configuration backup failed",
           "failed_backup": "Backup before the install failed",
+          "failed_tool": "Investigation tool failed",
           "timeout": "Timed out",
           "aborted": "Aborted",
           "interrupted": "Interrupted"
@@ -1097,6 +1101,10 @@
     "problem_failed_backup": {
       "title": "Vördr: update problem on {node}",
       "description": "Backup before the install failed.\n\nNext step: Read the run's detail and the hypervisor's backup log; nothing was installed."
+    },
+    "problem_failed_tool": {
+      "title": "Vördr: update problem on {node}",
+      "description": "Investigation tool failed.\n\nNext step: Look at tool.log in the run's folder on the host"
     },
     "problem_timeout": {
       "title": "Vördr: update problem on {node}",

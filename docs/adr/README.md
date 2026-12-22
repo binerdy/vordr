@@ -284,4 +284,6 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0248](0248-old-files-of-a-watched-folder-are-deleted-by-button-where-agent-yaml-allows-it.md) | Old files of a watched folder are deleted by button where agent.yaml allows it | accepted | 2026-12-18 |
 | [0249](0249-a-new-or-rewritten-branch-is-checked-for-what-it-adds-to-the-default-branch.md) | A new or rewritten branch is checked for what it adds to the default branch | accepted | 2026-12-18 |
 | [0250](0250-the-hub-deletes-old-files-of-a-watched-folder-once-a-day-where-agent-yaml-asks-for-it.md) | The hub deletes old files of a watched folder once a day where agent.yaml asks for it | accepted | 2026-12-18 |
+| [0251](0251-the-hub-evaluates-sigma-rules-on-windows-events-the-agents-forward.md) | The hub evaluates Sigma rules on Windows events the agents forward | accepted | 2026-12-21 |
+| [0252](0252-the-investigate-verb-runs-pinned-tools-on-request.md) | The investigate verb runs pinned tools on request | accepted | 2026-12-21 |
 <!-- adr-index:end -->

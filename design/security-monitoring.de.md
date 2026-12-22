@@ -1,0 +1,151 @@
+# Vördr – Live-Erkennung und Untersuchungen
+
+[English](security-monitoring.md) · Deutsch
+
+> **Stand:** Gebaut. Entscheide:
+> [ADR-0251](../docs/adr/0251-the-hub-evaluates-sigma-rules-on-windows-events-the-agents-forward.md) (Live-Erkennung)
+> und [ADR-0252](../docs/adr/0252-the-investigate-verb-runs-pinned-tools-on-request.md) (Untersuchungen). Der Rest des
+> Entwurfs: [architecture.de.md](architecture.de.md).
+
+## 1. Überblick
+
+Zwei Ergänzungen sagen, ob ein Host angegriffen wird und was auf ihm geschah:
+
+- **Live-Erkennung** (Windows): Der Agent leitet einen festen Katalog von Windows-Ereignissen weiter, die Leitstelle
+  wertet Sigma-Regeln darauf aus und behält nur die Treffer.
+- **Untersuchungen** auf Anfrage: Ein Knopf an der Leitstelle startet ein Werkzeug, das `agent.yaml` festlegt – einen
+  Webshell-Scan, eine Durchsicht der gespeicherten Ereignisprotokolle, eine Sammlung von Spuren –, mit niedriger
+  Priorität, und die Leitstelle zeigt das Ergebnis.
+
+Beides ist aus, bis `agent.yaml` und `hub.yaml` es einschalten. Vördr enthält weder die Werkzeuge noch Regelsätze: Der
+Betreiber installiert und aktualisiert sie.
+
+## 2. Live-Erkennung
+
+### 2.1 Am Host
+
+`agent.yaml`:
+
+```yaml
+detection:
+  enabled: true                       # nur Windows; check-config lehnt es sonst ab
+  max_events_per_minute: 600          # 1..10000, alle Kanäle zusammen
+```
+
+Der Agent abonniert jeden Kanal von `internal/detection.Catalog` mit einem XPath-Filter auf die Ereignis-IDs des
+Katalogs, sodass Windows jedes andere Ereignis verwirft. Er liest nur Ereignisse, die nach seinem Start kommen. Über
+dem Budget einer Minute werden Ereignisse nicht aufbereitet, sondern als verworfen gezählt; höchstens 1000 warten auf
+den nächsten Stapel. Alle 30 Sekunden schickt er, solange er mit einer Leitstelle verbunden ist, die `detection`
+angekündigt hat, eine Nachricht `events`: die Ereignisse (höchstens 500, je höchstens 64 Felder zu höchstens 4096
+Bytes), die Zahl der verworfenen und den Zustand jedes Kanals (`ok`, `missing`, `denied`, `failed`). Ein Stapel über 2
+MiB wird halbiert, bis er passt; der Rest zählt als verworfen.
+
+Der Agentendienst liest Security nur mit den Rechten, die er als Dienst hat; Sysmon wird gelesen, wo es installiert
+ist.
+
+### 2.2 An der Leitstelle
+
+`hub.yaml`:
+
+```yaml
+detection:
+  rules: /etc/vordr-hub/sigma         # ein Ordner mit Sigma-Regeln, samt Unterordnern gelesen
+  min_level: medium
+  keep_days: 30
+  reload_hours: 24
+```
+
+Die Leitstelle lädt die Regeln beim Start und alle `reload_hours`. Regeln, die sie nicht genau auswerten kann –
+Aggregationen, Korrelationen, unbekannte Modifikatoren, ein regulärer Ausdruck, den Go nicht nimmt, eine Logquelle
+ausserhalb des Katalogs –, bleiben weg und werden nach Grund in der Ansicht der Leitstelle gezählt
+(`detection.skipped`). Eine Nachricht `events` ausserhalb ihrer Grenzen wird ganz abgelehnt und als `events_refused`
+protokolliert.
+
+Zu jedem Treffer behält die Leitstelle pro Host und Regel: Titel, Stufe, die Tags `attack.*`, Autor und Pfad der Regel,
+die Anzahl, das erste und letzte Mal und vom letzten passenden Ereignis nur die Felder, die die Regel ansieht, auf 512
+Bytes gekürzt. Höchstens 100 Regeln pro Host, die neuesten zuerst; eine Regel, deren letzter Treffer älter als
+`keep_days` ist, verschwindet. Das Ereignisprotokoll erhält pro Stapel eine Zeile `detection` mit Regel-IDs, Stufen
+und Anzahlen.
+
+### 2.3 Ansichten
+
+Die Host-Ansicht trägt `detection`: `last_events`, `channels`, `dropped_at` und `dropped` (letzte 24 Stunden) und
+`matches`. Die Ansicht der Leitstelle trägt `detection` mit der Zahl der Regeln, wann sie geladen wurden, und
+`skipped`. Die Erkennung wird gezeigt, ist aber kein Problem der Updates eines Hosts: Die Leitstelle kann einen
+Angriff nicht von gewöhnlicher Administration unterscheiden. Ein Client entscheidet, welche Stufen er meldet.
+
+## 3. Untersuchungen
+
+### 3.1 Am Host
+
+`agent.yaml` nennt pro Art einen Abschnitt und ein Werkzeug mit seiner SHA-256; siehe `agent.example.yaml`:
+
+| Art | Scope | Werkzeug | Was es tut |
+|---|---|---|---|
+| `webshells` | `webshells` | YARA-X (`yr`) mit Webshell-Regeln | prüft die neuen und geänderten Dateien der Ordner und jene, die zuvor trafen; nach einer Änderung der Regeln oder von `yr` alle |
+| `eventlogs` | `eventlogs:<1..720>` | Chainsaw mit Sigma-Regeln (Windows) | durchsucht die gespeicherten Ereignisprotokolle der letzten Stunden |
+| `traces` | `traces` | der Offline-Collector von Velociraptor oder UAC unter Linux | packt die Spuren des Hosts in ein Archiv |
+
+Vor einem Lauf prüft der Agent in dieser Reihenfolge: Die Art ist genannt, auf diesem System möglich, die Job-ID ist
+brauchbar, auf `output` ist mindestens `min_free_mb` frei, und die Datei des Werkzeugs hat ihre festgelegte SHA-256.
+Jeder Job erhält `<output>/investigate-<Job-ID>` mit der Ausgabe des Werkzeugs und `tool.log`; Ordner älter als
+`keep_days` werden gelöscht. Es läuft eine Untersuchung zur Zeit; eine zweite erhält `rejected_busy`.
+
+Wer was lesen und ändern kann:
+
+- **Der Ordner des Jobs** ist nur für SYSTEM, die Administratoren und das Konto des Agenten offen (Linux: Modus 0700),
+  was auch immer der Ordner darüber erlaubt. `output` legt der Agent ebenso an, wenn es fehlt; ein bestehendes lässt er,
+  wie es ist.
+- **Das Werkzeug** läuft als Kopie im Ordner des Jobs, dort gegen seine SHA-256 geprüft. Nach dem Lauf wird die Kopie
+  gelöscht. Ein Virenscanner kann sie einige Sekunden aufhalten, und `output` darf nicht auf einem mit `noexec`
+  eingehängten Laufwerk liegen.
+- **UAC** läuft aus seinem eigenen Ordner, der mehr enthält als das festgelegte Skript. Kann dort jemand ausser root und
+  dem Konto des Agenten etwas ändern, endet der Job mit `precheck_hash_mismatch`, und das Log des Agenten nennt die
+  Datei. Nach dem Entpacken: `chown -R root:root` und `chmod -R go-w`.
+- **Regeln und Mapping** sind nicht festgelegt: Sie gehören in einen Ordner, den nur Administratoren ändern können.
+  Unter `C:\` darf jeder Benutzer in einen neuen Ordner Dateien legen, solange dessen Rechte nicht gesetzt sind.
+- **Was ein Webshell-Scan gesehen hat**, steht in `webshells-state.json` im `state_dir` des Agenten. Wer die Datei löscht,
+  lässt alles neu prüfen.
+
+### 3.2 Niedrige Priorität
+
+- Windows: Das Werkzeug startet angehalten mit Priorität unter normal, in einem Job-Objekt mit hartem CPU-Deckel von
+  `cpu_percent`, das beim Schliessen den ganzen Prozessbaum beendet; erst dann läuft es.
+- Linux: `nice -n 19 ionice -c 3`, in einer eigenen Prozessgruppe.
+- Nach `max_minutes` werden das Werkzeug und seine Kinder gestoppt: `timeout`. Ein Werkzeug, das fehlschlägt oder
+  nichts Lesbares schreibt: `failed_tool`.
+
+### 3.3 Ergebnis und Ansicht
+
+Der Status des Jobs trägt `investigation`: Art, Beginn und Ende, Ausgabeordner, die SHA-256 des Werkzeugs und je nach
+Art die Dateien mit ihren Regeln (höchstens 100, je bis 10 Regeln), die Erkennungen (höchstens 200, mit Regel, Stufe,
+Autoren, Anzahl, erstem und letztem Mal) oder Pfad, Grösse und SHA-256 des Archivs. Mehr wird gekürzt und als
+`truncated` markiert.
+
+Die Leitstelle behält das letzte Ergebnis jeder Art pro Host in `<state_dir>/investigations`. Die Host-Ansicht trägt
+`investigations` (mit `running`, solange eine läuft) und `capabilities.investigate`, die Arten, die `agent.yaml`
+erlaubt. Ein Client startet eine mit dem Befehl `investigate:<scope>` (Rolle `operate` oder `admin`); die Leitstelle
+lehnt eine Art ab, die der Host nicht genannt hat.
+
+## 4. Last auf den Hosts
+
+| Funktion | Wann | Obergrenze |
+|---|---|---|
+| Live-Erkennung | immer, solange eingeschaltet | Budget pro Minute, 1000 gepufferte Ereignisse, eine Nachricht alle 30 s |
+| Webshell-Scan | per Knopf | CPU-Deckel, `max_minutes`, nach dem ersten Lauf nur neue und geänderte Dateien |
+| Durchsicht der Ereignisprotokolle | per Knopf | CPU-Deckel, `max_minutes`, nur die verlangten Stunden |
+| Spuren | per Knopf | CPU-Deckel, `max_minutes`, `min_free_mb` vor dem Start |
+
+Die Live-Erkennung wie eine Agenten-Version ausrollen: zuerst ein Kanarienvogel-Host, dann der Rest.
+
+## 5. Werkzeuge und Lizenzen
+
+Vördr startet die Werkzeuge als eigene Programme und bindet keines ein.
+
+| Werkzeug | Lizenz |
+|---|---|
+| YARA-X | BSD-3-Clause |
+| Chainsaw | GPL-3.0 |
+| Velociraptor | AGPL-3.0 |
+| UAC | Apache-2.0 |
+| Sigma-Regeln (SigmaHQ) | Detection Rule License 1.1: Die Autoren bleiben genannt, wie in den Ansichten der Leitstelle |

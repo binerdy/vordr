@@ -127,6 +127,8 @@ NOT_EXPLAINED: Final = frozenset(
         "precheck_hash_mismatch",
         "failed_target_tls",
         "failed_target_hostkey",
+        # an investigation: no install excerpt, its tool log stays on the host
+        "failed_tool",
     }
 )
 

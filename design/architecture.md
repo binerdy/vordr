@@ -185,6 +185,7 @@ The set of verbs is closed. What is not listed here does not exist
 | `agent_update` | signed manifest, one-time token | agent swaps itself | `agent_update.enabled`; manifest signed by the operator |
 | `cancel` | `job_id` | abort a run; **not built** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): defined in the protocol, the hub sends none and an agent answers it with `rejected_unsupported` | would hold only until the package installation begins; after that the package manager runs to the end, otherwise the system would stay half updated |
 | `backup` | `guest`: `vm/<id>` or `ct/<id>` | only the hypervisor's agent: a backup of this guest to PBS, right before its install (10.2) | `guest_backup` in the `agent.yaml`; the guest lives on this host; at most one backup per guest in 10 min |
+| `investigate` | `scope`: `webshells`, `eventlogs:<1..720>` or `traces` | run the tool `agent.yaml` pins for the kind at low priority and return what it found ([security-monitoring.md](security-monitoring.md) 3) | the kind's section in `investigate`, the tool's SHA-256, free space, one investigation at a time |
 
 `app:<id>` points to an entry of the app list that the agent reports itself from its configuration. Package names
 never come from the hub. `dotnet:<package>` names a package the agent itself reported as unused, and the agent looks
@@ -207,6 +208,7 @@ restart arbitrary services.
 | `heartbeat` | alive, every 30 s. The hub answers with a heartbeat; 90 s of silence means on both sides: connection dead |
 | `inventory` | packages of pip, pipx and npm per location (11.2), after every check; only to a hub whose `status` names the feature `inventory` |
 | `system_inventory` | the security inventory of a Windows host - .NET runtimes and their use, OpenSSL libraries, the uninstall list, winget's packages ([security-findings.md](security-findings.md) 6) - after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `system_inventory` || `readings` | free space of the volumes and the size of the folders `agent.yaml` names, each with its code (7.7), after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `readings` |
+| `events` | Windows events of the detection catalog, the number dropped over the budget and the state of each channel ([security-monitoring.md](security-monitoring.md) 2), every 30 s; only to a hub whose `status` names the feature `detection` |
 
 The hub answers `hello` with `status` (`pending_approval`, `approved` or `rejected` with reason `bad_hello`,
 `key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) and sends `status` again as soon as the state changes. It sends jobs
@@ -450,7 +452,7 @@ Results (`problem` = sets `binary_sensor.<node>_problem`):
 | `precheck_disk_space` | too little space (package cache, `/boot`) | clean up | yes |
 | `precheck_package_db_broken` | package database interrupted (`dpkg --audit` not empty) | `dpkg --configure -a` by hand | yes |
 | `precheck_repo_unreachable` | package source not reachable or its signature invalid | check source and network | yes |
-| `precheck_hash_mismatch` | the downloaded installer does not match the hash its source states (winget `0x8A150011`); nothing of it was installed ([ADR-0151](../docs/adr/0151-an-installer-that-does-not-match-its-hash-gets-its-own-result-code.md)) | wait for a corrected manifest; if the publisher did not replace the file, check where it comes from | yes |
+| `precheck_hash_mismatch` | the downloaded installer does not match the hash its source states (winget `0x8A150011`); nothing of it was installed; or the tool of an investigation is not the pinned one, or others can change UAC's folder ([ADR-0252](../docs/adr/0252-the-investigate-verb-runs-pinned-tools-on-request.md)) ([ADR-0151](../docs/adr/0151-an-installer-that-does-not-match-its-hash-gets-its-own-result-code.md)) | wait for a corrected manifest; if the publisher did not replace the file, check where it comes from | yes |
 | `precheck_would_remove_packages` | the dry run would remove packages that no package of the run replaces | decide by hand | yes |
 | `precheck_version_flagged` | pip/npm update (11.4): a version of the plan, a dependency too, is in the OSV data (malware or vulnerability) | look at the entry; wait for a fixed version | yes |
 | `precheck_version_too_new` | pip/npm update: a version of the plan is younger than `packages.min_age_days` | wait until it is old enough | no |
@@ -465,6 +467,7 @@ Results (`problem` = sets `binary_sensor.<node>_problem`):
 | `failed_target_hostkey` | proxy agent over SSH: the device does not offer the pinned host key ([ADR-0094](../docs/adr/0094-ssh-drivers-use-the-system-openssh-client.md)) | check the host key (`ssh-keyscan`); if it is new on purpose → adjust `target.host_key`, otherwise someone may be in the middle | yes |
 | `failed_config_backup` | proxy agent: configuration backup failed or unusable ([ADR-0090](../docs/adr/0090-appliance-installs-need-a-fresh-config-backup.md)) | look at the instance's log; without a fresh backup no firmware update | yes |
 | `failed_backup` | the backup right before the install did not come about (vzdump failed, PBS does not have it, the hypervisor is gone); nothing was installed ([ADR-0096](../docs/adr/0096-fresh-backup-right-before-the-install.md)). The hypervisor's agent also ends a failed `backup` job with it | look at the run's detail and the hypervisor's backup log | yes |
+| `failed_tool` | investigate job: the tool ended with an error or wrote nothing the agent could read ([ADR-0252](../docs/adr/0252-the-investigate-verb-runs-pinned-tools-on-request.md)) | look at `tool.log` in the run's folder on the host | yes |
 | `timeout` | run took longer than `install.timeout_min` | check the host | yes |
 | `aborted` | aborted by `cancel`, before the installation; not built, as `cancel` ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)) | – | no |
 | `interrupted` | agent or host ended during the run; detected from the run journal at the next start. At the hub also provisionally after a tunnel drop, until the next hello says whether the run goes on (10.2, ADR-0114) | check the package database | yes |

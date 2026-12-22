@@ -63,6 +63,12 @@ type Server struct {
 	// Readings: what the hosts measure besides their updates (ADR-0237); nil: the hub does not announce
 	// FeatureReadings, and agents send none.
 	Readings *HostReadings
+	// Detection: the Sigma rules the hub evaluates on the hosts' Windows events (ADR-0251); nil: the hub does not
+	// announce FeatureDetection, and agents send no events.
+	Detection *Detection
+	// Investigations: the last investigate job of each kind per host (ADR-0252); nil: the hub does not announce
+	// FeatureInvestigate, and agents offer no investigate verb.
+	Investigations *HostInvestigations
 	// HAApprovesHosts: hub.yaml ha_approves_hosts; a Home Assistant client with role admin may approve a waiting host
 	// (ADR-0192, approvehost.go).
 	HAApprovesHosts bool
@@ -217,6 +223,9 @@ func (s *Server) login(conn *wire.Conn, ci connInfo) (*session, bool) {
 	// ADR-0187).
 	ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureAck, wire.FeatureRebootWindow,
 		wire.FeatureInstallBurst}}
+	if s.Investigations != nil {
+		ch.Features = append(ch.Features, wire.FeatureInvestigate)
+	}
 	switch {
 	case ci.hybrid:
 		ch.Features = append(ch.Features, wire.FeatureHybrid)
@@ -298,6 +307,9 @@ func (s *Server) features() []string {
 	}
 	if s.Readings != nil {
 		f = append(f, wire.FeatureReadings)
+	}
+	if s.Detection != nil {
+		f = append(f, wire.FeatureDetection)
 	}
 	if s.Packages == nil {
 		return f
@@ -576,6 +588,38 @@ func (s *Server) loop(sess *session) {
 			}
 			s.Events.Log(sess.node, "readings", readingsFields(msg.Readings))
 			s.changed(sess.node)
+		case wire.TEvents:
+			if s.Detection == nil {
+				s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
+				return // the hub never announced the feature
+			}
+			e, ok := s.Reg.Get(sess.node)
+			if !ok || e.State != wire.StateApproved {
+				continue
+			}
+			var msg wire.Events
+			bounds := newOutOfBounds()
+			switch {
+			case len(raw) > wire.MaxEvents:
+				bounds.refuse("events", dropTooLong)
+			case json.Unmarshal(raw, &msg) != nil:
+				s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
+				return
+			default:
+				bounds = boundEvents(&msg.Batch)
+			}
+			s.logBounds(sess.node, e.Fingerprint, "events", bounds)
+			if !bounds.taken() {
+				continue
+			}
+			matches, err := s.Detection.Take(sess.node, msg.Batch)
+			if err != nil {
+				s.Log.Printf("detection: %v", err)
+			}
+			if len(matches) > 0 {
+				s.Events.Log(sess.node, "detection", detectionFields(matches))
+				s.changed(sess.node)
+			}
 		default:
 			s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
 			return
@@ -658,6 +702,7 @@ func (s *Server) deliver(sess *session, st wire.JobStatus) {
 			s.Log.Printf("register: %v", err)
 			stored = false
 		}
+		s.keepInvestigation(sess.node, run, st)
 		s.changed(sess.node)
 		settled = true
 	}
@@ -1035,6 +1080,9 @@ func (s *Server) finishRun(j *SentJob, st wire.JobStatus) {
 	stored, err := s.Reg.SetRunIfLast(j.node, run)
 	if err != nil {
 		s.Log.Printf("register: %v", err)
+	}
+	if stored && st.Code != "" {
+		s.keepInvestigation(j.node, run, st)
 	}
 	if stored {
 		s.changed(j.node)

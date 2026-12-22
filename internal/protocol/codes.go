@@ -20,12 +20,16 @@ const (
 	// scope names it in the version the host reported (ScopeDotnet, ScopeOlder, ScopeRunner); the agent checks it again
 	// right before.
 	VerbRemove Verb = "remove"
+	// VerbInvestigate: runs one of the tools agent.yaml names under investigate (ADR-0252): a webshell scan, a hunt
+	// through the event logs or a collection of traces. It reads and writes only into its own output folder; it changes
+	// nothing else on the host.
+	VerbInvestigate Verb = "investigate"
 )
 
 // Valid reports whether v belongs to the closed verb set.
 func (v Verb) Valid() bool {
 	switch v {
-	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup, VerbRemove:
+	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup, VerbRemove, VerbInvestigate:
 		return true
 	}
 	return false
@@ -102,9 +106,12 @@ const (
 	// CodeFailedBackup: the backup right before an install did not come about (ADR-0096); the install never started.
 	// The hypervisor's agent ends a failed backup job with it as well.
 	CodeFailedBackup Code = "failed_backup"
-	CodeTimeout      Code = "timeout"
-	CodeAborted      Code = "aborted"
-	CodeInterrupted  Code = "interrupted"
+	// CodeFailedTool: the program of an investigate job ended with an error or wrote nothing the agent could read
+	// (ADR-0252); its output stays in the run's folder on the host.
+	CodeFailedTool  Code = "failed_tool"
+	CodeTimeout     Code = "timeout"
+	CodeAborted     Code = "aborted"
+	CodeInterrupted Code = "interrupted"
 )
 
 // codes lists every result code in the order of the design table, with whether it sets the host's problem sensor.
@@ -152,6 +159,7 @@ var codes = []struct {
 	{CodeFailedTargetHostKey, true},
 	{CodeFailedConfigBackup, true},
 	{CodeFailedBackup, true},
+	{CodeFailedTool, true},
 	{CodeTimeout, true},
 	{CodeAborted, false},
 	{CodeInterrupted, true},

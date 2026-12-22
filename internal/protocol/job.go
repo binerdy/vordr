@@ -197,6 +197,8 @@ func validParameters(j Job) bool {
 	case VerbInstall, VerbRemove:
 		s, ok := ParseScope(j.Scope)
 		return ok && s.Removes() == (j.Verb == VerbRemove) && j.Target == "" && !update
+	case VerbInvestigate:
+		return ValidInvestigateScope(j.Scope) && j.Target == "" && !update
 	case VerbCancel:
 		return j.Scope == "" && jobIDPattern.MatchString(j.Target) && !update
 	case VerbAgentUpdate:
@@ -208,6 +210,13 @@ func validParameters(j Job) bool {
 	}
 	return j.Scope == "" && j.Target == "" && !update
 }
+
+// investigateScopePattern: webshells, traces, or eventlogs with 1 to 720 hours (investigate.ParseScope, ADR-0252).
+// Spelled out here because protocol cannot import investigate; a test there checks that both agree.
+var investigateScopePattern = regexp.MustCompile(`^(webshells|traces|eventlogs:([1-9][0-9]?|[1-6][0-9]{2}|7[01][0-9]|720))$`)
+
+// ValidInvestigateScope reports whether s is the scope of an investigate job.
+func ValidInvestigateScope(s string) bool { return investigateScopePattern.MatchString(s) }
 
 // validSecurityFix: only an install of pip/npm packages or of dependencies names packages for the shorter age
 // (ADR-0111), each a package name, none twice, at most MaxSecurityFix; with one package in the scope, only that one.

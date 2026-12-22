@@ -34,6 +34,10 @@ an approved client and creates one device per host, with its update sources and 
 - Free space of the volumes and the size of folders that may grow without end, such as logs and temporary files, with a
   repair when one runs low or over its limit. On Windows a button deletes the old files of a folder whose entry allows
   it, and where the entry asks for it, the hub does so itself once a day in the install window.
+- On Windows, live detection where `agent.yaml` turns it on: the agent forwards a fixed catalog of Windows events
+  within a budget, and the hub evaluates Sigma rules on them and keeps only the matches. And investigations by button,
+  with tools `agent.yaml` pins by their checksum and runs at low priority: a webshell scan, a review of the event logs
+  of the last hours, a collection of traces.
 - Appliances without an agent of their own (firewall, NAS) through a proxy agent: firmware reports and configuration
   backups.
 - In Home Assistant one device per host with update entities, sensors and buttons; problems as repairs and as events
@@ -49,7 +53,8 @@ an approved client and creates one device per host, with its update sources and 
 
 Design documents: [design/architecture.md](design/architecture.md),
 [design/ha-integration.md](design/ha-integration.md), [design/proxy-agent.md](design/proxy-agent.md),
-[design/security-findings.md](design/security-findings.md).
+[design/security-findings.md](design/security-findings.md),
+[design/security-monitoring.md](design/security-monitoring.md).
 Decisions: [docs/adr](docs/adr/README.md). Setup: [deploy/README.md](deploy/README.md).
 Contributing: [AGENTS.md](AGENTS.md). Vulnerabilities: [SECURITY.md](SECURITY.md).
 Every document except the ADRs and `AGENTS.md` also exists in German, as `*.de.md` beside it.

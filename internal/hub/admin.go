@@ -122,6 +122,8 @@ func waitTimeout(verb protocol.Verb) time.Duration {
 		return installTimeout
 	case protocol.VerbAgentUpdate:
 		return agentUpdateTimeout
+	case protocol.VerbInvestigate:
+		return investigateTimeout
 	}
 	return checkTimeout
 }
@@ -210,6 +212,12 @@ func (s *Server) Admin(req AdminRequest) AdminResponse {
 			}
 			if s.Readings != nil {
 				s.Readings.Forget(req.Node)
+			}
+			if s.Detection != nil {
+				s.Detection.Forget(req.Node)
+			}
+			if s.Investigations != nil {
+				s.Investigations.Forget(req.Node)
 			}
 			s.forgetBounds(req.Node) // approved again, the name inherits no silence of its events (ADR-0195)
 			s.Notify(req.Node)

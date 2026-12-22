@@ -3,9 +3,11 @@ package hub
 import (
 	"bytes"
 	"regexp"
+	"slices"
 
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/hybrid"
+	"github.com/psewar/vordr/internal/investigate"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/wire"
 )
@@ -184,6 +186,12 @@ func boundHello(h *wire.Hello) map[string]string {
 	if p.MinIntervalH < 0 || p.MinIntervalH > maxIntervalH {
 		check("policy.min_interval_h", dropValue, func() { p.MinIntervalH = 0 }) // as from an agent before ADR-0110
 	}
+	check("policy.investigate", listBound(p.Investigate, len(investigate.Kinds), func(k investigate.Kind) string {
+		if !slices.Contains(investigate.Kinds, k) {
+			return dropValue
+		}
+		return ""
+	}), func() { p.Investigate = nil })
 	if p.InstallBurst < 0 || p.InstallBurst > protocol.MaxInstallBurst {
 		check("policy.install_burst", dropValue, func() { p.InstallBurst = 0 }) // the plain interval
 	}
