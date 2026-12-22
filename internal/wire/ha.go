@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/psewar/vordr/internal/live"
 	"github.com/psewar/vordr/internal/secinv"
 )
 
@@ -27,6 +28,12 @@ import (
 //	hub -> ha  hold_release_result {request_id, code}      ok = the release in another branch is held
 //	ha  -> hub findings        {request_id, node, findings}  only to a hub whose status named FeatureFindings
 //	hub -> ha  findings_result {request_id, code}          ok = the hub keeps the list and checks it
+//	ha  -> hub watch           {request_id, node, detail}  only to a hub whose status named FeatureLive; holds for
+//	                                                      live.WatchTime, a client that looks on sends it again before
+//	hub -> ha  watch_result    {request_id, code}          ok = the host was asked; what it shows comes as live
+//	hub -> ha  live            {node, live}                what a watched host shows now
+//	ha  -> hub control         {request_id, node, action, kind, key}  only to a hub whose status named FeatureLive
+//	hub -> ha  control_result  {request_id, code, detail}  once the host is done, which takes up to minutes
 //	both       heartbeat       every HeartbeatInterval; the hub answers the client's
 const (
 	HAPath     = "/v1/ha"
@@ -47,6 +54,9 @@ const (
 	THoldReleaseResult   = "hold_release_result"
 	TFindings            = "findings"
 	TFindingsResult      = "findings_result"
+	TWatchResult         = "watch_result"
+	TControl             = "control"
+	TControlResult       = "control_result"
 )
 
 // FeatureAgentDownload, in the status the hub sends a Home Assistant client: the hub answers agent_download
@@ -239,6 +249,48 @@ type FindingsResult struct {
 	T         string `json:"t"`
 	RequestID string `json:"request_id"`
 	Code      string `json:"code"`
+}
+
+// WatchHost asks for what a host shows live (ADR-0256). Every approved client may: it reads, as the views do.
+type WatchHost struct {
+	T         string `json:"t"`
+	RequestID string `json:"request_id"`
+	Node      string `json:"node"`
+	// Detail: as in Watch; for the host a person opened, not for an overview of many.
+	Detail bool `json:"detail,omitempty"`
+}
+
+type WatchResult struct {
+	T         string `json:"t"`
+	RequestID string `json:"request_id"`
+	Code      string `json:"code"`
+}
+
+// LiveView passes on what a watched host sent. The hub leaves a snapshot out when the client does not keep up; the next
+// one replaces it.
+type LiveView struct {
+	T    string        `json:"t"`
+	Node string        `json:"node"`
+	Live live.Snapshot `json:"live"`
+}
+
+// Control asks the hub to start, stop, restart, disable or enable one unit a live message named (ADR-0257).
+type Control struct {
+	T         string      `json:"t"`
+	RequestID string      `json:"request_id"`
+	Node      string      `json:"node"`
+	Action    live.Action `json:"action"`
+	Kind      live.Kind   `json:"kind"`
+	Key       string      `json:"key"`
+}
+
+// ControlResult answers Control: ok, why the hub sent no job, or the result code of the job. Detail names the unit and
+// what went wrong, for humans only.
+type ControlResult struct {
+	T         string `json:"t"`
+	RequestID string `json:"request_id"`
+	Code      string `json:"code"`
+	Detail    string `json:"detail,omitempty"`
 }
 
 // MaxSecurityFindings bounds the findings of one Findings message and of a host view.

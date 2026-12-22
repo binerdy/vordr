@@ -60,3 +60,31 @@ func TestInvestigatePolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestLivePolicy(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	goos = "windows"
+	ok := "live: {enabled: true, control: true, services: ['Shop*'], app_pools: ['*'], sites: ['*'], protect: [Cockpit]}\n"
+	c, issues := Parse([]byte(ok))
+	if len(issues) > 0 || !c.Live.Enabled || !c.Live.Control || len(c.Live.Services) != 1 {
+		t.Fatalf("%v %+v", issues, c.Live)
+	}
+	if c, _ = Parse(nil); c.Live.Enabled || c.Live.Control {
+		t.Fatalf("on by default: %+v", c.Live)
+	}
+	for raw, field := range map[string]string{
+		"live: {enabled: true, services: ['*']}\n":        "live.services[0]",
+		"live: {enabled: true, services: ['']}\n":         "live.services[0]",
+		"live: {services: [Shop]}\n":                      "live.services",
+		"live: {enabled: true, control: true}\n":          "live.control",
+		"live: {enabled: true, sites: [\"a\\u0007b\"]}\n": "live.sites[0]",
+	} {
+		if _, issues := Parse([]byte(raw)); len(issues) != 1 || issues[0].Field != field {
+			t.Errorf("%s%v", raw, issues)
+		}
+	}
+	goos = "linux"
+	if _, issues := Parse([]byte("live: {enabled: true}\n")); len(issues) != 1 || issues[0].Field != "live.enabled" {
+		t.Fatalf("on Linux: %v", issues)
+	}
+}

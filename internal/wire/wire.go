@@ -22,6 +22,9 @@
 //	agent -> hub    events      {events, dropped, channels}  the catalog's Windows events since the last one, every
 //	                                                 EventsInterval; only to a hub whose status announced
 //	                                                 FeatureDetection (ADR-0251)
+//	hub   -> agent  watch       {detail}             someone watches the host for the next live.WatchTime; only to an
+//	                                                 agent whose hello named policy.live (ADR-0256)
+//	agent -> hub    live        {cpu, memory, volumes, units}  every few seconds while watched, never otherwise
 package wire
 
 import (
@@ -31,6 +34,7 @@ import (
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/inventory"
 	"github.com/psewar/vordr/internal/investigate"
+	"github.com/psewar/vordr/internal/live"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/secinv"
@@ -68,6 +72,8 @@ const (
 	TReadings = "readings"
 	// TEvents: agent -> hub, the Windows events of the detection catalog (Events, ADR-0251).
 	TEvents = "events"
+	TWatch  = "watch" // hub -> agent (Watch, ADR-0256)
+	TLive   = "live"  // agent -> hub (Live) and hub -> client (LiveView)
 )
 
 // Vet asks the hub to vouch for the plan of a running pip/npm update (job_id), dependencies included.
@@ -130,6 +136,9 @@ const (
 	// FeatureInvestigate: the hub takes PolicySummary.Investigate in the hello and investigate jobs' results
 	// (ADR-0252). Announced in the challenge, like FeatureAck: an older hub refuses a hello with fields it does not know.
 	FeatureInvestigate = "investigate"
+	// FeatureLive: the hub takes PolicySummary.Live in the hello and passes on what a watched host sends (ADR-0256).
+	// Announced in the challenge, like FeatureAck, and to clients in their status: they may send watch and control.
+	FeatureLive = "live"
 )
 
 // FeatureEcosystem: the hub matches the packages of ecosystem e, one beyond PyPI and npm (versions.Ecosystem.Extra),
@@ -177,6 +186,24 @@ const MaxEvents = 2 << 20
 // EventsInterval: how often an agent with detection on sends what it read. Short enough that an attack shows within a
 // minute, long enough that a quiet host sends one small message.
 const EventsInterval = 30 * time.Second
+
+// Watch asks the agent to send Live for the next live.WatchTime. It carries no authority: it reads only what agent.yaml
+// names.
+type Watch struct {
+	T string `json:"t"`
+	// Detail: someone looks at this host alone; without it, at many at once, and the agent reads less often.
+	Detail bool `json:"detail,omitempty"`
+}
+
+// Live is what a watched host sends (ADR-0256). The hub refuses it whole when it is larger than MaxLive or a field is
+// out of its bound (internal/hub/live.go), passes it on to the clients that watch and keeps nothing of it.
+type Live struct {
+	T string `json:"t"`
+	live.Snapshot
+}
+
+// MaxLive bounds one live message; the agent leaves out units until it fits.
+const MaxLive = 256 << 10
 
 // Runs is what the agent knows about its runs, in the hello to a hub that announced FeatureAck in its challenge
 // (ADR-0114). The hub takes it as the fact and stops guessing from the disconnect. Absent: an agent before ADR-0114,
@@ -283,6 +310,8 @@ type PolicySummary struct {
 	// Investigate: the kinds of investigate job agent.yaml configures (ADR-0252), so that clients offer only those.
 	// Only to a hub that announced FeatureInvestigate.
 	Investigate []investigate.Kind `json:"investigate,omitempty"`
+	// Live: the host can be watched (live.enabled, ADR-0256). Only to a hub that announced FeatureLive.
+	Live bool `json:"live,omitempty"`
 }
 
 // WindowInfo is install.window of agent.yaml: days mon..sun, start and end HH:MM (end before start: over midnight).

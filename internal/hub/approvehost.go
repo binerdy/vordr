@@ -30,7 +30,7 @@ var hostFingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // hold_release while the client is approved with its key and role operate or admin (ADR-0208); findings for every
 // client while the hub keeps security inventories, the role decided per list as for agent_download (ADR-0216).
 func (s *Server) haFeatures(name, fingerprint string) []string {
-	features := []string{wire.FeatureAgentDownload}
+	features := []string{wire.FeatureAgentDownload, wire.FeatureLive} // the role is decided per control: role_forbids
 	c, ok := s.Clients.Get(name)
 	approved := ok && c.State == wire.StateApproved && c.Fingerprint == fingerprint
 	if s.HAApprovesHosts && approved && RoleAllowsHostApproval(c.Role) {

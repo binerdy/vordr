@@ -22,6 +22,7 @@ import (
 	"github.com/psewar/vordr/internal/facts"
 	"github.com/psewar/vordr/internal/identity"
 	"github.com/psewar/vordr/internal/investigate"
+	"github.com/psewar/vordr/internal/live"
 	"github.com/psewar/vordr/internal/policy"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
@@ -59,6 +60,8 @@ func usage() {
                         of each finding for this host and what fixes it. Only reads, asks no hub. --root adds a
                         folder with applications, --all-drives searches every local fixed disk with the user
                         profiles, which can take minutes. Exit 0 printed, 2 refused (agent.yaml, list, not Windows)
+  live                  print as JSON what the host shows while someone watches it (live:, ADR-0256): load, disks and
+                        the services, application pools and websites agent.yaml names; changes nothing
   storage               print as JSON the free space of the volumes and the size of the folders agent.yaml names
                         (storage:, ADR-0237), as the agent reports them after each check, and the largest subfolders
                         of each folder. Only reads, deletes nothing, asks no hub; at most 5 minutes. Exit 0 printed,
@@ -186,6 +189,8 @@ func main() {
 		os.Exit(packages(cfgPath, plan, planDeps))
 	case "inventory":
 		os.Exit(inventory(cfgPath, findings, roots, allDrives))
+	case "live":
+		os.Exit(showLive(cfgPath, os.Stdout))
 	case "storage":
 		os.Exit(storage(cfgPath, os.Stdout))
 	case "run":
@@ -289,6 +294,14 @@ func checkConfig(path string) int {
 	if st := cfg.Storage; len(st.Volumes) > 0 || len(st.Folders) > 0 {
 		fmt.Printf("       storage: %d volume(s) and %d folder(s) from agent.yaml; vordr-agent storage shows what is measured\n",
 			len(st.Volumes), len(st.Folders))
+	}
+	if l := cfg.Live; l.Enabled {
+		what := "shown only"
+		if l.Control {
+			what = "may be started and stopped by the hub"
+		}
+		fmt.Printf("       live: load and disks while someone watches; %d service, %d application pool and %d website pattern(s), %s; "+
+			"vordr-agent live shows them\n", len(l.Services), len(l.AppPools), len(l.Sites), what)
 	}
 	for _, n := range notes {
 		fmt.Printf("         note: %s\n", n)
@@ -714,6 +727,7 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 		func(ctx context.Context) agent.EventSource {
 			return winevents.Start(ctx, detection.Catalog, cfg.Detection.MaxEventsPerMinute, time.Now)
 		})
+	client.Live = agent.NewLive(cfg, live.NewHost()) // only with live.enabled (ADR-0256)
 	updater, why := agent.NewSelfUpdate(cfg, path)
 	client.Updater = updater
 	if updater == nil && cfg.AgentUpdate.Enabled {

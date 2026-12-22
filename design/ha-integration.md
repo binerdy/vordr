@@ -80,7 +80,7 @@ JSON messages over WebSocket, like the agent tunnel; `protocol: 1` in the hello.
 |---|---|---|
 | Hub → HA | `challenge` | nonce; `features` with `hybrid_signatures` from a hub of ADR-0223 on |
 | HA → Hub | `hello` | `role: "ha"`, name, public key, signature (context `vordr/ha-hello/v1`), integration version, `protocol`; key and signature hybrid when the challenge named `hybrid_signatures` and ML-DSA is there, else Ed25519 ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)) |
-| Hub → HA | `status` | `pending_approval` / `approved` / `rejected` with reason; again on change and after a role change; `features`: what the hub accepts beyond the base protocol (`agent_download`; `approve_host` only where 5c allows it; `hold_release` for role `operate` or `admin`; `findings` while the hub keeps security inventories) |
+| Hub → HA | `status` | `pending_approval` / `approved` / `rejected` with reason; again on change and after a role change; `features`: what the hub accepts beyond the base protocol (`agent_download`; `approve_host` only where 5c allows it; `hold_release` for role `operate` or `admin`; `findings` while the hub keeps security inventories; `live`) |
 | Hub → HA | `snapshot` | hub (version, `protocol`, waiting hosts) and all hosts as `HostView`; after every approval and every connection setup |
 | Hub → HA | `host` / `host_removed` | one `HostView` on every change / host forgotten or rejected |
 | Hub → HA | `hub` | hub state on change (waiting hosts) |
@@ -94,6 +94,11 @@ JSON messages over WebSocket, like the agent tunnel; `protocol: 1` in the hello.
 | Hub → HA | `hold_release_result` | `request_id`, `code` (`ok` = held; otherwise why not, e.g. `not_offered`, `role_forbids`) |
 | client → Hub | `findings` | `request_id`, `node`, `findings`: the findings list of a host, in the form of a finding of [security-findings.md](security-findings.md) 4.1; replaces the host's last one, an empty list drops it ([ADR-0216](../docs/adr/0216-findings-are-data-compared-with-the-inventory-never-a-path-to-act-on.md)); only to a hub whose `status` named `findings` |
 | Hub → client | `findings_result` | `request_id`, `code` (`ok` = kept and checked; `role_forbids` below role `operate`, `unknown_node` for a host that is not approved, `bad_request` out of bounds: more than 500 findings, more than 32 paths, 200 CVEs or 32 task ids in one, a text or path over 1,024 characters, a control character, an empty software or version, a CVE id that is none) |
+| client → Hub | `watch` | `request_id`, `node`, `detail` (someone opened this host, not an overview of many); holds for 30 s, renewed while someone looks ([ADR-0256](../docs/adr/0256-a-host-shows-its-load-and-its-services-while-someone-watches.md)); only to a hub whose `status` named `live`, for a host with `capabilities.live` |
+| Hub → client | `watch_result` | `request_id`, `code` (`ok` = the host was asked; otherwise why not, e.g. `not_connected`, `too_many_watches` above 100 hosts) |
+| Hub → client | `live` | `node`, `live`: what the watched host shows now - `cpu`, `memory`, `volumes`, `units` with `key`, `kind`, `state`, `start` and `control` |
+| client → Hub | `control` | `request_id`, `node`, `action`, `kind`, `key` of a unit whose `control` is true ([ADR-0257](../docs/adr/0257-the-control-verb-starts-and-stops-only-what-agent-yaml-names.md)); for a host with `capabilities.control` |
+| Hub → client | `control_result` | `request_id`, `code`, `detail` once the host is done, after at most 8 min; `ok`, a result code of the job, or why the hub sent none, e.g. `role_forbids` below role `operate` |
 | both | `heartbeat` | every 30 s; 90 s of silence = connection dead |
 
 `HostView` is the transport-neutral version of the former MQTT state: device (name, model, agent version), `online`,

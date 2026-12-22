@@ -7,7 +7,7 @@ import "github.com/psewar/vordr/internal/protocol"
 // surface, so it gets only what it needs.
 const (
 	RoleObserve = "observe" // views only, no commands
-	RoleOperate = "operate" // check, install, remove, agent update, investigate - the default
+	RoleOperate = "operate" // check, install, remove, agent update, investigate, control - the default
 	RoleAdmin   = "admin"   // also reboot, the agent release for a new host and, where hub.yaml allows it, approving hosts
 )
 
@@ -36,7 +36,8 @@ func RoleAllows(role string, verb protocol.Verb) bool {
 	case RoleOperate:
 		// remove takes away only what the host itself finds unused (ADR-0228), so it needs no more than an install.
 		// investigate changes nothing on the host and reads only what agent.yaml names (ADR-0252).
-		return verb == protocol.VerbCheck || verb == protocol.VerbInstall || verb == protocol.VerbRemove ||
+		// control touches only what agent.yaml names (ADR-0257).
+		return verb == protocol.VerbControl || verb == protocol.VerbCheck || verb == protocol.VerbInstall || verb == protocol.VerbRemove ||
 			verb == protocol.VerbAgentUpdate || verb == protocol.VerbInvestigate
 	}
 	return false

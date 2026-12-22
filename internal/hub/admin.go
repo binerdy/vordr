@@ -124,6 +124,8 @@ func waitTimeout(verb protocol.Verb) time.Duration {
 		return agentUpdateTimeout
 	case protocol.VerbInvestigate:
 		return investigateTimeout
+	case protocol.VerbControl:
+		return controlTimeout
 	}
 	return checkTimeout
 }

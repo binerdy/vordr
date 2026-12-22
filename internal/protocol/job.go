@@ -199,6 +199,8 @@ func validParameters(j Job) bool {
 		return ok && s.Removes() == (j.Verb == VerbRemove) && j.Target == "" && !update
 	case VerbInvestigate:
 		return ValidInvestigateScope(j.Scope) && j.Target == "" && !update
+	case VerbControl:
+		return ValidControlScope(j.Scope) && j.Target == "" && !update
 	case VerbCancel:
 		return j.Scope == "" && jobIDPattern.MatchString(j.Target) && !update
 	case VerbAgentUpdate:
@@ -217,6 +219,12 @@ var investigateScopePattern = regexp.MustCompile(`^(webshells|traces|eventlogs:(
 
 // ValidInvestigateScope reports whether s is the scope of an investigate job.
 func ValidInvestigateScope(s string) bool { return investigateScopePattern.MatchString(s) }
+
+// controlScopePattern: "<action>:<kind>:<key>" (live.ParseScope, ADR-0257), spelled out here for the same reason.
+var controlScopePattern = regexp.MustCompile(`^(start|stop|restart|disable|enable):(service|app_pool|site):[0-9a-f]{12}$`)
+
+// ValidControlScope reports whether s is the scope of a control job.
+func ValidControlScope(s string) bool { return controlScopePattern.MatchString(s) }
 
 // validSecurityFix: only an install of pip/npm packages or of dependencies names packages for the shorter age
 // (ADR-0111), each a package name, none twice, at most MaxSecurityFix; with one package in the scope, only that one.

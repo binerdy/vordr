@@ -84,7 +84,7 @@ JSON-Nachrichten über WebSocket, wie der Agenten-Tunnel; `protocol: 1` im Hello
 |---|---|---|
 | Hub → HA | `challenge` | Nonce; `features` mit `hybrid_signatures` von einer Leitstelle ab ADR-0223 |
 | HA → Hub | `hello` | `role: "ha"`, Name, öffentlicher Schlüssel, Signatur (Kontext `vordr/ha-hello/v1`), Integrationsversion, `protocol`; Schlüssel und Signatur hybrid, wenn die Challenge `hybrid_signatures` nannte und ML-DSA da ist, sonst Ed25519 ([ADR-0225](../docs/adr/0225-the-move-to-hybrid-keys-learns-once-then-requires.md)) |
-| Hub → HA | `status` | `pending_approval` / `approved` / `rejected` mit Grund; erneut bei Änderung und nach einem Rollenwechsel; `features`: was die Leitstelle über das Grundprotokoll hinaus annimmt (`agent_download`; `approve_host` nur, wo 5c es erlaubt; `hold_release` für die Rolle `operate` oder `admin`; `findings`, solange die Leitstelle Sicherheitsinventare hält) |
+| Hub → HA | `status` | `pending_approval` / `approved` / `rejected` mit Grund; erneut bei Änderung und nach einem Rollenwechsel; `features`: was die Leitstelle über das Grundprotokoll hinaus annimmt (`agent_download`; `approve_host` nur, wo 5c es erlaubt; `hold_release` für die Rolle `operate` oder `admin`; `findings`, solange die Leitstelle Sicherheitsinventare hält; `live`) |
 | Hub → HA | `snapshot` | Leitstelle (Version, `protocol`, wartende Hosts) und alle Hosts als `HostView`; nach jeder Freigabe und jedem Verbindungsaufbau |
 | Hub → HA | `host` / `host_removed` | ein `HostView` bei jeder Änderung / Host vergessen oder abgelehnt |
 | Hub → HA | `hub` | Leitstellen-Zustand bei Änderung (wartende Hosts) |
@@ -98,6 +98,11 @@ JSON-Nachrichten über WebSocket, wie der Agenten-Tunnel; `protocol: 1` im Hello
 | Hub → HA | `hold_release_result` | `request_id`, `code` (`ok` = zurückgestellt; sonst warum nicht, z. B. `not_offered`, `role_forbids`) |
 | Client → Hub | `findings` | `request_id`, `node`, `findings`: die Fundliste eines Hosts, in der Form eines Funds aus [security-findings.de.md](security-findings.de.md) 4.1; ersetzt die letzte des Hosts, eine leere Liste löscht sie ([ADR-0216](../docs/adr/0216-findings-are-data-compared-with-the-inventory-never-a-path-to-act-on.md)); nur an eine Leitstelle, deren `status` `findings` genannt hat |
 | Hub → Client | `findings_result` | `request_id`, `code` (`ok` = behalten und abgeglichen; `role_forbids` unter der Rolle `operate`, `unknown_node` für einen nicht freigegebenen Host, `bad_request` ausserhalb der Grenzen: mehr als 500 Funde, mehr als 32 Pfade, 200 CVEs oder 32 Task-Ids in einem, ein Text oder Pfad über 1024 Zeichen, ein Steuerzeichen, leere Software oder Version, eine CVE-Id, die keine ist) |
+| Client → Hub | `watch` | `request_id`, `node`, `detail` (jemand hat diesen Host geöffnet, keine Übersicht über viele); gilt 30 s und wird erneuert, solange jemand zuschaut ([ADR-0256](../docs/adr/0256-a-host-shows-its-load-and-its-services-while-someone-watches.md)); nur an eine Leitstelle, deren `status` `live` nannte, für einen Host mit `capabilities.live` |
+| Hub → Client | `watch_result` | `request_id`, `code` (`ok` = der Host wurde gefragt; sonst warum nicht, z. B. `not_connected`, `too_many_watches` über 100 Hosts) |
+| Hub → Client | `live` | `node`, `live`: was der beobachtete Host jetzt zeigt – `cpu`, `memory`, `volumes`, `units` mit `key`, `kind`, `state`, `start` und `control` |
+| Client → Hub | `control` | `request_id`, `node`, `action`, `kind`, `key` einer Einheit, deren `control` wahr ist ([ADR-0257](../docs/adr/0257-the-control-verb-starts-and-stops-only-what-agent-yaml-names.md)); für einen Host mit `capabilities.control` |
+| Hub → Client | `control_result` | `request_id`, `code`, `detail`, sobald der Host fertig ist, nach höchstens 8 min; `ok`, ein Ergebniscode des Auftrags oder warum die Leitstelle keinen schickte, z. B. `role_forbids` unter der Rolle `operate` |
 | beide | `heartbeat` | alle 30 s; 90 s Stille = Verbindung tot |
 
 `HostView` ist die transportneutrale Fassung des früheren MQTT-Zustands: Gerät (Name, Modell, Agent-Version),

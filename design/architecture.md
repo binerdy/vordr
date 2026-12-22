@@ -45,9 +45,11 @@ Goals:
 
 Non-goals ([ADR-0013](../docs/adr/0013-scope-limits.md)):
 
-- No general remote administration: no shell, no file transfer, no configuration management.
+- No general remote administration: no shell, no file transfer, no configuration management. A host may let its own
+  services, application pools and websites be started and stopped ([ADR-0257](../docs/adr/0257-the-control-verb-starts-and-stops-only-what-agent-yaml-names.md)).
 - No metrics monitoring: Vördr does not set out to replace a monitoring system. What it measures itself is the space an
-  update needs and what uses it up (7.7).
+  update needs and what uses it up (7.7). A host shows its load only while someone watches, and nobody keeps it
+  ([ADR-0256](../docs/adr/0256-a-host-shows-its-load-and-its-services-while-someone-watches.md)).
 - Devices with vendor firmware (router, firewall, NAS, printer, ESPHome devices) get no agent. The HA integrations
   supply their update status; Vördr only watches them through the HA blueprint (section 8.5).
 - Kubernetes workloads: updates there run as pull requests (e.g. Renovate) through GitOps, not through an agent.
@@ -186,6 +188,7 @@ The set of verbs is closed. What is not listed here does not exist
 | `cancel` | `job_id` | abort a run; **not built** ([ADR-0193](../docs/adr/0193-the-cancel-verb-is-not-built-until-a-run-needs-stopping.md)): defined in the protocol, the hub sends none and an agent answers it with `rejected_unsupported` | would hold only until the package installation begins; after that the package manager runs to the end, otherwise the system would stay half updated |
 | `backup` | `guest`: `vm/<id>` or `ct/<id>` | only the hypervisor's agent: a backup of this guest to PBS, right before its install (10.2) | `guest_backup` in the `agent.yaml`; the guest lives on this host; at most one backup per guest in 10 min |
 | `investigate` | `scope`: `webshells`, `eventlogs:<1..720>` or `traces` | run the tool `agent.yaml` pins for the kind at low priority and return what it found ([security-monitoring.md](security-monitoring.md) 3) | the kind's section in `investigate`, the tool's SHA-256, free space, one investigation at a time |
+| `control` | `scope`: `<action>:<kind>:<key>` with `start`, `stop`, `restart`, `disable` or `enable`, and `service`, `app_pool` or `site` (Windows) | start or stop one unit of the live view; `disable` also keeps it stopped after a restart ([ADR-0257](../docs/adr/0257-the-control-verb-starts-and-stops-only-what-agent-yaml-names.md)) | `live.control`; the key is one of the units the lists of `live` name, not in `live.protect`, no service of the system; no running service needs it; one at a time |
 
 `app:<id>` points to an entry of the app list that the agent reports itself from its configuration. Package names
 never come from the hub. `dotnet:<package>` names a package the agent itself reported as unused, and the agent looks
@@ -196,7 +199,7 @@ version `runner:…` names, whose key is a hash and no path
 ([ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md)).
 
 Deliberately absent: run commands, transfer files, change configuration, reinstall packages, remove any other package,
-restart arbitrary services.
+restart services the host's `agent.yaml` does not name.
 
 ### 6.2 Messages from the agent to the hub
 
@@ -209,6 +212,7 @@ restart arbitrary services.
 | `inventory` | packages of pip, pipx and npm per location (11.2), after every check; only to a hub whose `status` names the feature `inventory` |
 | `system_inventory` | the security inventory of a Windows host - .NET runtimes and their use, OpenSSL libraries, the uninstall list, winget's packages ([security-findings.md](security-findings.md) 6) - after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `system_inventory` || `readings` | free space of the volumes and the size of the folders `agent.yaml` names, each with its code (7.7), after every check that reached the hub, read in the background; only to a hub whose `status` names the feature `readings` |
 | `events` | Windows events of the detection catalog, the number dropped over the budget and the state of each channel ([security-monitoring.md](security-monitoring.md) 2), every 30 s; only to a hub whose `status` names the feature `detection` |
+| `live` | load, memory, disks and the services, application pools and websites `live` in `agent.yaml` names, every 5 or 15 s, only while the hub's `watch` (30 s each) says that someone watches ([ADR-0256](../docs/adr/0256-a-host-shows-its-load-and-its-services-while-someone-watches.md)) |
 
 The hub answers `hello` with `status` (`pending_approval`, `approved` or `rejected` with reason `bad_hello`,
 `key_mismatch`, `key_downgrade`, `too_many_pending`, `rejected`) and sends `status` again as soon as the state changes. It sends jobs
