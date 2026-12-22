@@ -23,7 +23,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 import pytest_socket
 
 from custom_components.vordr import protocol as p
@@ -269,7 +269,7 @@ async def test_the_waiting_repair_approves_at_the_real_hub(hass: HomeAssistant, 
     printed = next(line.split()[1] for line in ident.stdout.splitlines() if line.startswith("fingerprint "))
     manager = repairs_flow_manager(hass)
     assert manager is not None
-    flow = await manager.async_init(DOMAIN, data={"issue_id": "waiting_e2e-host"})
+    flow = await manager.async_init(DOMAIN, context={"issue_id": "waiting_e2e-host"})
     assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "confirm"
     result = await manager.async_configure(flow["flow_id"], {"fingerprint": "0" * 64})
     assert result["type"] is FlowResultType.FORM and result["errors"] == {"fingerprint": "fingerprint_differs"}

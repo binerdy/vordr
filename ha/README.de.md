@@ -347,8 +347,10 @@ Text hat.
 
 Der Code liegt in `custom_components/vordr/` an der Wurzel des Repos, wo HACS ihn sucht; dieser Ordner enthält die
 Tests und ihre Abhängigkeiten ([ADR-0144](../docs/adr/0144-the-integration-lives-at-the-repository-root.md)). Unter
-Linux mit `pytest-homeassistant-custom-component`; welche HA-Version die Tests nehmen, legen die festen Versionen in
-`requirements_test.txt` fest. Aufruf von der Wurzel des Repos aus:
+Linux mit `pytest-homeassistant`, dem Testframework, das Home Assistant selbst veröffentlicht; seine Version, in
+`requirements_test.txt` festgelegt, ist die HA-Version der Tests
+([ADR-0254](../docs/adr/0254-the-integrations-tests-run-on-the-framework-home-assistant-publishes.md)).
+Aufruf von der Wurzel des Repos aus:
 
 ```bash
 uv venv --python 3.14 ~/vordr-ha-venv

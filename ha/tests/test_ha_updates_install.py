@@ -30,7 +30,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
     MockPlatform,
@@ -165,9 +165,8 @@ class FakeUpdate(UpdateEntity):
 async def add_platform(hass: HomeAssistant, domain: str, entities: list[FakeUpdate]) -> None:
     """Another integration, domain, whose update platform holds entities: the registry's platform is domain."""
 
-    async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
+    async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.UPDATE])
-        return True
 
     async def setup_platform(hass: HomeAssistant, entry: MockConfigEntry, add: Callable[..., None]) -> None:
         add(entities)
@@ -791,7 +790,7 @@ async def test_the_repairs_fix_installs_at_once_and_the_repair_goes_once_it_goes
     issue_id = "ha_update_failed_example_app_update"
     manager = repairs_flow_manager(hass)
     assert manager is not None
-    flow = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    flow = await manager.async_init(DOMAIN, context={"issue_id": issue_id})
     assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "confirm"
     assert flow["description_placeholders"]["to_version"] == "1.1.0"
     # The cause is fixed; confirmed: installed now, not in the next window.
@@ -835,7 +834,7 @@ async def test_the_fix_says_why_it_cannot_install_now_and_queues_nothing(
     issue_id = hi.issue_id(a.entity_id)
     manager = repairs_flow_manager(hass)
     assert manager is not None
-    flow = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    flow = await manager.async_init(DOMAIN, context={"issue_id": issue_id})
     result = await manager.async_configure(flow["flow_id"], {})
     assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "busy")
     a.outcome = "reach"

@@ -20,7 +20,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vordr import client as client_module
 from custom_components.vordr.const import DOMAIN
@@ -68,7 +68,7 @@ def issue(hass: HomeAssistant, issue_id: str) -> ir.IssueEntry | None:
 async def start_fix(hass: HomeAssistant, issue_id: str) -> dict[str, Any]:
     manager = repairs_flow_manager(hass)
     assert manager is not None
-    result = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    result = await manager.async_init(DOMAIN, context={"issue_id": issue_id})
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "confirm"
     return result
 
@@ -261,12 +261,12 @@ async def test_fix_waits_for_the_reboot_window(hass: HomeAssistant, fake_hub: Fa
     assert manager is not None
     shown = {"node": "h", "next": local_time(nxt)}
 
-    result = await manager.async_init(DOMAIN, data={"issue_id": "reboot_h"})
+    result = await manager.async_init(DOMAIN, context={"issue_id": "reboot_h"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reboot_window_only"
     assert result["description_placeholders"] == shown
     await fake_hub.push_host(host_view("h", **closed, reboot_window={**window, "window_only": False}))
     await wait_until(lambda: not entry.runtime_data.data.hosts["h"]["reboot_window"]["window_only"])
-    result = await manager.async_init(DOMAIN, data={"issue_id": "reboot_h"})
+    result = await manager.async_init(DOMAIN, context={"issue_id": "reboot_h"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reboot_window_closed"
     assert result["description_placeholders"] == shown
     assert fake_hub.commands == [] and issue(hass, "reboot_h") is not None  # an abort leaves the repair

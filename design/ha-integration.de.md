@@ -781,7 +781,7 @@ gleich die Integration ein (`ha/README.de.md`).
 - Leitstelle (Go): Freigabe des Clients, Client kann keine Hosts freigeben, ausser die Leitstelle erlaubt es und er
   hat die Rolle `admin` (5c: jeder Code, das Merkmal mit Schalter und Rolle und erneut nach einem Rollenwechsel),
   Snapshot und Push, Befehle mit allen Ablehnungsgründen, Widerruf trennt; Mutationsprobe auf die Rechteprüfung.
-- Integration (Python): `pytest-homeassistant-custom-component` unter Linux, mit der HA-Version, die
+- Integration (Python): `pytest-homeassistant` unter Linux, mit der HA-Version, die
   `ha/requirements_test.txt` festlegt. Config-Flow samt Warten auf Freigabe, alle Entitäten, `None` → unbekannt,
   Verfügbarkeit, Knöpfe → Befehle, Entitäts-IDs, Reparaturhinweise. Die Installation über SSH (6d) gegen eine
   nachgebildete Leitstelle und einen echten SSH-Server, dessen Befehle die Skripte der Integration in einer Sandbox

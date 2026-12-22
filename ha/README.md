@@ -323,8 +323,10 @@ Another language is another file in `translations/`; `tests/test_texts.py` check
 
 The code is in `custom_components/vordr/` at the root of the repository, where HACS looks for it; this folder holds
 the tests and their requirements ([ADR-0144](../docs/adr/0144-the-integration-lives-at-the-repository-root.md)). On
-Linux with `pytest-homeassistant-custom-component`; which HA version the tests use is set by the pinned versions in
-`requirements_test.txt`. Run from the root of the repository:
+Linux with `pytest-homeassistant`, the test framework Home Assistant publishes; its version, pinned in
+`requirements_test.txt`, is the HA version the tests use
+([ADR-0254](../docs/adr/0254-the-integrations-tests-run-on-the-framework-home-assistant-publishes.md)).
+Run from the root of the repository:
 
 ```bash
 uv venv --python 3.14 ~/vordr-ha-venv
