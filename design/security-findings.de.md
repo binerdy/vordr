@@ -75,7 +75,10 @@ In Go gelesen, ohne etwas zu starten, das es findet
   niemandem gehört, gehört zu den Programmen in ihrem Ordner
   ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Produkte:** die Deinstallationsliste (64 und 32 Bit) und die Liste der installierten Pakete von winget mit den
-  Versionen, die es anbietet.
+  Versionen, die es anbietet. Von einem Produkt, dessen Installationsordner auf einer lokalen festen Disk liegt, die
+  Namen in diesem Ordner, die Versionen sind (`versionFolders`, etwa `159.0.8154.113`): Programme, die sich selbst
+  aktualisieren, legen jede Version in einen solchen Ordner. Keine, wenn der Ordner keine enthält, nicht lesbar ist
+  oder mehr als 32 enthält ([ADR-0253](../docs/adr/0253-the-inventory-lists-a-products-version-folders-so-the-hub-knows-an-old-one-is-gone.md)).
 - **Runner** der kontinuierlichen Integration, die sich selbst aktualisieren, gefunden über ihren Dienst
   (`AgentService.exe` oder `RunnerService.exe` in einem Ordner `bin`): die Version, auf die die Junctions `bin` und
   `externals` zeigen, und jede Version daneben samt der Angabe, ob sie wegkann (7.3,
@@ -157,7 +160,9 @@ dazu, sich als Maschinenkonto zu verbinden. Gründe: ADR-0216.
 
 Unter `bin` oder `externals` eines Runners steht ein Pfad für dieselbe Datei in der Version, auf die sie zeigen. Ein
 Pfad in einem Versionsordner eines Runners, den das Inventar nicht aufführt, ist weg, auch an der Leitstelle
-(ADR-0238). Ebenso eine OpenSSL-Bibliothek in einem Ordner, den die Suche ganz durchging (3.1, ADR-0239).
+(ADR-0238). Ebenso eine OpenSSL-Bibliothek in einem Ordner, den die Suche ganz durchging (3.1, ADR-0239), und ein
+Pfad in einem Versionsordner des Installationsordners eines Produkts, den das Inventar nicht aufführt, ausser ein
+Produkt der Deinstallationsliste liegt in diesem Ordner (ADR-0253).
 
 ## 5. Die Arten der Behebung einzeln
 
@@ -252,7 +257,9 @@ ausserhalb von Vördr.
 `vendor-update-missing`: winget kennt das Paket und hat nichts Neueres (`no_newer_package`). Nichts zu installieren;
 ein Aufschub ist der Prozess der Organisation. `manual` mit seinem Grund: Das Produkt ist installiert, aber keine
 Paketquelle von Vördr kennt es (`no_package_source`, sein eigener Updater behebt es); nichts sagt, woher die Datei
-kommt (`no_owner_found`); der Host kann es nicht sagen (`undecided`); die neuste Version ist neben dieser älteren
+kommt (`no_owner_found`); der Host kann es nicht sagen (`undecided`); der Host kann es nicht sagen, aber das Produkt
+ist in einer neueren Version installiert, als der Scan meldete (`installed_newer`, vor jeder anderen Abhilfe eines
+Funds `unknown`: Kein Update behebt, was schon aktualisiert ist, ADR-0253); die neuste Version ist neben dieser älteren
 Kopie installiert, die nur ihre eigene Deinstallation entfernt (`newest_beside`,
 [ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)); 7.2 sagt, wann der Agent
 das kann. Ohne Antwort von winget (`winget.state`) kann ein `winget-upgrade` nicht genannt werden und wird `manual`.
@@ -287,7 +294,9 @@ nicht an den Agenten; die Leitstelle gleicht ab.
   .NET-Installation, den das Inventar nicht listet, ist weg, wie am Host. Ebenso eine OpenSSL-Bibliothek, die das
   Inventar nicht listet, in einem Ordner, den die Suche ganz durchging: unter einem Ordner in `scan.searched`, nicht
   unter einem, den sie ausliess oder nicht betrat, aus einer Suche, der die Zeit nicht ausging (ADR-0239). Ein Inventar
-  ohne `scan.searched`, von einem Agenten davor, ergibt `not_checked`.
+  ohne `scan.searched`, von einem Agenten davor, ergibt `not_checked`. Ebenso ein Pfad in einem Versionsordner des
+  Installationsordners eines Produkts, den dessen `versionFolders` nicht nennen (3.1, ADR-0253); ein Produkt ohne sie,
+  von einem Agenten davor, sagt nichts.
 - **Leitstelle → Clients:** Die Host-Sicht bekommt `security_findings` (das Feld `security` bleibt die Zahl der
   ausstehenden Sicherheitsupdates): wann die Leitstelle Liste und Inventar genommen hat, die Zahlen pro Status, die
   Funde mit Status, Produkt und Behebung (höchstens 500, ohne die Belege, die an der Leitstelle bleiben), die
@@ -429,6 +438,7 @@ Host.
 | `HostView.older_beside` | pro älterer Kopie `removable`, `blocked`, `used_by` | 4, gebaut |
 | `system_inventory` `runners` | pro Runner seine aktuelle Version und die Versionen daneben mit `removable`, `blocked`, `usedBy` | 4, gebaut |
 | `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | wo die Suche war und was sie ausliess | 3, gebaut |
+| `system_inventory` `products[].versionFolders` | die Versionsordner im Installationsordner eines Produkts | 3, gebaut |
 | `agent.yaml` | `security_inventory.roots` und `all_drives` (3, gebaut); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, gebaut); `remove.files` | 3, 4 |
 | Verb `remove`, Codes `rejected_in_use`, `rejected_changed` | Entfernen mit den Prüfungen aus Abschnitt 7 | 4, gebaut für .NET-Pakete, ältere Kopien und Versionen von Runnern |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (gebaut); `remove_file` | 4 |
