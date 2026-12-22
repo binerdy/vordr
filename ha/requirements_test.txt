@@ -1,5 +1,9 @@
 pytest-homeassistant-custom-component==0.13.375
-ruff==0.17.6
+# Not a requirement of the integration: the test framework patches habluetooth.util.recover_adapter, a name habluetooth 10
+# no longer has, and does not limit the version itself. Its last release is the one above; the line goes when the tests
+# move to its successor, pytest-homeassistant.
+habluetooth<10
+ruff==0.17.8
 # The integration's own requirement (manifest.json asks for asyncssh>=2.24.0,<3): tested with the version Home Assistant
 # pins for its sftp_storage integration, the lower end of that range.
 asyncssh==2.24.0
