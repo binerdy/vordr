@@ -256,6 +256,23 @@ func TestRemoveOlderCopiesIsForWindows(t *testing.T) {
 	}
 }
 
+// remove.restart_runner_service (ADR-0255) is off unless agent.yaml says so, and only with remove.older_runner_versions.
+func TestRemoveRestartRunnerServiceNeedsOlderRunnerVersions(t *testing.T) {
+	defer func(was string) { goos = was }(goos)
+	goos = "windows"
+	if cfg, issues := Parse([]byte("remove: {older_runner_versions: true}\n")); cfg.Remove.RestartRunnerService || len(issues) != 0 {
+		t.Errorf("on without the key: %v %v", cfg.Remove, issues)
+	}
+	cfg, issues := Parse([]byte("remove: {older_runner_versions: true, restart_runner_service: true}\n"))
+	if !cfg.Remove.RestartRunnerService || len(issues) != 0 {
+		t.Errorf("both: %v %v", cfg.Remove, issues)
+	}
+	if _, issues := Parse([]byte("remove: {restart_runner_service: true}\n")); len(issues) != 1 ||
+		issues[0].Field != "remove.restart_runner_service" {
+		t.Errorf("alone: %v", issues)
+	}
+}
+
 // remove.older_runner_versions (ADR-0238) is off unless agent.yaml says so, only for Windows, and no install scope.
 func TestRemoveOlderRunnerVersionsIsForWindows(t *testing.T) {
 	defer func(was string) { goos = was }(goos)

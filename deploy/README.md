@@ -221,9 +221,20 @@ remove:
 ```
 
 The agent takes away only a version older than the one `bin` and `externals` lead to, and only when nothing starts from
-it or has its files open. It moves all its folders aside before it deletes them, or none, and stops no service. The
-runner's own update is not asked: it still has to happen in the CI system. The same window, interval and burst hold as
-above.
+it or has its files open. It moves all its folders aside before it deletes them, or none. The runner's own update is not
+asked: it still has to happen in the CI system. The same window, interval and burst hold as above.
+
+After an update the runner's service itself still runs from the version before, until it restarts, and the removal is
+refused with `rejected_in_use`. With a second switch the agent restarts that service first (ADR-0255):
+
+```yaml
+remove:
+  older_runner_versions: true
+  restart_runner_service: true
+```
+
+It restarts only the service of this runner, only when that service holds the version, and not while the runner works on
+a job. An agent from before this switch refuses an `agent.yaml` that has it: update the agent first.
 
 ## Free space and watched folders (ADR-0237)
 

@@ -360,11 +360,13 @@ remove:
 
 ### 7.3 Older versions of a runner
 
-Built; decided in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md).
+Built; decided in [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md) and
+[ADR-0255](../docs/adr/0255-a-runners-own-service-is-restarted-when-it-still-runs-from-the-version-to-remove.md).
 
 ```yaml
 remove:
-  older_runner_versions: true   # off by default; Windows only
+  older_runner_versions: true    # off by default; Windows only
+  restart_runner_service: true   # off by default; only with older_runner_versions
 ```
 
 - **Judged in the inventory:** `runners` has per runner its folder, its service, the version `bin` and `externals` lead
@@ -383,9 +385,14 @@ remove:
   `runner:0123456789ab/4.273.0`; a finding in that version names it as its remedy's scope.
 - **Right before:** the agent reads the runners anew and judges the version again. A junction or a link inside is
   `rejected_changed`, an open program or library `rejected_in_use`.
+- **The runner's service:** a runner's update replaces what its service starts, but the service's own process runs from
+  the version before until it restarts. With `restart_runner_service` the agent restarts this one service first, when its
+  process runs from a folder of the version and the runner works on no job; it asks for a job once more right before the
+  stop. Then it looks for open programs and libraries again. What is still open is `rejected_in_use`, a service that
+  does not run again is `failed_health`; in both cases nothing was removed. Without the key the refusal names it.
 - **The removal:** every folder of the version is moved aside (`<folder>.vordr-removing`), then deleted. When one does not
   move, because Windows keeps a folder with an open file in place, the others go back and the result is
-  `rejected_in_use`. It stops no service and never restarts the host. The run log names every step.
+  `rejected_in_use`. It stops no service but the runner's own and never restarts the host. The run log names every step.
 - **Afterwards** no folder of the version may be left, else `failed_verification`. The next inventory shows the findings
   on it as fixed.
 - **No way back:** no runner goes back to a version it left, and its next update deletes that version anyway.
@@ -411,7 +418,7 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 | `system_inventory` `runners` | per runner its current version and the versions beside it with `removable`, `blocked`, `usedBy` | 4, built |
 | `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | where the search went and what it left out | 3, built |
 | `system_inventory` `products[].versionFolders` | the version folders in a product's install folder | 3, built |
-| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, built); `remove.files` | 3, 4 |
+| `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions`, `remove.restart_runner_service` (4, built); `remove.files` | 3, 4 |
 | verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages, older copies and runners' versions |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (built); `remove_file` | 4 |
 

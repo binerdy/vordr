@@ -301,6 +301,9 @@ func checkConfig(path string) int {
 	}
 	if cfg.Remove.OlderRunnerVersions {
 		fmt.Printf("       remove: a version a runner's update left, by button, in the install window or with a reason\n")
+		if cfg.Remove.RestartRunnerService {
+			fmt.Printf("       remove: the runner's service is restarted first when it still runs from that version and no job runs\n")
+		}
 	}
 	for _, f := range cfg.Storage.Folders {
 		if f.RemoveOld && f.OlderThanDays != nil {

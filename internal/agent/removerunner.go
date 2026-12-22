@@ -18,8 +18,8 @@ import (
 
 // Taking away a version that a self-updating runner's update left beside the one it runs (verb remove, ADR-0238). The
 // job names it by a hash of the runner's folder and the version; which folders those are, which version the runner
-// runs and whether anything uses them, the agent reads itself, right before. It deletes nothing but those folders and
-// restarts nothing.
+// runs and whether anything uses them, the agent reads itself, right before. It deletes nothing but those folders, and
+// restarts nothing but the runner's own service, where agent.yaml allows it (ADR-0255).
 
 // RunnerRemover is what taking away a runner's older version does on the host; tests hand in fakes.
 type RunnerRemover struct {
@@ -33,6 +33,12 @@ type RunnerRemover struct {
 	Rename    func(from, to string) error
 	RemoveAll func(path string) error
 	Exists    func(path string) bool
+	// ServiceProgram is the program the service's process runs, with every link resolved; "" when the service does not run.
+	ServiceProgram func(service string) (string, error)
+	// Job names the process of a job that a runner below dir works on, "" when there is none.
+	Job func(dir string) (string, error)
+	// Restart stops the service and starts it again; nil without remove.restart_runner_service.
+	Restart func(ctx context.Context, service string) error
 }
 
 // NewRunnerRemover is nil where no runner's version may be taken away: without remove.older_runner_versions, on anything
@@ -42,14 +48,21 @@ func NewRunnerRemover(cfg policy.Config) *RunnerRemover {
 	if !cfg.Remove.OlderRunnerVersions || !ok || !sys.Elevated() {
 		return nil
 	}
-	return &RunnerRemover{
+	r := &RunnerRemover{
 		Runners:   func() []secinv.Runner { return secinv.Runners(sys) },
 		OpenFile:  openFile,
 		Link:      firstLink,
 		Rename:    os.Rename,
 		RemoveAll: os.RemoveAll,
 		Exists:    func(path string) bool { _, err := os.Lstat(path); return err == nil },
+
+		ServiceProgram: serviceProgram,
+		Job:            jobProcess,
 	}
+	if cfg.Remove.RestartRunnerService {
+		r.Restart = restartService
+	}
+	return r
 }
 
 // firstLink names the first junction or link below dir. A runner's version holds none of its own; one there leads
@@ -80,6 +93,10 @@ type runnerRemoval struct {
 	runner  secinv.Runner
 	version secinv.RunnerVersion
 	moved   []string // the folders as moved aside
+
+	restart   bool   // the runner's service still runs from the version and is restarted first
+	refused   string // why nothing was removed, found after the check
+	restarted error  // the service did not come back
 }
 
 func (u *runnerRemoval) check(ctx context.Context) (string, protocol.Code, string) {
@@ -112,11 +129,75 @@ func (u *runnerRemoval) check(ctx context.Context) (string, protocol.Code, strin
 		switch path, err := u.r.OpenFile(ctx, f); {
 		case err != nil:
 			return name, protocol.CodeRejectedChanged, "cannot tell whether " + f + " is in use: " + err.Error()
-		case path != "":
-			return name, protocol.CodeRejectedInUse, "a process has " + path + " open"
+		case path != "" && !u.restart:
+			if why := u.askRestart(); why != "" {
+				return name, protocol.CodeRejectedInUse, "a process has " + path + " open" + why
+			}
+			u.restart = true
 		}
 	}
 	return name, "", ""
+}
+
+// askRestart: "" when a restart of the runner's service may let go of the version, else why not. The update of a runner
+// replaces what its service starts, but not the service's own process: that runs from the version before until it
+// restarts.
+func (u *runnerRemoval) askRestart() string {
+	program, err := u.r.ServiceProgram(u.runner.Service)
+	switch {
+	case err != nil:
+		return "; cannot tell what service " + u.runner.Service + " runs: " + err.Error()
+	case !u.holds(program):
+		return "; it is not the runner's service"
+	case u.r.Restart == nil:
+		return "; service " + u.runner.Service + " still runs from this version, remove.restart_runner_service allows its restart"
+	}
+	return u.working()
+}
+
+// working: why the service cannot be restarted now, "" when no job runs. Its stop would cancel the job.
+func (u *runnerRemoval) working() string {
+	switch job, err := u.r.Job(u.runner.Dir); {
+	case err != nil:
+		return "; cannot tell whether the runner works on a job: " + err.Error()
+	case job != "":
+		return "; the runner works on a job (" + job + "), its service is not restarted"
+	}
+	return ""
+}
+
+// holds: path lies in a folder of the version.
+func (u *runnerRemoval) holds(path string) bool {
+	return slices.ContainsFunc(u.folders(), func(f string) bool {
+		prefix := strings.ToLower(f + string(filepath.Separator))
+		return strings.HasPrefix(strings.ToLower(path), prefix)
+	})
+}
+
+// letGo restarts the runner's service and looks again; false when nothing may be removed.
+func (u *runnerRemoval) letGo(ctx context.Context, log *strings.Builder) bool {
+	if why := u.working(); why != "" {
+		u.refused = "service " + u.runner.Service + " still runs from " + u.name() + why
+		return false
+	}
+	fmt.Fprintf(log, "restart service %s, which still runs from %s\n", u.runner.Service, u.version.Version)
+	if err := u.r.Restart(ctx, u.runner.Service); err != nil {
+		fmt.Fprintf(log, "service %s: %v\n", u.runner.Service, err)
+		u.restarted = err
+		return false
+	}
+	fmt.Fprintf(log, "service %s runs again\n", u.runner.Service)
+	for _, f := range u.folders() {
+		switch path, err := u.r.OpenFile(ctx, f); {
+		case err != nil:
+			u.refused = "cannot tell whether " + f + " is in use: " + err.Error()
+			return false
+		case path != "":
+			u.refused = "a process has " + path + " open, also after the restart of service " + u.runner.Service
+			return false
+		}
+	}
+	return true
 }
 
 // name: the runner's folder and the version, as the run and its log call it.
@@ -136,9 +217,12 @@ func (u *runnerRemoval) busy() bool { return false }
 
 // uninstall moves the folders aside first, all or none: Windows does not move a folder that holds a file in use, and up
 // to then nothing is lost. Then it deletes them. Its log names every step.
-func (u *runnerRemoval) uninstall(_ context.Context, logFile string) runner.Result {
+func (u *runnerRemoval) uninstall(ctx context.Context, logFile string) runner.Result {
 	var log strings.Builder
 	defer func() { _ = os.WriteFile(logFile, []byte(log.String()), 0o600) }()
+	if u.restart && !u.letGo(ctx, &log) {
+		return runner.Result{}
+	}
 	for _, f := range u.folders() {
 		to := f + removingSuffix
 		if u.r.Exists(to) { // left by a removal that was cut off
@@ -183,6 +267,12 @@ func (u *runnerRemoval) moveBack(log *strings.Builder, cause error) runner.Resul
 // verify: every folder of the version is gone, moved aside or not. When none could be moved aside, nothing was deleted:
 // Windows kept a file in it in use.
 func (u *runnerRemoval) verify(_ context.Context, res runner.Result, ranOut bool) (protocol.Code, string) {
+	switch {
+	case u.restarted != nil:
+		return protocol.CodeFailedHealth, "service " + u.runner.Service + ": " + u.restarted.Error() + "; nothing was removed"
+	case u.refused != "":
+		return protocol.CodeRejectedInUse, u.refused + "; nothing was removed"
+	}
 	var left []string
 	for _, f := range u.folders() {
 		if u.r.Exists(f) || u.r.Exists(f+removingSuffix) {

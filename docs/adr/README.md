@@ -288,4 +288,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0252](0252-the-investigate-verb-runs-pinned-tools-on-request.md) | The investigate verb runs pinned tools on request | accepted | 2026-12-21 |
 | [0253](0253-the-inventory-lists-a-products-version-folders-so-the-hub-knows-an-old-one-is-gone.md) | The inventory lists a product's version folders, so the hub knows an old one is gone | accepted | 2026-12-22 |
 | [0254](0254-the-integrations-tests-run-on-the-framework-home-assistant-publishes.md) | The integration's tests run on the framework Home Assistant publishes | accepted | 2026-12-22 |
+| [0255](0255-a-runners-own-service-is-restarted-when-it-still-runs-from-the-version-to-remove.md) | A runner's own service is restarted when it still runs from the version to remove | accepted | 2026-12-22 |
 <!-- adr-index:end -->

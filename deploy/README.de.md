@@ -228,9 +228,23 @@ remove:
 ```
 
 Der Agent räumt nur eine Version weg, die älter ist als die, auf die `bin` und `externals` zeigen, und nur, wenn nichts
-aus ihr startet oder ihre Dateien offen hat. Er schiebt alle ihre Ordner beiseite, bevor er sie löscht, oder keinen, und
-hält keinen Dienst an. Das Update des Runners selbst fragt er nicht an: Das geschieht weiterhin im CI-System. Es gelten
-Fenster, Mindestabstand und `burst` wie oben.
+aus ihr startet oder ihre Dateien offen hat. Er schiebt alle ihre Ordner beiseite, bevor er sie löscht, oder keinen. Das
+Update des Runners selbst fragt er nicht an: Das geschieht weiterhin im CI-System. Es gelten Fenster, Mindestabstand und
+`burst` wie oben.
+
+Nach einem Update läuft der Dienst des Runners selbst bis zu seinem Neustart noch aus der Version davor, und das
+Wegräumen wird mit `rejected_in_use` abgelehnt. Mit einem zweiten Schalter startet der Agent diesen Dienst zuerst neu
+(ADR-0255):
+
+```yaml
+remove:
+  older_runner_versions: true
+  restart_runner_service: true
+```
+
+Er startet nur den Dienst dieses Runners neu, nur wenn dieser Dienst die Version festhält, und nicht, während der Runner
+an einem Job arbeitet. Ein Agent von vor diesem Schalter lehnt ein `agent.yaml` damit ab: zuerst den Agenten
+aktualisieren.
 
 ## Freier Platz und beobachtete Ordner (ADR-0237)
 
