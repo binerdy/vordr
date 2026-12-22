@@ -834,7 +834,7 @@ func (c *Config) Validate() []Issue {
 			add("investigate", "not for an instance that speaks for an appliance: the tools would run on the instance")
 		}
 		for _, i := range c.Investigate.Validate(goos) {
-			add("investigate."+i.Field, "%s", i.Message)
+			add(i.Field, "%s", i.Message)
 		}
 	}
 	out = append(out, c.Storage.validate()...)

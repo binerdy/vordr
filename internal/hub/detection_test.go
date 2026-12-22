@@ -115,6 +115,12 @@ func TestEventsAreRefusedWhole(t *testing.T) {
 		"bad channel": {func(b *detection.Batch) { b.Events[0].Channel = "a\nb" }, "events[].channel", dropCharacters},
 		"bad state":   {func(b *detection.Batch) { b.Channels[0].State = "Not Read" }, "channels[].state", dropCharacters},
 		"dropped < 0": {func(b *detection.Batch) { b.Dropped = -1 }, "dropped", dropValue},
+		"the most an agent sends": {func(b *detection.Batch) {
+			b.Dropped, b.Events[0].Provider = detection.MaxDropped, textOf(detection.MaxProviderLen)
+		}, "", ""},
+		"dropped too many": {func(b *detection.Batch) { b.Dropped = detection.MaxDropped + 1 }, "dropped", dropValue},
+		"long provider": {func(b *detection.Batch) { b.Events[0].Provider = textOf(detection.MaxProviderLen + 1) },
+			"events[].provider", dropTooLong},
 		"many fields": {func(b *detection.Batch) {
 			for i := range detection.MaxFields {
 				b.Events[0].Fields[fmt.Sprint("F", i)] = "x"

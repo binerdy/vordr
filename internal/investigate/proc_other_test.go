@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"testing"
 )
 
 func selfJobCPURate() (uint32, bool) { return 0, false }
@@ -38,4 +39,25 @@ func selfNice() (int, bool) {
 	}
 	n, err := strconv.Atoi(fields[16])
 	return n, err == nil
+}
+
+// sharedFolder creates a folder every user of the host may read.
+func sharedFolder(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// openToUsers: path itself is open to the group or to others.
+func openToUsers(t *testing.T, path string) bool {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()&0o077 != 0
 }

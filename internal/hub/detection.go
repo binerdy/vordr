@@ -378,7 +378,7 @@ func boundEvents(b *detection.Batch) *outOfBounds {
 	o := newOutOfBounds()
 	if o.refuse("events", entriesBound(len(b.Events), detection.MaxEventsPerMessage)) ||
 		o.refuse("channels", entriesBound(len(b.Channels), detection.MaxChannels)) ||
-		o.refuse("dropped", rangeBound(b.Dropped, detection.MaxEventsPerMinute*60)) {
+		o.refuse("dropped", rangeBound(b.Dropped, detection.MaxDropped)) {
 		return o
 	}
 	for _, c := range b.Channels {
@@ -391,7 +391,7 @@ func boundEvents(b *detection.Batch) *outOfBounds {
 		if o.refuse("events[].channel", textBound(e.Channel, detection.MaxChannelLen)) ||
 			o.refuse("events[].id", rangeBound(e.ID, 65535)) ||
 			o.refuse("events[].provider", optional(e.Provider, func(s string) string {
-				return textBound(s, detection.MaxChannelLen)
+				return textBound(s, detection.MaxProviderLen)
 			})) ||
 			o.refuse("events[].fields", entriesBound(len(e.Fields), detection.MaxFields)) {
 			return o

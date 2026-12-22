@@ -57,8 +57,8 @@ func (c *Client) forwardEvents(ctx context.Context, send func(any) error) {
 	}
 }
 
-// eventsMessage fits a batch into wire.MaxEvents: the newest events that do not fit are counted as dropped, as the
-// budget would have.
+// eventsMessage fits a batch into the hub's bounds (wire.MaxEvents, detection.MaxDropped): the newest events that do not
+// fit are counted as dropped, as the budget would have.
 func eventsMessage(b detection.Batch) wire.Events {
 	msg := wire.Events{T: wire.TEvents, Batch: b}
 	for len(msg.Events) > 0 {
@@ -70,5 +70,6 @@ func eventsMessage(b detection.Batch) wire.Events {
 		msg.Dropped += len(msg.Events) - keep
 		msg.Events = msg.Events[:keep]
 	}
+	msg.Dropped = min(msg.Dropped, detection.MaxDropped)
 	return msg
 }

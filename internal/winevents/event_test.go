@@ -87,6 +87,15 @@ func TestParseEventCutsNamesAndValues(t *testing.T) {
 	}
 }
 
+// The hub refuses a whole message for one provider name beyond its bound.
+func TestParseEventCutsTheProvider(t *testing.T) {
+	raw := strings.Replace(eventXML("7045", ""), "Synthetic-Provider", strings.Repeat("p", detection.MaxProviderLen+1), 1)
+	ev, ok := parseEvent("System", []byte(raw))
+	if !ok || len(ev.Provider) != detection.MaxProviderLen {
+		t.Fatalf("ok=%v, a provider of %d bytes", ok, len(ev.Provider))
+	}
+}
+
 func TestParseEventKeepsAtMostMaxFields(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("<EventData>")

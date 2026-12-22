@@ -34,7 +34,8 @@ func TestMain(m *testing.M) {
 func fake(mode string, args []string) int {
 	if p := os.Getenv(fakeArgs); p != "" {
 		wd, _ := os.Getwd()
-		b, _ := json.Marshal(map[string]any{"args": args, "dir": wd})
+		exe, _ := os.Executable()
+		b, _ := json.Marshal(map[string]any{"args": args, "dir": wd, "exe": exe})
 		_ = os.WriteFile(p, b, 0o600)
 	}
 	if p := os.Getenv(fakeJobFile); p != "" {

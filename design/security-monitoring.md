@@ -77,7 +77,7 @@ decides which levels it raises.
 
 | Kind | Scope | Tool | What it does |
 |---|---|---|---|
-| `webshells` | `webshells` | YARA-X (`yr`) with webshell rules | scans the new and changed files of the folders, and those that matched before |
+| `webshells` | `webshells` | YARA-X (`yr`) with webshell rules | scans the new and changed files of the folders, and those that matched before; after a change of the rules or of `yr` all of them |
 | `eventlogs` | `eventlogs:<1..720>` | Chainsaw with Sigma rules (Windows) | hunts the saved event logs of the last hours |
 | `traces` | `traces` | the Velociraptor offline collector, or UAC on Linux | packs the host's traces into one archive |
 
@@ -85,6 +85,21 @@ Before a run the agent checks, in this order: the kind is named, possible on thi
 free space on `output` is at least `min_free_mb`, and the tool's file has its pinned SHA-256. Each job gets
 `<output>/investigate-<job id>` with the tool's output and `tool.log`; folders older than `keep_days` go. One
 investigation runs at a time; a second gets `rejected_busy`.
+
+Who can read and change what:
+
+- **The job's folder** is open only to SYSTEM, the administrators and the agent's account (Linux: mode 0700), whatever
+  the folder above allows. The agent creates `output` in the same way where it is missing and leaves an existing one as
+  it is.
+- **The tool** runs as a copy in the job's folder, checked there against its SHA-256. The copy goes after the run. A
+  virus scanner may hold it back for some seconds, and `output` must not be on a volume mounted `noexec`.
+- **UAC** runs from its own folder, which holds more than the pinned script. If anyone but root and the agent's account
+  can change something in it, the job ends with `precheck_hash_mismatch`, and the agent's log names the file. After
+  unpacking: `chown -R root:root` and `chmod -R go-w`.
+- **Rules and the mapping** are not pinned: keep them in a folder only administrators can change. Below `C:\` every user
+  may add files to a new folder unless its rights are set.
+- **What a webshell scan has seen** is in `webshells-state.json` in the agent's `state_dir`. Delete it to have every file
+  scanned again.
 
 ### 3.2 Low priority
 

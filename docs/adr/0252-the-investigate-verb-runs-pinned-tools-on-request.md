@@ -23,7 +23,8 @@ How can the hub start them on a host without making them part of Vördr, and wit
 ## Decision Drivers
 
 * Closed by default, per kind: a host runs nothing until its `agent.yaml` names the tool.
-* The hub cannot make a host run anything but the tool the host pinned.
+* The hub cannot make a host run anything but the tool the host pinned, and neither can an ordinary user of the host.
+* What a tool collects - password hashes, event logs - is not for every user of the host.
 * A tool runs at low priority with a hard limit on CPU and time, and never twice at once.
 * No GPL or AGPL code in Vördr: the tools stay separate programs the operator installs.
 * The result is what an operator acts on - which file, which rule, where the archive is - not the tool's raw output.
@@ -53,12 +54,21 @@ Chosen: **option 1**.
   (`rejected_busy`), too little free space (`precheck_disk_space`), and a tool whose file does not have its pinned
   SHA-256 (`precheck_hash_mismatch`). Each job gets its own folder `investigate-<job id>` below `output`; older ones
   go after `keep_days`.
+* **Private folders.** The agent creates the job's folder, and `output` where it is missing, with rights for SYSTEM, the
+  administrators and its own account only, without anything inherited (Linux: mode 0700). An `output` that exists
+  keeps its rights.
+* **What runs is what was checked.** The agent copies a tool that is one file into the job's folder, checks the copy
+  against the pin and runs the copy; it goes after the run. UAC is a script that runs the files beside it, so it runs
+  where it is installed, and only if nobody but root and the agent's account can change anything in its folder;
+  otherwise `precheck_hash_mismatch`, and the agent's log names the file.
+* **What a webshell scan remembers** - which files it has seen - is in the agent's `state_dir`, not in `output`: who can
+  write there could tell the scan to skip a shell. With other rules or another `yr` every file is scanned again.
 * **Low priority.** Windows: the tool starts suspended at below-normal priority, inside a job object with a hard CPU
   cap of `cpu_percent` that kills the whole tree when closed, and only then runs. Linux: `nice -n 19 ionice -c 3` and
   its own process group. After `max_minutes` the tool is stopped (`timeout`); a tool that fails or writes nothing
   readable ends `failed_tool`, a new code with `problem`.
 * **Command lines.** `yr scan --scan-list --output-format ndjson --print-meta` over the new and changed files of the
-  folders and those that matched before; `chainsaw hunt <logs> -s <sigma> --mapping <mapping> --from <UTC> --jsonl`;
+  folders and those that matched before (after a change of the rules or of `yr`, over all of them); `chainsaw hunt <logs> -s <sigma> --mapping <mapping> --from <UTC> --jsonl`;
   the Velociraptor collector without arguments in the job's folder; UAC as `uac -p <profile> <folder>`.
 * **Result.** `JobStatus.investigation`: kind, start, end, output folder, the tool's SHA-256, and per kind at most 100
   files with up to 10 rules each, at most 200 detections (rule, level, authors, count, first, last), or the archive's
@@ -81,7 +91,12 @@ Not chosen:
 ### Consequences
 
 * Good, because an operator can scan, review or collect on a host by button, with the host's own tools and limits.
-* Good, because a replaced or modified tool does not start: the hash is checked right before every run.
+* Good, because a replaced or modified tool does not run, also when it is replaced after the check, and a library put
+  beside it is not loaded.
+* Bad, because the pin does not hold what a tool reads: whoever can write to the rules or the mapping can blind a scan.
+  They belong in a folder only administrators can change.
+* Bad, because a virus scanner looks at the copy as at a new program, which delays each start by some seconds, and an
+  `output` on a volume mounted `noexec` runs no tool.
 * Bad, because the operator installs and updates the tools and their rules on each host, and updates the hash with
   them.
 * Bad, because one investigation holds the host's queue at the hub: an install waits until it ends.
@@ -92,7 +107,10 @@ Not chosen:
 ### Confirmation
 
 * `internal/investigate`: the checks before a run, the command lines, the parsing of each tool's output, the CPU cap
-  on Windows and the nice value on Linux, the stop after `max_minutes` with the tool's children.
+  on Windows and the nice value on Linux, the stop after `max_minutes` with the tool's children; the rights of the
+  folders (`TestRunFolderIsPrivate`), the checked copy (`TestToolRunsAsACheckedCopy`), UAC's folder
+  (`TestUACFolderOthersCanChange`), new rules (`TestWebshellsNewRules`) and a planted state
+  (`TestWebshellsIgnoresAStateInOutput`).
 * `internal/agent`: `TestInvestigateJob`, `TestInvestigateRefusals`, `TestSummaryNamesInvestigations`.
 * `internal/hub`: `TestResolveInvestigate`, `TestInvestigateScopesAgree`, `TestOperateMayInvestigate`,
   `TestInvestigationBounds`, `TestInvestigationsAreKept`, `TestInvestigateFeature`.

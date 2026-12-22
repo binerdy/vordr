@@ -18,7 +18,7 @@ func (r *Runner) traces(ctx context.Context, dir string, res *Result) protocol.C
 	var end ending
 	var keep func(string) bool
 	if r.goos() == "windows" {
-		end = r.execute(ctx, dir, dir, nil, t.Collector.Path)
+		end = r.runCopy(ctx, dir, nil, t.Collector)
 		keep = func(name string) bool { return strings.EqualFold(filepath.Ext(name), ".zip") }
 	} else {
 		end = r.execute(ctx, dir, filepath.Dir(t.Collector.Path), nil, t.Collector.Path, "-p", t.Profile, dir)

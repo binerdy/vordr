@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -14,7 +16,7 @@ import (
 	"github.com/psewar/vordr/internal/protocol"
 )
 
-// StateFile in Output remembers what the last successful webshell scan saw, so the next one scans only what changed.
+// StateFile in StateDir remembers what the last successful webshell scan saw, so the next one scans only what changed.
 const StateFile = "webshells-state.json"
 
 type fileState struct {
@@ -24,6 +26,8 @@ type fileState struct {
 }
 
 type scanState struct {
+	// Basis: what the files were judged with (scanBasis); files judged with other rules are scanned again.
+	Basis string               `json:"basis"`
 	Files map[string]fileState `json:"files"`
 }
 
@@ -33,16 +37,19 @@ type candidate struct {
 }
 
 // webshells scans the files that are new or changed since the last successful scan, and again every file a rule
-// matched then. A file that matched is therefore always rescanned, and a run with nothing to scan has no match to
+// matched then; with other rules or another yr than then, all of them: new rules find what the old ones missed. A file that matched is therefore always rescanned, and a run with nothing to scan has no match to
 // report: it does not start yr and ends ok with Scanned 0. The state is saved only after yr succeeded.
 func (r *Runner) webshells(ctx context.Context, dir string, res *Result) protocol.Code {
 	w := r.Config.Webshells
-	prev := r.loadState()
+	prev, basis := r.loadState(), scanBasis(w)
+	if basis == "" || prev.Basis != basis {
+		prev = scanState{}
+	}
 	found, skipped := r.walkFolders(w)
 	if skipped > 0 {
 		r.logf("investigate: webshells: %d entries could not be read or listed", skipped)
 	}
-	next := scanState{Files: make(map[string]fileState, len(found))}
+	next := scanState{Basis: basis, Files: make(map[string]fileState, len(found))}
 	var list []string
 	for _, c := range found {
 		old, seen := prev.Files[c.path]
@@ -70,7 +77,7 @@ func (r *Runner) webshells(ctx context.Context, dir string, res *Result) protoco
 		r.logf("investigate: webshells: output: %v", err)
 		return protocol.CodeFailedTool
 	}
-	end := r.execute(ctx, dir, dir, out, w.YARA.Path,
+	end := r.runCopy(ctx, dir, out, w.YARA,
 		"scan", "--scan-list", "--output-format", "ndjson", "--print-meta", "--disable-console-logs", w.Rules, listFile)
 	out.Close()
 	if end != endedOK {
@@ -135,9 +142,41 @@ func (r *Runner) walkFolders(w *Webshells) (found []candidate, skipped int) {
 	return found, skipped
 }
 
+// scanBasis identifies what a scan judges with: yr by its pin, and the names and contents of the rules. "" when the
+// rules cannot be read; such a scan counts for no later one.
+func scanBasis(w *Webshells) string {
+	root, err := filepath.EvalSymlinks(w.Rules)
+	if err != nil {
+		return ""
+	}
+	h := sha256.New()
+	h.Write([]byte(w.YARA.SHA256))
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		name, content := sha256.Sum256([]byte(rel)), sha256.Sum256(b)
+		h.Write(name[:])
+		h.Write(content[:])
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func (r *Runner) loadState() scanState {
 	st := scanState{}
-	b, err := os.ReadFile(filepath.Join(r.Config.Output, StateFile))
+	b, err := os.ReadFile(filepath.Join(r.StateDir, StateFile))
 	if err == nil && json.Unmarshal(b, &st) != nil {
 		r.logf("investigate: webshells: state unreadable, scanning everything")
 		st = scanState{}
@@ -150,7 +189,7 @@ func (r *Runner) saveState(st scanState) bool {
 	if err != nil {
 		return false
 	}
-	path := filepath.Join(r.Config.Output, StateFile)
+	path := filepath.Join(r.StateDir, StateFile)
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		r.logf("investigate: webshells: state: %v", err)

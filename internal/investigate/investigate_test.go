@@ -24,12 +24,18 @@ func newRunner(t *testing.T, c *Config, goos string) *Runner {
 		c.Output = filepath.Join(t.TempDir(), "out")
 	}
 	c.ApplyDefaults()
-	return &Runner{
+	r := &Runner{
 		Config:    c,
+		StateDir:  t.TempDir(),
 		GOOS:      goos,
 		Now:       func() time.Time { return testNow },
 		freeSpace: func(string) (int64, bool) { return 1 << 40, true },
 	}
+	if runtime.GOOS == "windows" {
+		// A virus scanner holds every new program back for seconds; a link is a file it has seen already.
+		r.copyTool = os.Link
+	}
+	return r
 }
 
 func runFolders(t *testing.T, out string) []string {
@@ -268,6 +274,7 @@ func TestWebshellsIncremental(t *testing.T) {
 	outside := t.TempDir()
 	writeFile(t, filepath.Join(outside, "linked.php"), "EVIL")
 	linked := os.Symlink(outside, filepath.Join(www, "link")) == nil
+	writeFile(t, filepath.Join(www, "rules.yar"), "rule a {}")
 
 	r := newRunner(t, &Config{Webshells: &Webshells{
 		YARA: fakeTool(t), Rules: filepath.Join(www, "rules.yar"), Folders: []string{www}, MaxFileMB: 1,
@@ -456,6 +463,7 @@ func TestTraces(t *testing.T) {
 		t.Errorf("archive %+v", res.Archive)
 	}
 
+	tool = uacFolder(t, tool)
 	r = newRunner(t, &Config{Traces: &Traces{Collector: tool}}, "linux")
 	res, code = r.Run(context.Background(), "t2", Scope{Kind: KindTraces})
 	if code != protocol.CodeOK {
@@ -488,11 +496,14 @@ func TestTimeoutEndsTheTree(t *testing.T) {
 	t.Setenv(fakePIDs, pids)
 	r := newRunner(t, &Config{Traces: &Traces{Collector: fakeTool(t)}}, "windows")
 	r.maxRun = 3 * time.Second
+	if runtime.GOOS == "windows" {
+		r.maxRun = 15 * time.Second // a virus scanner can hold the start back
+	}
 	start := time.Now()
 	if _, code := r.Run(context.Background(), "s1", Scope{Kind: KindTraces}); code != protocol.CodeTimeout {
 		t.Fatalf("code %s", code)
 	}
-	if time.Since(start) > 30*time.Second {
+	if time.Since(start) > r.maxRun+30*time.Second {
 		t.Fatal("the run outlived its limit")
 	}
 	b, err := os.ReadFile(pids)

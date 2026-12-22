@@ -705,7 +705,7 @@ func runAgentCtx(ctx context.Context, path string, toFile bool, onClient func(*a
 	// Investigations and detection run only where agent.yaml turns them on (ADR-0252, ADR-0251).
 	if cfg.Investigate != nil {
 		client.Investigations = agent.NewInvestigations(cfg.Investigate,
-			&investigate.Runner{Config: cfg.Investigate, GOOS: runtime.GOOS, Now: time.Now, Log: logger})
+			&investigate.Runner{Config: cfg.Investigate, StateDir: cfg.StateDir, GOOS: runtime.GOOS, Now: time.Now, Log: logger})
 	}
 	client.Detection = agent.NewDetection(cfg.Detection.Enabled && winevents.Supported(),
 		func(ctx context.Context) agent.EventSource {

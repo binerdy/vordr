@@ -23,7 +23,7 @@ func (r *Runner) eventLogs(ctx context.Context, dir string, hours int, res *Resu
 	since := r.now().UTC().Add(-time.Duration(hours) * time.Hour).Truncate(time.Second)
 	res.Since = &since
 	outPath := filepath.Join(dir, "chainsaw.jsonl")
-	end := r.execute(ctx, dir, dir, nil, e.Chainsaw.Path,
+	end := r.runCopy(ctx, dir, nil, e.Chainsaw,
 		"hunt", e.Logs, "-s", e.Sigma, "--mapping", e.Mapping, "--from", since.Format(chainsawFrom),
 		"--jsonl", "-o", outPath, "-q", "--skip-errors")
 	if end != endedOK {

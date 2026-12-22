@@ -62,7 +62,7 @@ func parseEvent(channel string, raw []byte) (detection.Event, bool) {
 		ID:       id,
 		Record:   record,
 		Time:     created.UTC(),
-		Provider: cut(r.System.Provider.Name, detection.MaxFieldLen),
+		Provider: cut(r.System.Provider.Name, detection.MaxProviderLen),
 	}
 	f := fields{}
 	if r.EventData != nil {

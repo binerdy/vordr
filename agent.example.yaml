@@ -147,8 +147,9 @@ detection:
   enabled: false
   max_events_per_minute: 600            # 1..10000
 # Investigations on request (ADR-0252): a button at the hub runs one of these tools once, at low priority, and sends
-# back what it found. Each tool is pinned by its SHA-256; a changed file is not started. Only the kinds named here can
-# be asked for; without this section every investigate job is refused.
+# back what it found. Each tool is pinned by its SHA-256; a changed file is not started. Keep the rules, which are not
+# pinned, in a folder only administrators can change. Only the kinds named here can be asked for; without this section
+# every investigate job is refused.
 # investigate:
 #   output: 'D:\vordr\investigate'      # one folder per job below it, kept keep_days; Linux: /var/lib/vordr/investigate
 #   keep_days: 14

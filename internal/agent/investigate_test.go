@@ -143,6 +143,9 @@ func TestEventsMessageFits(t *testing.T) {
 	if len(raw) > wire.MaxEvents || len(m.Events) == 0 || len(m.Events)+m.Dropped != len(b.Events)+7 {
 		t.Fatalf("%d bytes, %d events, %d dropped", len(raw), len(m.Events), m.Dropped)
 	}
+	if m := eventsMessage(detection.Batch{Dropped: detection.MaxDropped + 1}); m.Dropped != detection.MaxDropped {
+		t.Fatalf("after a long time without a hub: %d dropped, the hub refuses more than %d", m.Dropped, detection.MaxDropped)
+	}
 	small := eventsMessage(detection.Batch{Events: b.Events[:3]})
 	if len(small.Events) != 3 || small.Dropped != 0 || small.T != wire.TEvents {
 		t.Fatalf("small batch %+v", small)

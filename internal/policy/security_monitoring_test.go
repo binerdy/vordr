@@ -45,6 +45,10 @@ func TestInvestigatePolicy(t *testing.T) {
 		c.Investigate.MaxMinutes != investigate.DefaultMaxMinutes {
 		t.Fatalf("%v %+v", issues, c.Investigate)
 	}
+	if _, issues := Parse([]byte(strings.Replace(ok, `'D:\vordr\investigate'`, "relative", 1))); len(issues) != 1 ||
+		issues[0].Field != "investigate.output" {
+		t.Fatalf("the key as agent.yaml has it: %v", issues)
+	}
 	for name, raw := range map[string]string{
 		"hash not hex":  strings.Replace(ok, hash, "nothex", 1),
 		"relative tool": strings.Replace(ok, `C:\Tools\yr.exe`, `yr.exe`, 1),

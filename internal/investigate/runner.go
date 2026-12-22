@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -28,6 +29,9 @@ var jobIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // Runner runs investigate jobs with the tools Config names.
 type Runner struct {
 	Config *Config
+	// StateDir: the agent's state_dir, which only it and the administrators can change. The webshell scan remembers
+	// there what it has seen: in Output, somebody else's file could tell it to skip a shell.
+	StateDir string
 	// GOOS decides which kinds are possible and how traces are collected; empty means the running system.
 	GOOS string
 	Now  func() time.Time
@@ -35,6 +39,7 @@ type Runner struct {
 
 	freeSpace func(path string) (free int64, ok bool)
 	maxRun    time.Duration
+	copyTool  func(from, to string) error
 }
 
 // Run checks everything it can before it starts the tool, then runs it at low priority and reads what it wrote.
@@ -51,7 +56,7 @@ func (r *Runner) Run(ctx context.Context, jobID string, s Scope) (Result, protoc
 	if !jobIDPattern.MatchString(jobID) || (s.Kind == KindEventLogs && (s.Hours < 1 || s.Hours > MaxHours)) {
 		return res, protocol.CodeRejectedInvalidJob
 	}
-	if err := os.MkdirAll(c.Output, 0o700); err != nil {
+	if err := makeOutput(c.Output); err != nil {
 		r.logf("investigate: output folder: %v", err)
 		return res, protocol.CodeFailedTool
 	}
@@ -64,11 +69,18 @@ func (r *Runner) Run(ctx context.Context, jobID string, s Scope) (Result, protoc
 	if sum, ok := fileSHA256(tool.Path); !ok || sum != tool.SHA256 {
 		return res, protocol.CodePrecheckHashMismatch
 	}
+	if s.Kind == KindTraces && r.goos() == "linux" {
+		// The pin holds UAC's script, but the script runs the files beside it.
+		if p := changeableByOthers(filepath.Dir(tool.Path)); p != "" {
+			r.logf("investigate: %s can be changed by others than root, so the collector does not run", p)
+			return res, protocol.CodePrecheckHashMismatch
+		}
+	}
 	dir := filepath.Join(c.Output, RunPrefix+jobID)
 	if _, err := os.Lstat(dir); err == nil {
 		return res, protocol.CodeRejectedInvalidJob
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err := mkdirPrivate(dir); err != nil {
 		r.logf("investigate: run folder: %v", err)
 		return res, protocol.CodeFailedTool
 	}
@@ -91,6 +103,18 @@ func (r *Runner) Run(ctx context.Context, jobID string, s Scope) (Result, protoc
 	}
 	res.Finished = r.now()
 	return res, code
+}
+
+// makeOutput creates the output folder where it is missing. One that exists keeps its rights: an operator may have
+// chosen a shared folder, and every run gets a private one below it.
+func makeOutput(path string) error {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return mkdirPrivate(path)
 }
 
 func (r *Runner) goos() string {
@@ -190,6 +214,7 @@ const (
 	endedNotStarted
 	endedTimeout
 	endedAborted
+	endedChanged
 )
 
 func (e ending) code() protocol.Code {
@@ -200,8 +225,65 @@ func (e ending) code() protocol.Code {
 		return protocol.CodeTimeout
 	case endedAborted:
 		return protocol.CodeAborted
+	case endedChanged:
+		return protocol.CodePrecheckHashMismatch
 	}
 	return protocol.CodeFailedTool
+}
+
+// runCopy runs a tool that is one file: a copy in the run's private folder, checked there against its pin. Whoever can
+// write where the tool is installed can then neither swap it between the check and the start nor put a library beside
+// it. The copy goes after the run.
+func (r *Runner) runCopy(ctx context.Context, dir string, stdout io.Writer, tool Tool, args ...string) ending {
+	path := filepath.Join(dir, filepath.Base(tool.Path))
+	defer r.removeCopy(path)
+	copyTool := r.copyTool
+	if copyTool == nil {
+		copyTool = copyProgram
+	}
+	if err := copyTool(tool.Path, path); err != nil {
+		r.logf("investigate: copy of %s: %v", tool.Path, err)
+		return endedNotStarted
+	}
+	if sum, ok := fileSHA256(path); !ok || sum != tool.SHA256 {
+		r.logf("investigate: %s changed after it was checked", tool.Path)
+		return endedChanged
+	}
+	return r.execute(ctx, dir, dir, stdout, path, args...)
+}
+
+// copyProgram holds ForkLock while the copy is open for writing: a process the agent starts meanwhile would inherit
+// the file, and Linux does not run a program someone has open for writing.
+func copyProgram(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// removeCopy tries for a moment: Windows holds a program's file until its last process is gone. One that stays goes
+// with its folder after KeepDays.
+func (r *Runner) removeCopy(path string) {
+	var err error
+	for range 20 {
+		if err = os.Remove(path); err == nil || errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	r.logf("investigate: the tool's copy stays: %v", err)
 }
 
 // execute runs a tool at low priority within ctx; stdout goes to stdout, or with stderr to the run's tool.log.

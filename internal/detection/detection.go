@@ -70,12 +70,16 @@ const (
 	MaxFieldNameLen     = 64
 	MaxFieldLen         = 4096
 	MaxChannelLen       = 128
+	MaxProviderLen      = 128
 	MaxChannels         = 32
 	// DefaultEventsPerMinute and MaxEventsPerMinute: the agent's budget (agent.yaml detection.max_events_per_minute).
 	// What comes beyond it in a minute is not read further but counted as dropped, so that a flood of events costs the
 	// host no more than the budget.
 	DefaultEventsPerMinute = 600
 	MaxEventsPerMinute     = 10000
+	// MaxDropped bounds the count of one message. After a long time without a hub it can be higher; the agent then
+	// sends MaxDropped, since the hub would refuse the events along with a higher one.
+	MaxDropped = 60 * MaxEventsPerMinute
 )
 
 // Batch is what an agent sends with one events message: the events since the last one, how many it dropped over its

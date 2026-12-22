@@ -65,7 +65,7 @@ Chosen: **option 1**.
   `<state_dir>/detection`, at most 100 rules per host, gone after `keep_days`. The event log gets one `detection`
   line per batch with the rules and counts, without field values. The events themselves are not kept.
 * **Bounds.** An `events` message is at most 2 MiB, 500 events, 64 fields of at most 4096 bytes each; it is refused
-  whole otherwise.
+  whole otherwise. The agent cuts what is longer, a provider name to 128 bytes, and reports at most 600000 dropped.
 
 Not chosen:
 

@@ -82,7 +82,7 @@ Angriff nicht von gewöhnlicher Administration unterscheiden. Ein Client entsche
 
 | Art | Scope | Werkzeug | Was es tut |
 |---|---|---|---|
-| `webshells` | `webshells` | YARA-X (`yr`) mit Webshell-Regeln | prüft die neuen und geänderten Dateien der Ordner und jene, die zuvor trafen |
+| `webshells` | `webshells` | YARA-X (`yr`) mit Webshell-Regeln | prüft die neuen und geänderten Dateien der Ordner und jene, die zuvor trafen; nach einer Änderung der Regeln oder von `yr` alle |
 | `eventlogs` | `eventlogs:<1..720>` | Chainsaw mit Sigma-Regeln (Windows) | durchsucht die gespeicherten Ereignisprotokolle der letzten Stunden |
 | `traces` | `traces` | der Offline-Collector von Velociraptor oder UAC unter Linux | packt die Spuren des Hosts in ein Archiv |
 
@@ -90,6 +90,22 @@ Vor einem Lauf prüft der Agent in dieser Reihenfolge: Die Art ist genannt, auf 
 brauchbar, auf `output` ist mindestens `min_free_mb` frei, und die Datei des Werkzeugs hat ihre festgelegte SHA-256.
 Jeder Job erhält `<output>/investigate-<Job-ID>` mit der Ausgabe des Werkzeugs und `tool.log`; Ordner älter als
 `keep_days` werden gelöscht. Es läuft eine Untersuchung zur Zeit; eine zweite erhält `rejected_busy`.
+
+Wer was lesen und ändern kann:
+
+- **Der Ordner des Jobs** ist nur für SYSTEM, die Administratoren und das Konto des Agenten offen (Linux: Modus 0700),
+  was auch immer der Ordner darüber erlaubt. `output` legt der Agent ebenso an, wenn es fehlt; ein bestehendes lässt er,
+  wie es ist.
+- **Das Werkzeug** läuft als Kopie im Ordner des Jobs, dort gegen seine SHA-256 geprüft. Nach dem Lauf wird die Kopie
+  gelöscht. Ein Virenscanner kann sie einige Sekunden aufhalten, und `output` darf nicht auf einem mit `noexec`
+  eingehängten Laufwerk liegen.
+- **UAC** läuft aus seinem eigenen Ordner, der mehr enthält als das festgelegte Skript. Kann dort jemand ausser root und
+  dem Konto des Agenten etwas ändern, endet der Job mit `precheck_hash_mismatch`, und das Log des Agenten nennt die
+  Datei. Nach dem Entpacken: `chown -R root:root` und `chmod -R go-w`.
+- **Regeln und Mapping** sind nicht festgelegt: Sie gehören in einen Ordner, den nur Administratoren ändern können.
+  Unter `C:\` darf jeder Benutzer in einen neuen Ordner Dateien legen, solange dessen Rechte nicht gesetzt sind.
+- **Was ein Webshell-Scan gesehen hat**, steht in `webshells-state.json` im `state_dir` des Agenten. Wer die Datei löscht,
+  lässt alles neu prüfen.
 
 ### 3.2 Niedrige Priorität
 
