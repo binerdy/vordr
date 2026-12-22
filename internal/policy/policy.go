@@ -23,6 +23,7 @@ import (
 	"github.com/psewar/vordr/internal/detection"
 	"github.com/psewar/vordr/internal/hybrid"
 	"github.com/psewar/vordr/internal/investigate"
+	"github.com/psewar/vordr/internal/live"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/secinv"
 	"github.com/psewar/vordr/internal/source/winget"
@@ -61,6 +62,9 @@ type Config struct {
 	Detection Detection `yaml:"detection"`
 	// Investigate: the tools an investigate job may run (ADR-0252). Without it the agent refuses every investigate job.
 	Investigate *investigate.Config `yaml:"investigate"`
+	// Live: what the host shows while someone watches it (ADR-0256), and what may be started and stopped there
+	// (ADR-0257). Off by default.
+	Live live.Config `yaml:"live"`
 }
 
 // Detection: Enabled turns the reading on (Windows only). MaxEventsPerMinute is the budget: what comes beyond it in a
@@ -842,6 +846,12 @@ func (c *Config) Validate() []Issue {
 		for _, i := range c.Investigate.Validate(goos) {
 			add(i.Field, "%s", i.Message)
 		}
+	}
+	if c.Live.Enabled && c.Target != nil {
+		add("live.enabled", "not for an instance that speaks for an appliance: it would show the host the instance runs on")
+	}
+	for _, i := range c.Live.Validate(goos) {
+		add("live."+i.Field, "%s", i.Text)
 	}
 	out = append(out, c.Storage.validate()...)
 	for i, f := range c.Storage.Folders {

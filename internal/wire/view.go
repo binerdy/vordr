@@ -659,6 +659,10 @@ type Capabilities struct {
 	// Investigate: the kinds of investigate job the host's agent.yaml configures (ADR-0252): command
 	// investigate:<scope>, e.g. investigate:eventlogs:72.
 	Investigate []investigate.Kind `json:"investigate,omitempty"`
+	// Live: the host can be watched (message watch, ADR-0256). Control: units it shows with control may be started and
+	// stopped (message control, ADR-0257).
+	Live    bool `json:"live,omitempty"`
+	Control bool `json:"control,omitempty"`
 	// OutsideWindow: install, remove and reboot commands may carry a reason and then run outside the host's window
 	// (ADR-0087).
 	OutsideWindow bool `json:"outside_window"`

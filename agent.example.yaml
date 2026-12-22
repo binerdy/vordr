@@ -148,6 +148,19 @@ storage:
 detection:
   enabled: false
   max_events_per_minute: 600            # 1..10000
+# Live view (ADR-0256), Windows only so far: while someone watches this host at a client of the hub, the agent sends its
+# processor load, memory and disks and the services, application pools and websites named here: every 5 s and 15 s for a
+# host someone opened, every 15 s and 60 s in an overview of many. Nobody watches: nothing is read. "*" stands for any characters, case does not matter; a service matches by its name or
+# its display name. vordr-agent live prints what is shown.
+live:
+  enabled: false
+#   services: ['Shop*', 'Example Worker']   # your own; "*" alone is refused, it would name every service of Windows
+#   app_pools: ['*']                        # only shown where IIS is installed
+#   sites: ['*']
+#   control: true                           # the hub's clients may start, stop, restart, disable and enable what is named
+#                                           # above (ADR-0257); services of Windows itself and this agent never
+#   protect: ['Example Portal']             # shown, but never started or stopped
+
 # Investigations on request (ADR-0252): a button at the hub runs one of these tools once, at low priority, and sends
 # back what it found. Each tool is pinned by its SHA-256; a changed file is not started. Keep the rules, which are not
 # pinned, in a folder only administrators can change. Only the kinds named here can be asked for; without this section

@@ -38,6 +38,8 @@ an approved client and creates one device per host, with its update sources and 
   within a budget, and the hub evaluates Sigma rules on them and keeps only the matches. And investigations by button,
   with tools `agent.yaml` pins by their checksum and runs at low priority: a webshell scan, a review of the event logs
   of the last hours, a collection of traces.
+- On Windows, where `agent.yaml` turns it on: the load of a host and its own services, application pools and websites
+  while someone watches, and starting, stopping and disabling the ones `agent.yaml` names.
 - Appliances without an agent of their own (firewall, NAS) through a proxy agent: firmware reports and configuration
   backups.
 - In Home Assistant one device per host with update entities, sensors and buttons; problems as repairs and as events

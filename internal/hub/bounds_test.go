@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/psewar/vordr/internal/inventory"
+	"github.com/psewar/vordr/internal/live"
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/readings"
 	"github.com/psewar/vordr/internal/source"
@@ -627,6 +628,11 @@ func TestEveryFieldOfTheMessagesIsBounded(t *testing.T) {
 			r := readingsAtTheBounds()
 			oversize(reflect.ValueOf(&r).Elem(), "", target)
 			return boundReadings(&r).whole()
+		}},
+		"live": {reflect.TypeFor[live.Snapshot](), []string{"at", "units[].control", "cut"}, func(target string) bool {
+			l := liveAtTheBounds()
+			oversize(reflect.ValueOf(&l).Elem(), "", target)
+			return boundLive(&l).whole()
 		}},
 		// Its identity holds or the hello is refused with bad_hello, its protocol is the hub's or it is refused with
 		// protocol_mismatch, and every other field is boundHAHello's.

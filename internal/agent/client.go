@@ -93,8 +93,10 @@ type Client struct {
 	// announced. Detection: the forwarding of Windows events (ADR-0251); nil when off.
 	Investigations *Investigations
 	Detection      *Detection
-	Log            *log.Logger
-	Now            func() time.Time
+	// Live: what the host shows while someone watches it, and its control jobs (ADR-0256, ADR-0257); nil when off.
+	Live *Live
+	Log  *log.Logger
+	Now  func() time.Time
 
 	CheckInterval time.Duration
 
@@ -268,6 +270,7 @@ func (c *Client) session(ctx context.Context) sessionEnd {
 	c.setFeatures(status.Features)
 	approved := status.State == wire.StateApproved
 	defer c.setSender(nil)
+	defer c.Live.session(conn.Send)()
 
 	go c.heartbeats(sctx, conn)
 	if approved {
@@ -319,6 +322,12 @@ func (c *Client) session(ctx context.Context) sessionEnd {
 					defer c.runs.Done()
 					c.handleJob(sctx, jm.Job, conn.Send)
 				}()
+			case wire.TWatch:
+				var w wire.Watch
+				if json.Unmarshal(m.raw, &w) != nil {
+					return sessionEnd{established: true, err: errors.New("bad watch message")}
+				}
+				c.Live.watch(sctx, w.Detail)
 			case wire.TAck:
 				var a wire.Ack
 				if json.Unmarshal(m.raw, &a) != nil || a.JobID == "" {
@@ -407,9 +416,13 @@ func (c *Client) login(conn *wire.Conn, agentNonce []byte) (wire.Status, wire.Hu
 	if slices.Contains(ch.Features, wire.FeatureHybrid) {
 		pub, sign = c.ID.Public(), c.ID.Sign
 	}
+	verbs := c.Verbs()
+	if !slices.Contains(ch.Features, wire.FeatureLive) {
+		verbs = slices.DeleteFunc(verbs, func(v protocol.Verb) bool { return v == protocol.VerbControl })
+	}
 	hello := wire.Hello{T: wire.THello, Node: c.Cfg.Node, PublicKey: pub,
 		Signature: sign(wire.HelloSigned(ch.Nonce, c.Cfg.Node, pub)), AgentVersion: c.Version,
-		Facts: c.Facts, Verbs: c.Verbs(), Policy: Summary(c.Cfg, ch.Features...),
+		Facts: c.Facts, Verbs: verbs, Policy: Summary(c.Cfg, ch.Features...),
 		LastInstall: c.lastInstallAt()}
 	if hello.Policy.InstallBurst > 0 {
 		hello.NextInstall = c.nextInstallAt()
@@ -532,6 +545,8 @@ func (c *Client) handleJob(ctx context.Context, sj protocol.SignedJob, send func
 		c.backupGuest(j, send)
 	case protocol.VerbInvestigate:
 		c.investigateJob(j, send)
+	case protocol.VerbControl:
+		c.controlJob(j, send)
 	default:
 		c.Log.Printf("job %s %s: %s", j.ID, j.Verb, protocol.CodeRejectedUnsupported)
 		_ = send(wire.JobStatus{T: wire.TJobStatus, JobID: j.ID, Code: protocol.CodeRejectedUnsupported})
@@ -558,6 +573,9 @@ func (c *Client) Verbs() []protocol.Verb {
 	}
 	if c.Investigations != nil {
 		verbs = append(verbs, protocol.VerbInvestigate)
+	}
+	if c.Live.controls() {
+		verbs = append(verbs, protocol.VerbControl)
 	}
 	return verbs
 }
@@ -833,6 +851,7 @@ func Summary(cfg policy.Config, features ...string) wire.PolicySummary {
 	if slices.Contains(features, wire.FeatureInvestigate) {
 		s.Investigate = cfg.Investigate.Allowed()
 	}
+	s.Live = cfg.Live.Enabled && slices.Contains(features, wire.FeatureLive)
 	return s
 }
 

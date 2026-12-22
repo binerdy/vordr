@@ -248,6 +248,8 @@ func (s *Server) HostView(e Entry, now time.Time) wire.HostView {
 		v.Investigations = s.Investigations.View(e.Node, running)
 		v.Capabilities.Investigate = slices.Clone(e.Policy.Investigate)
 	}
+	v.Capabilities.Live = e.Policy.Live
+	v.Capabilities.Control = e.Policy.Live && slices.Contains(e.Verbs, protocol.VerbControl)
 	if len(reasons) > 0 {
 		v.Problem = &wire.ProblemView{Reason: reasons[0], Reasons: reasons, CheckFailedCode: failedCode}
 	}

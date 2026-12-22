@@ -41,6 +41,8 @@ darunter die Update-Quellen und wichtigen Programme mit ihrem Stand.
   Treffer. Und Untersuchungen per Knopf, mit Werkzeugen, die `agent.yaml` über ihre Prüfsumme festlegt und mit
   niedriger Priorität startet: ein Webshell-Scan, eine Durchsicht der Ereignisprotokolle der letzten Stunden, eine
   Sammlung von Spuren.
+- Unter Windows, wo `agent.yaml` es einschaltet: die Auslastung eines Hosts und seine eigenen Dienste, App Pools und
+  Websites, solange jemand zuschaut, und das Starten, Stoppen und Deaktivieren derer, die `agent.yaml` nennt.
 - Appliances ohne eigenen Agenten (Firewall, NAS) über einen Stellvertreter: Firmware melden, Konfiguration sichern.
 - In Home Assistant je Host ein Gerät mit Update-Entitäten, Sensoren und Knöpfen; Probleme als Reparaturhinweis und als
   Ereignis für Automationen.

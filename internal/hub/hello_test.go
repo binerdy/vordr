@@ -330,7 +330,7 @@ func oversize(v reflect.Value, path, target string) {
 func TestEveryFieldOfAHelloIsBounded(t *testing.T) {
 	identityFields := []string{"t", "node", "public_key", "signature"} // helloIdentityHolds, at login
 	byType := []string{"last_install", "next_install", "policy.reboot_allowed", "policy.agent_update", "policy.reboot_window_only",
-		"policy.outside_window"}
+		"policy.outside_window", "policy.live"}
 	kinds := map[string]reflect.Kind{}
 	helloPaths(reflect.TypeFor[wire.Hello](), "", kinds)
 	for _, p := range append(append([]string{}, identityFields...), byType...) {

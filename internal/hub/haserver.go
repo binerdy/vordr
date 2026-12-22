@@ -52,6 +52,10 @@ type haSession struct {
 	synced   bool              // the snapshot went out; from then on only changes
 	hosts    map[string]string // node -> HostView last sent, as JSON
 	hub      string            // HubView last sent, as JSON
+
+	live    chan wire.LiveView // to pushHA; full: the snapshot is left out
+	watchMu sync.Mutex
+	watches map[string]time.Time // node -> until when the client watches it (live.go)
 }
 
 func (hs *haSession) markDirty() {
@@ -148,7 +152,7 @@ func (s *Server) loginHA(conn *wire.Conn, remote, keyExchangeName string) (*haSe
 	// finds the session and sends its status after this one; one that came since the hello is in this one. Either way
 	// the client's last status names its state and features as they are (ADR-0192).
 	sess := &haSession{name: h.Name, fingerprint: fp, conn: conn, dirty: make(chan struct{}, 1), done: make(chan struct{}),
-		hosts: map[string]string{}}
+		hosts: map[string]string{}, live: make(chan wire.LiveView, liveBuffer), watches: map[string]time.Time{}}
 	sess.mu.Lock()
 	s.mu.Lock()
 	if old := s.haSessions[h.Name]; old != nil {
@@ -256,6 +260,30 @@ func (s *Server) loopHA(sess *haSession) {
 			}
 			if sess.conn.Send(res) != nil || res.Code == string(AdminClientNotApproved) {
 				return // as with hold_release: a client that is not approved gets one answer
+			}
+		case wire.TWatch:
+			var w wire.WatchHost
+			if json.Unmarshal(raw, &w) != nil || !requestIDPattern.MatchString(w.RequestID) || !nodePattern.MatchString(w.Node) {
+				s.Events.Log("", "ha_protocol_violation", map[string]any{"client": sess.name, "type": t})
+				return
+			}
+			code := s.watch(sess, w.Node, w.Detail)
+			if sess.conn.Send(wire.WatchResult{T: wire.TWatchResult, RequestID: w.RequestID, Code: string(code)}) != nil ||
+				code == AdminClientNotApproved {
+				return // as with hold_release: a client that is not approved gets one answer
+			}
+		case wire.TControl:
+			var c wire.Control
+			if json.Unmarshal(raw, &c) != nil || !requestIDPattern.MatchString(c.RequestID) || !nodePattern.MatchString(c.Node) ||
+				!protocol.ValidControlScope(controlScope(c)) {
+				s.Events.Log("", "ha_protocol_violation", map[string]any{"client": sess.name, "type": t})
+				return
+			}
+			if code := s.control(sess, c); code != AdminOK {
+				if sess.conn.Send(wire.ControlResult{T: wire.TControlResult, RequestID: c.RequestID, Code: string(code)}) != nil ||
+					code == AdminClientNotApproved {
+					return
+				}
 			}
 		default:
 			s.Events.Log("", "ha_protocol_violation", map[string]any{"client": sess.name, "type": t})
@@ -396,6 +424,12 @@ func (s *Server) pushHA(sess *haSession) {
 		select {
 		case <-sess.done:
 			return
+		case m := <-sess.live:
+			if sess.conn.Send(m) != nil {
+				sess.conn.Close()
+				return
+			}
+			continue
 		case <-sess.dirty:
 		case <-t.C:
 		}

@@ -222,7 +222,7 @@ func (s *Server) login(conn *wire.Conn, ci connInfo) (*session, bool) {
 	// The hello comes before the status: what it may carry beyond the base protocol is announced here (ADR-0114,
 	// ADR-0187).
 	ch := wire.Challenge{T: wire.TChallenge, Nonce: nonce, Features: []string{wire.FeatureAck, wire.FeatureRebootWindow,
-		wire.FeatureInstallBurst}}
+		wire.FeatureInstallBurst, wire.FeatureLive}}
 	if s.Investigations != nil {
 		ch.Features = append(ch.Features, wire.FeatureInvestigate)
 	}
@@ -619,6 +619,11 @@ func (s *Server) loop(sess *session) {
 			if len(matches) > 0 {
 				s.Events.Log(sess.node, "detection", detectionFields(matches))
 				s.changed(sess.node)
+			}
+		case wire.TLive:
+			if !s.takeLive(sess, raw) {
+				s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})
+				return
 			}
 		default:
 			s.Events.Log(sess.node, "protocol_violation", map[string]any{"type": t})

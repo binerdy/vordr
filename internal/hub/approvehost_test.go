@@ -186,9 +186,9 @@ func TestApproveHostFeature(t *testing.T) {
 	operate := f.haClient(t, "operator", RoleOperate)
 	h, pendingFP := haHello(t, "pending")
 	f.srv.Clients.Admit(h, pendingFP, f.now)
-	both := []string{wire.FeatureAgentDownload, wire.FeatureApproveHost, wire.FeatureHoldRelease}
-	hold := []string{wire.FeatureAgentDownload, wire.FeatureHoldRelease} // ADR-0208: operate and admin
-	only := []string{wire.FeatureAgentDownload}
+	both := []string{wire.FeatureAgentDownload, wire.FeatureLive, wire.FeatureApproveHost, wire.FeatureHoldRelease}
+	hold := []string{wire.FeatureAgentDownload, wire.FeatureLive, wire.FeatureHoldRelease} // ADR-0208: operate and admin
+	only := []string{wire.FeatureAgentDownload, wire.FeatureLive}
 	for _, c := range []struct {
 		name, client, fp string
 		on               bool
@@ -445,7 +445,7 @@ func TestApproveHostFeatureComesWithTheClientsApproval(t *testing.T) {
 	}
 	var again wire.Status
 	if !c.next(wire.TStatus, &again) || again.State != wire.StateApproved ||
-		!slices.Equal(again.Features, []string{wire.FeatureAgentDownload, wire.FeatureApproveHost, wire.FeatureHoldRelease}) {
+		!slices.Equal(again.Features, []string{wire.FeatureAgentDownload, wire.FeatureLive, wire.FeatureApproveHost, wire.FeatureHoldRelease}) {
 		t.Fatalf("status with the approval: %+v", again)
 	}
 }
@@ -564,7 +564,7 @@ func TestApproveHostFeatureNeedsTheSwitch(t *testing.T) {
 	defer ts.Close()
 	defer f.srv.Close(context.Background())
 	c, st := dialHA(t, ts.URL, "ha-admin", priv)
-	hold := []string{wire.FeatureAgentDownload, wire.FeatureHoldRelease} // no approve_host without the switch
+	hold := []string{wire.FeatureAgentDownload, wire.FeatureLive, wire.FeatureHoldRelease} // no approve_host without the switch
 	if st.State != wire.StateApproved || !slices.Equal(st.Features, hold) {
 		t.Fatalf("status: %+v", st)
 	}

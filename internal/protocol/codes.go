@@ -24,12 +24,16 @@ const (
 	// through the event logs or a collection of traces. It reads and writes only into its own output folder; it changes
 	// nothing else on the host.
 	VerbInvestigate Verb = "investigate"
+	// VerbControl: starts, stops, restarts, disables or enables one service, application pool or website agent.yaml
+	// names under live (ADR-0257). The scope names it by a key the agent looks up among its own units.
+	VerbControl Verb = "control"
 )
 
 // Valid reports whether v belongs to the closed verb set.
 func (v Verb) Valid() bool {
 	switch v {
-	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup, VerbRemove, VerbInvestigate:
+	case VerbCheck, VerbInstall, VerbReboot, VerbAgentUpdate, VerbCancel, VerbBackup, VerbRemove, VerbInvestigate,
+		VerbControl:
 		return true
 	}
 	return false
