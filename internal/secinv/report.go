@@ -271,6 +271,7 @@ const (
 	ReasonNoPackageSource   = "no_package_source"      // the product is installed, but no source of Vördr knows it
 	ReasonNoOwnerFound      = "no_owner_found"         // nothing on the host says where it comes from
 	ReasonUndecided         = "undecided"              // the host could not tell whether it is still there
+	ReasonInstalledNewer    = "installed_newer"        // undecided, but the product is installed at a newer version (ADR-0253)
 	ReasonNoUpdateMapping   = "no_update_mapping"      // which pending update fixes it is not known yet (ADR-0219)
 )
 

@@ -71,7 +71,9 @@ Read in Go, without starting anything it finds
   starter in a folder `bin` stands for the folder above it. A library nobody else owns belongs to the programs in its
   own folder ([ADR-0234](../docs/adr/0234-a-library-beside-the-programs-that-may-load-it-is-no-leftover.md)).
 - **Products:** the uninstall list (64- and 32-bit), and winget's list of installed packages with the versions it
-  offers.
+  offers. Of a product whose install folder lies on a local fixed disk, the names in that folder that are versions
+  (`versionFolders`, such as `159.0.8154.113`): programs that update themselves keep each version in such a folder.
+  None when the folder holds none, cannot be read or holds more than 32 ([ADR-0253](../docs/adr/0253-the-inventory-lists-a-products-version-folders-so-the-hub-knows-an-old-one-is-gone.md)).
 - **Runners** of continuous integration that update themselves, found by their service (`AgentService.exe` or
   `RunnerService.exe` in a folder `bin`): the version the junctions `bin` and `externals` lead to, and every version
   beside it with whether it can go (7.3, [ADR-0238](../docs/adr/0238-a-runners-older-version-is-removed-once-its-links-lead-to-a-newer-one.md)).
@@ -148,7 +150,8 @@ Reasons: ADR-0216.
 
 Below a runner's `bin` or `externals`, a path stands for the same file in the version they lead to. A path in a version
 folder of a runner that the inventory does not list is gone, at the hub too (ADR-0238). So is an OpenSSL library in a
-folder the search went through in full (3.1, ADR-0239).
+folder the search went through in full (3.1, ADR-0239), and a path in a version folder of a product's install folder
+that the inventory does not list, unless a product of the uninstall list lies in that folder (ADR-0253).
 
 ## 5. The remedy kinds one by one
 
@@ -237,7 +240,9 @@ settings; it reports the service in use when ADR-0219 is built. A file Windows r
 `vendor-update-missing`: winget knows the package and has nothing newer (`no_newer_package`). Nothing to install; a
 deferral is the organisation's process. `manual` with its reason: the product is installed, but no package source of
 Vördr knows it (`no_package_source`, its own updater fixes it); nothing says where the file comes from
-(`no_owner_found`); the host cannot tell (`undecided`); the newest version is installed beside this older copy, which
+(`no_owner_found`); the host cannot tell (`undecided`); the host cannot tell, but the product is installed at a newer
+version than the scan reported (`installed_newer`, ahead of every other remedy of an `unknown` finding: no update
+fixes what is updated already, ADR-0253); the newest version is installed beside this older copy, which
 only its own uninstall removes (`newest_beside`,
 [ADR-0235](../docs/adr/0235-an-older-copy-beside-the-newest-version-is-no-pending-update.md)); 7.2 says when the agent
 can do that. Without winget's answer (`winget.state`), a `winget-upgrade` cannot be named and becomes `manual`.
@@ -269,7 +274,9 @@ the list does not go to the agent; the hub matches.
   guessed; a path in a release folder below a .NET installation's `shared` folder that the inventory does not list is
   gone, as on the host. So is an OpenSSL library the inventory does not list in a folder the search went through in
   full: below a folder in `scan.searched`, not below one it excluded or left out, from a search that did not run out of
-  time (ADR-0239). An inventory without `scan.searched`, from an agent before it, gives `not_checked`.
+  time (ADR-0239). An inventory without `scan.searched`, from an agent before it, gives `not_checked`. So is a path
+  in a version folder of a product's install folder that the product's `versionFolders` do not name (3.1, ADR-0253);
+  a product without them, from an agent before it, tells nothing.
 - **Hub → clients:** the host view gets `security_findings` (the field `security` stays the count of pending security
   updates): when the hub took list and inventory, the counts per status, the findings with status, product and remedy
   (at most 500, without the evidence, which stays at the hub), the runtimes with their assessment (at most 200,
@@ -403,6 +410,7 @@ manifest. The way back is `vordr-agent quarantine restore <job_id>` on the host.
 | `HostView.older_beside` | per older copy `removable`, `blocked`, `used_by` | 4, built |
 | `system_inventory` `runners` | per runner its current version and the versions beside it with `removable`, `blocked`, `usedBy` | 4, built |
 | `system_inventory` `scan.searched`, `excluded`, `unsearched`, `unsearchedCut` | where the search went and what it left out | 3, built |
+| `system_inventory` `products[].versionFolders` | the version folders in a product's install folder | 3, built |
 | `agent.yaml` | `security_inventory.roots` and `all_drives` (3, built); `remove.unused_dotnet`, `remove.older_copies`, `remove.older_runner_versions` (4, built); `remove.files` | 3, 4 |
 | verb `remove`, codes `rejected_in_use`, `rejected_changed` | removing with the checks of section 7 | 4, built for .NET packages, older copies and runners' versions |
 | `HostView.capabilities` | `remove_dotnet`, `remove_older`, `remove_runner` (built); `remove_file` | 4 |

@@ -76,6 +76,10 @@ type InstalledProduct struct {
 	Publisher string `json:"publisher"`
 	Location  string `json:"location"` // InstallLocation, "" when the entry names none
 	Key       string `json:"key"`      // the entry's registry path, HKLM\SOFTWARE\...\Uninstall\<name>
+	// VersionFolders: the names in the install folder that are versions (159.0.8154.113), none when the folder holds
+	// none, could not be read or holds more than MaxVersionFolders. A path in a version folder it does not name is gone,
+	// at the hub too (ADR-0253). An agent before it sends none.
+	VersionFolders []string `json:"versionFolders,omitempty"`
 	// Bundle: the installer Windows keeps for the entry (BundleCachePath), "" for an entry of Windows Installer alone. It
 	// never leaves the host.
 	Bundle string `json:"-"`

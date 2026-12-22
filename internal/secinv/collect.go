@@ -188,6 +188,7 @@ func collect(ctx context.Context, sys System, opt Options, findings []Finding) *
 		inv.warn(WarnModulesUnreadable)
 	}
 	inv.products = sys.Products()
+	inv.readVersionFolders()
 	inv.readRunners()
 
 	// Where to look: the program folders, ProgramData and inetpub with their subfolders, the folders of the starters

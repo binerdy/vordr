@@ -119,9 +119,10 @@ func (inv *inventory) evidence(path, version string) pathFacts {
 	}
 	pf.family = inv.sharedFamily(p)
 	if inv.remote {
-		// At the hub nothing is read (ADR-0216): only a release folder the inventory would list, and a library in a
-		// folder the search went through in full (ADR-0239), is known to be gone.
-		if pf.family != "" && inv.releaseFolder(p) || inv.searchedAway(p) {
+		// At the hub nothing is read (ADR-0216): only a release folder the inventory would list, a library in a folder
+		// the search went through in full (ADR-0239), and a version folder of a product's install folder the inventory
+		// does not list (ADR-0253), is known to be gone.
+		if pf.family != "" && inv.releaseFolder(p) || inv.searchedAway(p) || inv.versionFolderGone(p) {
 			pf.ev.Exists, pf.state = ptr(false), pathGone
 			return pf
 		}
@@ -367,6 +368,11 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 	if r := leftoverBeside(fd, facts, product, own); r != nil {
 		return r
 	}
+	if st == StatusUnknown {
+		if r := installedNewer(fd, facts, product); r != nil {
+			return r
+		}
+	}
 	if w := inv.wingetFor(product, own); w != nil && w.Available != "" {
 		r := &Remedy{Kind: KindWingetUpgrade, WingetID: w.ID, AvailableVersion: w.Available,
 			Detail: "winget " + w.ID + " " + w.Installed + " -> " + w.Available}
@@ -441,6 +447,27 @@ func (inv *inventory) remedy(fd Finding, facts []pathFacts, product *found, own 
 		r.Detail += "; winget did not answer (" + inv.winget.State + ")"
 	}
 	return r
+}
+
+// installedNewer: what to say of a finding the host cannot decide whose product is installed at a newer version than
+// the scan reported - the product the finding names, or the uninstall entry the scan named itself. Its update is done;
+// open is only a path the host or the hub could not check, so no update is the remedy (ADR-0253). nil otherwise.
+func installedNewer(fd Finding, facts []pathFacts, product *found) *Remedy {
+	newer := func(name, version string) *Remedy {
+		return &Remedy{Kind: KindManual, Reason: ReasonInstalledNewer, Detail: strings.TrimSpace(name+" "+version) +
+			" is installed, newer than the reported " + fd.Version + "; a path of the finding could not be checked"}
+	}
+	if product != nil && product.source != SourceFile {
+		if c, ok := compareVersions(product.version, fd.Version); ok && c > 0 {
+			return newer(product.name, product.version)
+		}
+	}
+	for _, pf := range facts {
+		if _, registry := registryPath(pf.ev.Path); registry && pf.state == pathNewer && pf.owner != nil {
+			return newer(pf.owner.Name, pf.owner.Version)
+		}
+	}
+	return nil
 }
 
 // leftoverBeside: libraries of another major version than the installed product whose folder holds them, e.g. those of
