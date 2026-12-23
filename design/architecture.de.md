@@ -1363,7 +1363,9 @@ Programme unter Windows aktualisiert der Agent mit winget (winget vor Windows Up
 [ADR-0048](../docs/adr/0048-winget-before-windows-update.md)). Die Tabelle von
 `winget upgrade` ist übersetzt und auf Konsolenbreite gekürzt. Der Agent liest sie deshalb nicht, sondern fragt
 Microsofts PowerShell-Modul `Microsoft.WinGet.Client` (dieselbe COM-Schnittstelle wie winget selbst;
-[ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)):
+[ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)). Seine Skripte stehen im Klartext auf der Befehlszeile von
+PowerShell. So kann sie lesen, wer den Host überwacht, und keine Regel für versteckte Befehle schlägt an
+([ADR-0258](../docs/adr/0258-the-agents-powershell-scripts-stand-in-plain-text-on-the-command-line.md)):
 
 - **Check:** `Get-WinGetPackage`, davon die mit `IsUpdateAvailable` (Id, installierte und neueste Version, Quelle).
   Pakete mit einem blockierenden Pin in dem Konto, unter dem der Agent läuft, zählen nicht: Das Modul folgt dort

@@ -1302,7 +1302,9 @@ The agent updates programs on Windows with winget (winget before Windows Update;
 [ADR-0048](../docs/adr/0048-winget-before-windows-update.md)). The table from
 `winget upgrade` is translated and truncated to the console width. The agent therefore does not read it but queries
 Microsoft's PowerShell module `Microsoft.WinGet.Client` (the same COM interface that winget itself uses;
-[ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)):
+[ADR-0050](../docs/adr/0050-winget-via-powershell-module.md)). Its scripts stand in plain text on the command line of
+PowerShell, so that whoever watches the host can read them and no rule for hidden commands matches
+([ADR-0258](../docs/adr/0258-the-agents-powershell-scripts-stand-in-plain-text-on-the-command-line.md)):
 
 - **Check:** `Get-WinGetPackage`, of which those with `IsUpdateAvailable` (id, installed and latest version, source).
   Packages with a blocking pin in the account the agent runs as do not count: the module follows winget there. The

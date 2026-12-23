@@ -2,13 +2,11 @@ package winget
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/runner"
@@ -22,7 +20,7 @@ type fakeRun struct {
 }
 
 func (f *fakeRun) Run(_ context.Context, _ []string, _ string, args ...string) runner.Result {
-	f.scripts = append(f.scripts, decode(args[len(args)-1]))
+	f.scripts = append(f.scripts, args[len(args)-1])
 	if len(f.outputs) == 0 {
 		return runner.Result{Err: errors.New("no more answers")}
 	}
@@ -38,20 +36,11 @@ type fakeLines struct {
 }
 
 func (f *fakeLines) Lines(_ context.Context, onLine func(string), _ string, args ...string) runner.Result {
-	f.script = decode(args[len(args)-1])
+	f.script = args[len(args)-1]
 	for _, l := range f.lines {
 		onLine(l)
 	}
 	return runner.Result{Stdout: []byte(strings.Join(f.lines, "\n"))}
-}
-
-func decode(b64 string) string {
-	raw, _ := base64.StdEncoding.DecodeString(b64)
-	units := make([]uint16, len(raw)/2)
-	for i := range units {
-		units[i] = uint16(raw[2*i]) | uint16(raw[2*i+1])<<8
-	}
-	return string(utf16.Decode(units))
 }
 
 func out(s string) runner.Result { return runner.Result{Stdout: []byte(s)} }
@@ -228,8 +217,9 @@ func TestTheListScriptFitsTheCommandLine(t *testing.T) {
 		t.Fatal("128 characters are not the longest id")
 	}
 	line := `"C:\Program Files\PowerShell\7\pwsh.exe" ` + strings.Join(ScriptArgs(withHeld(ids)), " ")
-	if len(line) >= 32767 {
-		t.Fatalf("the command line has %d characters", len(line))
+	// Windows gets the script in quotes, with a backslash before each quote and twice each backslash before one.
+	if n := len(line) + 2 + strings.Count(line, `"`) + strings.Count(line, `\`); n >= 32767 {
+		t.Fatalf("the command line has up to %d characters", n)
 	}
 }
 

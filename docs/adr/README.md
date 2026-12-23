@@ -291,4 +291,5 @@ Generated from the files by `python3 docs/adr/check_index.py --write`. `build.sh
 | [0255](0255-a-runners-own-service-is-restarted-when-it-still-runs-from-the-version-to-remove.md) | A runner's own service is restarted when it still runs from the version to remove | accepted | 2026-12-22 |
 | [0256](0256-a-host-shows-its-load-and-its-services-while-someone-watches.md) | A host shows its load and its services while someone watches | accepted | 2026-12-22 |
 | [0257](0257-the-control-verb-starts-and-stops-only-what-agent-yaml-names.md) | The control verb starts and stops only what agent.yaml names | accepted | 2026-12-22 |
+| [0258](0258-the-agents-powershell-scripts-stand-in-plain-text-on-the-command-line.md) | The agent's PowerShell scripts stand in plain text on the command line | accepted | 2026-12-22 |
 <!-- adr-index:end -->
