@@ -5,49 +5,38 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 )
 
-// What IIS says of itself, read without a call to it: appcmd's XML lists the states, applicationHost.config what starts
+// What IIS says of itself, read without a call to it: appcmd lists the states, applicationHost.config what starts
 // by itself and which application pools a website uses.
 
 const defaultPool = "DefaultAppPool"
 
-// parseStates reads the states of `appcmd list apppool /xml` or `list site /xml` by name.
+// listArgs asks for names, bindings and states, which is what appcmd prints when no format is named. Its XML could carry
+// the passwords of the configuration as well, so whoever watches the host takes a call for that as an attack.
+func listArgs(object string) []string { return []string{"list", object} }
+
+// unitLine is one website or application pool, as in SITE "shop" (id:1,bindings:http/*:80:,state:Started). IIS takes no
+// quote in a name and no colon in that of a pool, and the state stands last.
+var unitLine = regexp.MustCompile(`^(?:SITE|APPPOOL) "(.+)" \(.*\bstate:(\w+)\)$`)
+
+// parseStates reads the states of `appcmd list apppool` or `list site` by name. Anything else it prints is its error.
 func parseStates(raw []byte) (map[string]State, []string, error) {
-	var doc struct {
-		Pools []struct {
-			Name  string `xml:"APPPOOL.NAME,attr"`
-			State string `xml:"state,attr"`
-		} `xml:"APPPOOL"`
-		Sites []struct {
-			Name  string `xml:"SITE.NAME,attr"`
-			State string `xml:"state,attr"`
-		} `xml:"SITE"`
-		Errors []struct {
-			Message string `xml:"message,attr"`
-		} `xml:"ERROR"`
-	}
-	if err := decodeXML(raw, &doc); err != nil {
-		return nil, nil, err
-	}
-	if len(doc.Errors) > 0 {
-		return nil, nil, errors.New("appcmd: " + doc.Errors[0].Message)
-	}
 	states := map[string]State{}
 	var names []string
-	add := func(name, state string) {
-		if name != "" {
-			names = append(names, name)
-			states[name] = iisState(state)
+	for line := range strings.Lines(string(raw)) {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
 		}
-	}
-	for _, p := range doc.Pools {
-		add(p.Name, p.State)
-	}
-	for _, s := range doc.Sites {
-		add(s.Name, s.State)
+		m := unitLine.FindStringSubmatch(line)
+		if m == nil {
+			return nil, nil, errors.New("appcmd: " + excerpt(raw, nil))
+		}
+		names = append(names, m[1])
+		states[m[1]] = iisState(m[2])
 	}
 	return states, names, nil
 }
@@ -141,4 +130,17 @@ func decodeXML(raw []byte, into any) error {
 	dec := xml.NewDecoder(bytes.NewReader(raw))
 	dec.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
 	return dec.Decode(into)
+}
+
+const maxExcerpt = 500
+
+func excerpt(out []byte, err error) string {
+	text := strings.Join(strings.Fields(string(out)), " ")
+	if text == "" {
+		return err.Error()
+	}
+	if len(text) > maxExcerpt {
+		text = strings.ToValidUTF8(text[:maxExcerpt], "")
+	}
+	return text
 }

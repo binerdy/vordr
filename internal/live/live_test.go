@@ -262,23 +262,39 @@ func TestShare(t *testing.T) {
 }
 
 func TestIISStates(t *testing.T) {
-	states, names, err := parseStates([]byte(`<?xml version="1.0" encoding="UTF-8"?>
-<appcmd>
-    <APPPOOL APPPOOL.NAME="Shop &amp; Co" PipelineMode="Integrated" RuntimeVersion="v4.0" state="Started" />
-    <APPPOOL APPPOOL.NAME="Old" PipelineMode="Integrated" RuntimeVersion="" state="Stopped" />
-</appcmd>`))
-	if err != nil || !slices.Equal(names, []string{"Shop & Co", "Old"}) || states["Shop & Co"] != StateRunning || states["Old"] != StateStopped {
+	states, names, err := parseStates([]byte("APPPOOL \"Shop & Co (old)\" (MgdVersion:v4.0,MgdMode:Integrated,state:Started)\r\n" +
+		"APPPOOL \"Old\" (MgdVersion:,MgdMode:Integrated,state:Stopped)\r\n"))
+	if err != nil || !slices.Equal(names, []string{"Shop & Co (old)", "Old"}) || states["Shop & Co (old)"] != StateRunning ||
+		states["Old"] != StateStopped {
 		t.Errorf("%v %v %v", states, names, err)
 	}
-	if states, _, err := parseStates([]byte(`<appcmd><SITE SITE.NAME="a" SITE.ID="1" bindings="http/*:80:" state="Unknown" /></appcmd>`)); err != nil || states["a"] != StateUnknown {
-		t.Errorf("%v %v", states, err)
+	states, names, err = parseStates([]byte("SITE \"a (state:Started)\" (id:7,bindings:http/*:81:a,https/*:444:b,state:Stopping)\r\n" +
+		"SITE \"b\" (id:1,bindings:,state:Unknown)\r\n"))
+	if err != nil || !slices.Equal(names, []string{"a (state:Started)", "b"}) || states["a (state:Started)"] != StateStopping ||
+		states["b"] != StateUnknown {
+		t.Errorf("%v %v %v", states, names, err)
 	}
-	if _, names, err := parseStates([]byte(`<appcmd></appcmd>`)); err != nil || len(names) > 0 {
+	if _, names, err := parseStates(nil); err != nil || len(names) > 0 {
 		t.Errorf("none: %v %v", names, err)
 	}
-	for _, raw := range []string{"", "ERROR", `<appcmd><ERROR message="Access denied" /></appcmd>`} {
-		if _, _, err := parseStates([]byte(raw)); err == nil {
-			t.Errorf("%q: no error", raw)
+	for raw, want := range map[string]string{
+		"ERROR ( message:Configuration error \r\r\nDescription: Access denied\r\r\n. )\r\n": "Access denied",
+		"SITE \"a\" (id:1,bindings:,state:Started)\r\nSITE \"b\" (id:2,bin":                 "bin",
+	} {
+		if _, _, err := parseStates([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+}
+
+// Rules for attacks take a call of appcmd that could show the passwords of IIS as one: its XML, its configuration, or
+// single attributes. The agent asks for nothing of it.
+func TestIISIsNotAskedForItsConfiguration(t *testing.T) {
+	for _, object := range []string{"site", "apppool"} {
+		for _, a := range listArgs(object) {
+			if strings.HasPrefix(a, "/") || strings.HasPrefix(a, "-") {
+				t.Errorf("%s: argument %q", object, a)
+			}
 		}
 	}
 }
