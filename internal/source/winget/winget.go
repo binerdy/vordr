@@ -9,7 +9,6 @@ package winget
 import (
 	"context"
 	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -18,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/psewar/vordr/internal/protocol"
 	"github.com/psewar/vordr/internal/runner"
@@ -240,17 +238,13 @@ func (w *Winget) context() string {
 
 func (w *Winget) args(script string) []string { return ScriptArgs(script) }
 
-// ScriptArgs: the PowerShell arguments that run a script without profile or prompts. The script travels base64
-// encoded (UTF-16LE, as PowerShell wants it), so no quoting of the command line can change it. The Windows Update
-// source runs its scripts the same way.
+// ScriptArgs: the PowerShell arguments that run a script without profile or prompts. The script stands on the command
+// line as it is, never encoded: whoever watches the processes of the host can read what the agent runs, and no rule for
+// hidden commands matches it (ADR-0258). os/exec quotes it, and PowerShell gets back exactly this text. RemoteSigned is
+// enough to load the module; the script itself is no file, so no policy applies to it. The Windows Update source runs
+// its scripts the same way.
 func ScriptArgs(script string) []string {
-	units := utf16.Encode([]rune(script))
-	raw := make([]byte, 2*len(units))
-	for i, u := range units {
-		raw[2*i], raw[2*i+1] = byte(u), byte(u>>8)
-	}
-	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
-		base64.StdEncoding.EncodeToString(raw)}
+	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command", script}
 }
 
 // withIDs puts the package ids in front of the upgrade script.

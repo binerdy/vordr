@@ -3,10 +3,8 @@ package wingettest
 
 import (
 	_ "embed"
-	"encoding/base64"
 	"os/exec"
 	"testing"
-	"unicode/utf16"
 
 	"github.com/psewar/vordr/internal/runner"
 	"github.com/psewar/vordr/internal/source/winget"
@@ -16,17 +14,7 @@ import (
 var fake string
 
 // ScriptOf is the script that the arguments of winget.ScriptArgs run.
-func ScriptOf(args []string) string {
-	raw, err := base64.StdEncoding.DecodeString(args[len(args)-1])
-	if err != nil {
-		return ""
-	}
-	units := make([]uint16, len(raw)/2)
-	for i := range units {
-		units[i] = uint16(raw[2*i]) | uint16(raw[2*i+1])<<8
-	}
-	return string(utf16.Decode(units))
-}
+func ScriptOf(args []string) string { return args[len(args)-1] }
 
 // Answer is what script prints when winget lists the packages of fake.ps1. Without a PowerShell the test is skipped.
 func Answer(t *testing.T, script string) runner.Result {
