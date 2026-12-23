@@ -1,10 +1,16 @@
 package live
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -48,6 +54,59 @@ func TestProtected(t *testing.T) {
 	} {
 		if got := h.protected(line); got != want {
 			t.Errorf("%q: %v", line, got)
+		}
+	}
+}
+
+// fakeAppcmd makes the test program play appcmd.exe: what it prints, a new line, and how it ends.
+const fakeAppcmd = "LIVE_TEST_APPCMD"
+
+func init() {
+	if want := os.Getenv(fakeAppcmd); want != "" {
+		code, text, _ := strings.Cut(want, " ")
+		if code == "hang" {
+			fmt.Print(text)
+			time.Sleep(time.Minute)
+		}
+		n, _ := strconv.Atoi(code)
+		fmt.Print(strings.ReplaceAll(text, "ARGS", strings.Join(os.Args[1:], " ")))
+		os.Exit(n)
+	}
+}
+
+func TestIISStatesOfAppcmd(t *testing.T) {
+	h := &windowsHost{systemDir: t.TempDir()}
+	self, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Dir(h.inetsrv("appcmd.exe")), 0o755), os.WriteFile(h.inetsrv("appcmd.exe"), self, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	const one = `SITE "a" (id:1,bindings:,state:Started)`
+	for _, c := range []struct {
+		plays string
+		names []string
+		fails string
+	}{
+		{"0 SITE \"ARGS\" (id:1,bindings:,state:Started)", []string{"list site"}, ""},
+		{"1 ", nil, ""},                      // there is none
+		{"5 ", nil, "5"},                     // nothing said, but not for want of websites
+		{"5 " + one, nil, "5"},               // a list that ended early
+		{"13 ERROR ( message:x )", nil, "x"}, // its own error
+		{"hang " + one + "\n", nil, context.DeadlineExceeded.Error()},
+		{"hang", nil, context.DeadlineExceeded.Error()},
+	} {
+		t.Setenv(fakeAppcmd, c.plays)
+		wait := 30 * time.Second
+		if strings.HasPrefix(c.plays, "hang") {
+			wait = 2 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), wait)
+		_, names, err := h.states(ctx, "site")
+		cancel()
+		if !slices.Equal(names, c.names) || (err == nil) != (c.fails == "") || err != nil && !strings.Contains(err.Error(), c.fails) {
+			t.Errorf("%q: %v, %v", c.plays, names, err)
 		}
 	}
 }

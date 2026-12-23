@@ -235,12 +235,18 @@ func (h *windowsHost) iisUnits(ctx context.Context, object string, describe func
 }
 
 func (h *windowsHost) states(ctx context.Context, object string) (map[string]State, []string, error) {
-	raw, runErr := h.appcmd(ctx, "list", object, "/xml")
-	states, names, err := parseStates(raw) // appcmd ends with 1 when there is none; its XML says so
-	if err != nil {
+	raw, runErr := h.appcmd(ctx, listArgs(object)...)
+	states, names, err := parseStates(raw)
+	var exit *exec.ExitError
+	switch {
+	case err != nil:
 		return nil, nil, errors.Join(err, runErr)
+	case ctx.Err() != nil: // its list may be cut, and a program that is stopped ends with 1 as well
+		return nil, nil, ctx.Err()
+	case runErr != nil && !(len(names) == 0 && errors.As(runErr, &exit) && exit.ExitCode() == 1):
+		return nil, nil, runErr
 	}
-	return states, names, nil
+	return states, names, nil // without any, appcmd prints nothing and ends with 1
 }
 
 func (h *windowsHost) appcmd(ctx context.Context, args ...string) ([]byte, error) {
@@ -373,17 +379,4 @@ func (h *windowsHost) change(ctx context.Context, verb, object, name string, wan
 		case <-time.After(iisPoll):
 		}
 	}
-}
-
-const maxExcerpt = 500
-
-func excerpt(out []byte, err error) string {
-	text := strings.Join(strings.Fields(string(out)), " ")
-	if text == "" {
-		return err.Error()
-	}
-	if len(text) > maxExcerpt {
-		text = strings.ToValidUTF8(text[:maxExcerpt], "")
-	}
-	return text
 }
